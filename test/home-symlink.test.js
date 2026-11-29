@@ -8,8 +8,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { ProjectResolver, chipDetail, displayPath, homeVariants } from '../lib/project-scope.js'
 
+// Long names throughout: realpathSync.native expands Windows 8.3 short names
+// (RUNNER~1) the way the resolver's real paths do; plain realpathSync does not.
 function symlinkedHome(t) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'mem0-home-link-')))
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'mem0-home-link-')))
   t.after(() => fs.rmSync(base, { recursive: true, force: true }))
   const real = path.join(base, 'real-home')
   const link = path.join(base, 'link-home')
