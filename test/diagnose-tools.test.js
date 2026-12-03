@@ -235,6 +235,8 @@ test('mem0_check status after a Qdrant migration: no "move them" notice, the bac
   const peek = peekStore(runtime.config.native.storePath, { userId })
   assert.equal(peek.memoryCount, 3)
   assert.equal(peek.migration.collection, 'dsh_mem0')
+  const storePath = runtime.config.native.storePath
+  assert.deepEqual(['-wal', '-shm'].filter((suffix) => fs.existsSync(`${storePath}${suffix}`)), [], 'the peek left no WAL side files')
   assert.equal(peekStore(path.join(dir, 'absent.sqlite'), { userId }).migration, null)
   assert.equal(fs.existsSync(path.join(dir, 'absent.sqlite')), false)
 
