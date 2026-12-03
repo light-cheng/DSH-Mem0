@@ -30,6 +30,8 @@ import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-ro
 import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
 import { createDiagnoseTools, diagnoseToolOptions, latestRuntime, setLatestRuntime } from './lib/diagnose-tools.js'
 import { dshDefaultWorkspaces, ProjectResolver, SESSION_PROJECTS } from './lib/project-scope.js'
+import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/mem0-context.js'
+import { mem0Family } from './lib/family-status.js'
 
 export const name = 'dsh-mem0'
 export const inject = ['tools', 'systemPrompt']
@@ -71,6 +73,15 @@ function createClient(ctx, config, logger, resolveApiKey, onReady, llmServices) 
     addTimeoutMs: config.addTimeoutMs,
     logger,
   })
+}
+
+function provideMem0Context(ctx, runtime, service) {
+  runtime.mem0Context = service
+  try {
+    ctx.provide?.(MEM0_CONTEXT_SERVICE, service)
+  } catch (error) {
+    runtime.logger?.debug?.(`dsh-mem0: could not provide ${MEM0_CONTEXT_SERVICE}: ${error?.message ?? error}`)
+  }
 }
 
 export async function apply(ctx, rawConfig) {
@@ -185,6 +196,8 @@ export async function apply(ctx, rawConfig) {
     })
   }
 
+  // The "Works with" card and the diagnosis fields (lib/family-status.js).
+  runtime.family = () => mem0Family(ctx, { mem0Context: () => runtime.mem0Context })
   registerGuiRoutes(ctx, () => runtime)
   registerDiagnoseRoutes(ctx, () => runtime)
   // The diagnosis checklists as a skill, offered to diagnosis sessions
@@ -200,7 +213,12 @@ export async function apply(ctx, rawConfig) {
     },
     logger,
   })
-  if (!config.enabled) return
+  if (!config.enabled) {
+    // Mem0 off: the service is still there and says "not available", so
+    // dsh-slate tells "Mem0 is off" from "Mem0 too old".
+    provideMem0Context(ctx, runtime, createMem0Context({ config }))
+    return
+  }
 
   // Without a literal apiKey, every REST request asks DSH credentials first
   // so a rotated key applies at once; the startup value is the fallback.
@@ -359,6 +377,17 @@ export async function apply(ctx, rawConfig) {
   if (config.autoRecall || config.autoCapture) {
     ctx.on('session/event', (session, event) => lifecycle.onSessionEvent(session, event))
   }
+
+  // Slate SPEC §3.3.1/§3.3.2: the read-only `mem0Context` v1 service and
+  // dsh-slate's saved milestones. Provided once the lifecycle and the
+  // hygiene state are ready; the host withdraws it when this plugin
+  // reloads or stops (ctx.provide is an effect of this fiber).
+  maintenanceState.read()
+  const mem0Context = createMem0Context({ config, projects, maintenance })
+  provideMem0Context(ctx, runtime, mem0Context)
+  ctx.on(MILESTONE_EVENT, (payload) => {
+    void lifecycle.onSlateMilestone(payload, { accepts: mem0Context.accepts })
+  })
 
   // Open the local store (and its vector cache) in the background; REST
   // backends have nothing to open. An unavailable backend stays fail-open

@@ -50,6 +50,20 @@ window.__ModuleLoader__.load({
       translateMemoriesHint: 'Off by default. When on, memory text shown here is sent to DSH’s current default model (which may be a cloud model) for translation, and translations are cached in the profile folder.',
       captureStrataFolds: 'Save dsh-strata fold summaries',
       captureStrataFoldsHint: 'Off by default. Needs Automatic capture and the dsh-strata plugin. Also saves each first-level fold summary that Strata writes, a cleaner second copy of turns already captured; Mem0 dedupes repeated facts.',
+      captureSlateMilestones: 'Save milestones from dsh-slate',
+      captureSlateMilestonesHint: 'On by default. Needs the local backend with project partitions on. When you click "Save to memory" on a verified milestone in Slate, it is stored as written (no extraction) in that project. Separate from Automatic capture.',
+      familyTitle: 'Works with',
+      familyState_linked: 'Linked',
+      familyState_installed: 'Installed',
+      familyState_absent: 'Not installed',
+      familySlate_linked: "Slate's board shows this project's background",
+      familySlate_installed: 'Slate shows the project background only with per-project local storage',
+      familySlate_absent: 'install it to see the project background on its board',
+      familyStrata_linked: 'recall shrinks when the context is tight',
+      familyStrata_linkedFolds: "recall shrinks when the context is tight; Strata's fold summaries are saved to memory",
+      familyStrata_installed: 'recall limits apply once Strata is updated',
+      familyStrata_installedError: 'Strata could not be read; it is checked again on the next refresh',
+      familyStrata_absent: 'with it installed, recall shrinks when the context is tight',
       activityBudget: 'recall budget',
       hygieneItemDuplicate: 'duplicate',
       hygieneItemModel: 'outdated (model)',
@@ -888,6 +902,20 @@ window.__ModuleLoader__.load({
       translateMemoriesHint: '默认关闭。开启后，本页显示的记忆原文会发送给 DSH 当前默认模型（可能是云端模型）进行翻译，译文缓存在 profile 目录中。',
       captureStrataFolds: '保存 dsh-strata 折叠摘要',
       captureStrataFoldsHint: '默认关闭。需要开启自动保存并安装 dsh-strata。额外保存 Strata 写下的每份一级折叠摘要，相当于已保存回合的一份更干净的副本；重复的事实由 Mem0 自己去重。',
+      captureSlateMilestones: '保存 dsh-slate 的里程碑',
+      captureSlateMilestonesHint: '默认开启。需要本地后端并开启按项目分区。在 Slate 里对通过验证的里程碑点「存入记忆」时，原样存进该项目（不经过抽取）。和自动保存互不影响。',
+      familyTitle: '联动',
+      familyState_linked: '已联动',
+      familyState_installed: '已安装',
+      familyState_absent: '未安装',
+      familySlate_linked: 'Slate 看板显示本项目的背景摘要',
+      familySlate_installed: '本地存储并按项目分区时，Slate 才能显示项目背景',
+      familySlate_absent: '安装后，在 Slate 看板上看项目背景',
+      familyStrata_linked: '上下文紧张时，召回自动缩减',
+      familyStrata_linkedFolds: '上下文紧张时，召回自动缩减；Strata 的折叠摘要会存入记忆',
+      familyStrata_installed: '召回缩减等 Strata 更新后自动生效',
+      familyStrata_installedError: '暂时读不到 Strata，下次刷新再试',
+      familyStrata_absent: '安装后，上下文紧张时召回自动缩减',
       activityBudget: '召回预算',
       hygieneItemDuplicate: '重复',
       hygieneItemModel: '过时（模型判断）',
@@ -1910,6 +1938,12 @@ window.__ModuleLoader__.load({
       .mem0-tab-dot{width:7px;height:7px;border-radius:50%;background:var(--dsw-alias-state-warn-primary,#d97706)}
       .mem0-tab-body{display:flex;flex-direction:column;gap:14px}
       .mem0-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      .mem0-family{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+      .mem0-family-row{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;font-size:12px;line-height:1.5}
+      .mem0-family-name{color:var(--dsw-alias-label-primary);font-weight:500}
+      .mem0-family-status{color:var(--dsw-alias-label-tertiary);min-width:0}
+      .mem0-family-state{color:var(--dsw-alias-label-secondary);font-weight:500}
+      .mem0-family-row[data-state="linked"] .mem0-family-state{color:var(--dsw-alias-label-primary);font-weight:600}
       .mem0-card-head .mem0-section-title{flex:1}
       .mem0-fold{padding:0}
       .mem0-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;user-select:none}
@@ -2039,6 +2073,7 @@ window.__ModuleLoader__.load({
       'hygieneIntervalDays',
       'translateMemories',
       'captureStrataFolds',
+      'captureSlateMilestones',
       'dockDetails',
       'enabled',
     ]
@@ -2076,6 +2111,7 @@ window.__ModuleLoader__.load({
         hygieneIntervalDays: Number(value?.hygieneIntervalDays ?? 7),
         translateMemories: value?.translateMemories === true,
         captureStrataFolds: value?.captureStrataFolds === true,
+        captureSlateMilestones: value?.captureSlateMilestones !== false,
         dockDetails: value?.dockDetails === true,
         enabled: value?.enabled !== false,
       }
@@ -5781,6 +5817,7 @@ window.__ModuleLoader__.load({
       announceToAgent: { kind: 'toggle', label: 'announceToAgent', hint: 'announceToAgentHint' },
       includeSubagents: { kind: 'toggle', label: 'includeSubagents', hint: 'includeSubagentsHint' },
       captureStrataFolds: { kind: 'toggle', label: 'captureStrataFolds', hint: 'captureStrataFoldsHint' },
+      captureSlateMilestones: { kind: 'toggle', label: 'captureSlateMilestones', hint: 'captureSlateMilestonesHint' },
       captureFilter: {
         kind: 'select',
         label: 'captureFilter',
@@ -6127,13 +6164,13 @@ window.__ModuleLoader__.load({
       common: ['autoRecall', 'autoCapture', 'projectPartitions', 'translateMemories', 'dockDetails'],
       storage: ['backend', 'apiKey', 'apiKeyEnv', 'baseUrl', 'authType', 'storePath'],
       identity: ['userId', 'agentId'],
-      recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'captureStrataFolds'],
+      recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'captureStrataFolds', 'captureSlateMilestones'],
       recallCaptureFields: ['captureFilter', 'recallTopK', 'memoryBudgetTokens', 'importanceWeight', 'projectRecallBoost', 'captureMaxChars'],
       advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
       hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled'],
       hygieneFields: ['profileBudgetTokens', 'storeSafetyLimit', 'hygieneIntervalDays'],
     }
-    const PARTITION_FIELDS = new Set(['projectPartitions', 'projectRecallBoost'])
+    const PARTITION_FIELDS = new Set(['projectPartitions', 'projectRecallBoost', 'captureSlateMilestones'])
 
     /** Field names of a layout group the chosen backend shows. Pure. */
     function visibleFields(names, backend) {
@@ -6869,7 +6906,53 @@ window.__ModuleLoader__.load({
     }
 
     /** The settings tab: common switches, storage backend, identity, recall and capture, advanced. */
-    function SettingsTab({ t, draft, setField, backend, connection, storePlaceholder }) {
+    /** Family rows on this page, in family order (Slate, then Strata). */
+    const FAMILY_ROWS = [['slate', 'DSH-Slate'], ['strata', 'DSH-Strata']]
+
+    /**
+     * The "Works with" card's rows (family-card spec §2.2, Mem0 page):
+     * `{ key, name, state, stateText, text }`, or null when the status has
+     * no `family` (not loaded yet, older plugin: no card). The Strata row
+     * follows this page's draft of captureStrataFolds. Pure.
+     */
+    function familyView(t, family, draft) {
+      if (!family || typeof family !== 'object') return null
+      return FAMILY_ROWS.map(([key, name]) => {
+        const value = family[key]
+        const state = ['linked', 'installed', 'absent'].includes(value?.state) ? value.state : 'absent'
+        const detail = typeof value?.detail === 'string' ? value.detail : ''
+        let textKey
+        if (key === 'slate') textKey = `familySlate_${state}`
+        else if (state === 'linked') textKey = draft?.captureStrataFolds === true ? 'familyStrata_linkedFolds' : 'familyStrata_linked'
+        else if (state === 'installed') textKey = detail === 'error' ? 'familyStrata_installedError' : 'familyStrata_installed'
+        else textKey = 'familyStrata_absent'
+        return { key, name, state, stateText: t(`familyState_${state}`), text: t(textKey) }
+      })
+    }
+
+    /** Read-only "Works with" card: no switches, hidden until the status says. */
+    function FamilyCard({ t, family, draft }) {
+      const rows = familyView(t, family, draft)
+      if (!rows) return null
+      return h(
+        Card,
+        { id: 'mem0-family', title: t('familyTitle') },
+        h(
+          'div',
+          { className: 'mem0-family' },
+          rows.map((row) =>
+            h(
+              'div',
+              { key: row.key, className: 'mem0-family-row', 'data-family': row.key, 'data-state': row.state },
+              h('span', { className: 'mem0-family-name' }, row.name),
+              h('span', { className: 'mem0-family-status' }, h('span', { className: 'mem0-family-state' }, row.stateText), ` · ${row.text}`),
+            ),
+          ),
+        ),
+      )
+    }
+
+    function SettingsTab({ t, draft, setField, backend, connection, storePlaceholder, family }) {
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const recallCount = visibleFields([...SETTINGS_LAYOUT.recallCaptureToggles, ...SETTINGS_LAYOUT.recallCaptureFields], draft.backend).length
       const backendHint = draft.backend === 'platform' ? t('backendPlatformHint') : draft.backend === 'server' ? t('backendServerHint') : draft.backend === 'oss' ? t('backendOssHint') : t('backendAutoHint')
@@ -6922,6 +7005,7 @@ window.__ModuleLoader__.load({
           { title: t('advanced'), meta: draft.backend === 'oss' ? t('advancedMetaOss') : t('advancedMeta') },
           h('div', { className: 'mem0-grid' }, fields('advanced')),
         ),
+        h(FamilyCard, { t, family, draft }),
         h('p', { className: 'mem0-sub' }, t('whatNext')),
       )
     }
@@ -7791,6 +7875,7 @@ window.__ModuleLoader__.load({
             testDisabled: saveState === 'saving' || testState === 'testing',
           },
           storePlaceholder: storePathPlaceholder(initial, status.data),
+          family: status.data?.family ?? null,
         })
       } else if (tab === 'maintenance') {
         body = h(MaintenanceTab, {
@@ -7898,6 +7983,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose } }
   },
 })

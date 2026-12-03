@@ -151,6 +151,18 @@ With [dsh-strata](https://www.npmjs.com/package/@lightcheng/dsh-strata) installe
 - **Shared recall budget.** Before each recall, DSH-Mem0 asks Strata's optional `strataBudget` service how many tokens the recall block may use this turn: the full `memoryBudgetTokens` normally, half once the context passes 65% (`tight`), and at most 512 tokens past 75% (`critical`). An allowance of 0 skips recall for that turn. The block is fitted with Strata's token counter, the same one its thresholds use. Without Strata, or if the service fails or returns something unusable, recall uses `memoryBudgetTokens` as before. The memory summary is never shrunk per turn: it sits in the cached system prompt, and changing it every turn would cost more than it saves. `mem0_status` and the Recent activity card show the last budget, e.g. `recall budget 1100 / 2200 (strata: tight)`.
 - **Fold summaries as a memory source (`captureStrataFolds`, off by default).** When it is on, together with automatic capture, each first-level fold summary that Strata lands (`strata/fold-landed`, tier 1 only, main-agent sessions only) is redacted and saved through the same capture queue, with metadata `source: "dsh"`, `via: "dsh-strata"`, `fold`, `tier` and `session_id`, so hygiene treats it like any other capture. These are the same turns automatic capture already saved, a second time as a cleaner summary; Mem0's own inference merges repeated facts. Empty or low-value summaries are skipped. Recall blocks are never written to Strata's archive, and Strata drops stale recall snapshots instead of folding them.
 
+
+### dsh-slate
+
+With [dsh-slate](https://www.npmjs.com/package/@lightcheng/dsh-slate) installed, DSH-Mem0 gives its board a project background and keeps the milestones you save from it:
+
+- **`mem0Context` service (version 1).** A read-only service other plugins look up with `ctx.get('mem0Context')`. `available()` is true only on the local backend with project partitions on (and Mem0 on); on Platform or a server it is false and Slate hides what depends on it. `projectOf({ session | sessionId | cwd })` answers from the project lookups DSH-Mem0 already made (it never runs git) with `{ projectId, name, kind, aliases }`, the same name as the composer chip; `undefined` means not looked up yet. `projectBackground(projectId, { maxChars })` returns that project's memory summary (`{ text, items, updatedAt }`), redacted, without paths or remote URLs, cut to `maxChars` (default 600, at most 1200), or `null` when there is none, it is stale, or summaries are off. `accepts()` says whether milestones are taken. Every method is synchronous, reads no file and never throws. The service goes away when DSH-Mem0 reloads or stops.
+- **Milestones (`captureSlateMilestones`, on by default).** When you click "Save to memory" on a verified milestone in Slate, Slate sends `slate/milestone-accepted`. DSH-Mem0 redacts it again and stores it as written (no extraction, `infer: false`) in that project's partition, with metadata `source: "dsh"`, `via: "dsh-slate"`, `session`, so hygiene treats it like any other capture. The same session and time are stored once. Events of another version, with a field over its limit, or for a project the store does not know are dropped without an error. The composer status and the Recent activity card show the write, or why it failed. It needs the local backend with project partitions on; it does not depend on Automatic capture.
+
+### The "Works with" card
+
+The last card on the Settings tab lists the sibling plugins, read-only: `DSH-Slate` and `DSH-Strata`, each **Linked**, **Installed** or **Not installed**, with what it brings to Mem0. A plugin turned off in DSH counts as not installed. Slate is linked when it is installed and the `mem0Context` service is available; Strata is linked when its `strataBudget` service answers. "Installed" says what is missing (Mem0 is not on per-project local storage, or Strata needs an update). The same state goes into copied diagnoses as `x.family_slate` and `x.family_strata` (`linked.v1`, `installed.old`, `absent`, …), at the end of a failure block and in the AI troubleshoot prompt.
+
 ## Architecture
 
 ```text
@@ -433,6 +445,7 @@ Then in DSH: restart it, wait a few seconds, ask a question that needs memory, a
 | `hygieneIntervalDays` | `7` | Hygiene interval in days, 1–90 |
 | `translateMemories` | `false` | Translate memory text on the settings page with the DSH default model (sends memory text to that model) |
 | `captureStrataFolds` | `false` | Also save dsh-strata's tier-1 fold summaries (needs `autoCapture` and dsh-strata). A second, cleaner copy of turns already captured; see [dsh-strata](#dsh-strata) |
+| `captureSlateMilestones` | `true` | Store milestones saved from dsh-slate's board as written into their project (local backend with project partitions); see [dsh-slate](#dsh-slate) |
 | `timeoutMs` | `30000` | Timeout for each backend request on every backend (Platform, server and OSS): tools, listing, hygiene. Writes and automatic recall use the two settings below |
 | `recallTimeoutMs` | `5000` | Timeout for automatic recall, 100–60000; on timeout the turn continues without recalled memories |
 | `addTimeoutMs` | `120000` | Timeout for storing memories (capture and `mem0_add`), which may run LLM fact extraction, 1000–600000 |
