@@ -26,6 +26,8 @@ import {
 } from '../lib/diagnose-tools.js'
 import { createDiagnoseGate, DiagnoseSessions } from '../lib/diagnose-sessions.js'
 import { resolveNativeSettings } from '../lib/oss-config.js'
+import { Mem0NativeClient } from '../lib/native-client.js'
+import { MIGRATION_META_KEY, SqliteStore, peekStore } from '../lib/store-sqlite.js'
 
 const KEY = 'sk-stored-embed-key-0123456789'
 const DIMS = 6
@@ -192,6 +194,70 @@ test('mem0_check: unknown targets fall back to status; local-only targets say so
   assert.match(await runCheck({}, runtime, { target: 'status' }), /endpoint: api\.mem0\.ai/)
   assert.match(await runCheck({}, null, { target: 'status' }), /not running/)
   assert.ok(CHECK_TARGETS.includes('selftest'))
+})
+
+// ---- upgrade notice after a Qdrant migration ---------------------------------
+
+/** A store file with `count` memories of `userId`, and the migration marker when given. */
+function seedStore(file, { userId, count = 0, marker } = {}) {
+  const store = new SqliteStore({ filePath: file }).open()
+  try {
+    store.insert(Array.from({ length: count }, (_, index) => ({ id: `m${index}`, text: `synthetic memory ${index}`, hash: `h${index}`, vector: vector(`m${index}`), payload: { user_id: userId }, embedModel: 'test-embed' })))
+    if (marker) store.setMeta(MIGRATION_META_KEY, JSON.stringify(marker))
+  } finally {
+    store.close()
+  }
+}
+
+/** A local runtime whose oss.json still names the old Qdrant server, with a real (unopened) native client. */
+function migratedRuntime(dir) {
+  const runtime = localRuntime(dir, BLOCK(dir, 'test-embed'))
+  runtime.config.legacyQdrant = { endpoint: '127.0.0.1:6333', collection: 'dsh_mem0' }
+  runtime.client = new Mem0NativeClient({
+    config: { backend: 'oss', userId: runtime.config.userId, agentId: 'dsh-test' },
+    loadSettings: () => runtime.config.native,
+    fetchImpl: async () => { throw new Error('no network in this test') },
+  })
+  return runtime
+}
+
+test('mem0_check status after a Qdrant migration: no "move them" notice, the backup is named instead', async (t) => {
+  const dir = tempDir()
+  const runtime = migratedRuntime(dir)
+  t.after(() => runtime.client.dispose())
+  const userId = runtime.config.userId
+  seedStore(runtime.config.native.storePath, {
+    userId,
+    count: 3,
+    marker: { at: '2026-12-01T08:00:00.000Z', endpoint: '127.0.0.1:6333', collection: 'dsh_mem0', userId, points: 3, imported: 3, skippedEmpty: 0, skippedForeign: 0 },
+  })
+  // Read-only peek of the closed store: marker and count, nothing created.
+  const peek = peekStore(runtime.config.native.storePath, { userId })
+  assert.equal(peek.memoryCount, 3)
+  assert.equal(peek.migration.collection, 'dsh_mem0')
+  assert.equal(peekStore(path.join(dir, 'absent.sqlite'), { userId }).migration, null)
+  assert.equal(fs.existsSync(path.join(dir, 'absent.sqlite')), false)
+
+  const status = await runCheck({}, runtime, { target: 'status' })
+  assert.doesNotMatch(status, /still in Qdrant/, status)
+  assert.doesNotMatch(status, /Move them with the setup wizard/, status)
+  assert.match(status, /upgrade: done, 3 memories of user dsh-diag-test were copied from Qdrant \(127\.0\.0\.1:6333, collection dsh_mem0\) on 2026-12-01 into SQLite\. Nothing to move\./, status)
+  assert.match(status, /left untouched as a backup.*may delete that collection/, status)
+  assert.equal(runtime.client.status().running, false, 'the check did not open the store')
+})
+
+test('mem0_check status: memories in the store without a marker silence the notice; an empty store keeps it', async (t) => {
+  const filled = migratedRuntime(tempDir())
+  t.after(() => filled.client.dispose())
+  seedStore(filled.config.native.storePath, { userId: filled.config.userId, count: 2 })
+  const quiet = await runCheck({}, filled, { target: 'status' })
+  assert.doesNotMatch(quiet, /upgrade:/, quiet)
+
+  const empty = migratedRuntime(tempDir())
+  t.after(() => empty.client.dispose())
+  seedStore(empty.config.native.storePath, { userId: 'someone-else', count: 2 })
+  const pending = await runCheck({}, empty, { target: 'status' })
+  assert.match(pending, /upgrade: earlier memories are still in Qdrant \(127\.0\.0\.1:6333, collection dsh_mem0\)/, pending)
 })
 
 // ---- mem0_setting_set: the setup wizard's save ------------------------------

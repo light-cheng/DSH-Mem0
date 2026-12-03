@@ -324,6 +324,19 @@ test('upgrade notices: old memories still in Qdrant (config only), and no local 
   assert.deepEqual(upgradeNotices(config, { memoryCount: 3 }), [], 'not once the store has memories')
   const lines = diagnosticLines({ config, memoryCount: 0 })
   assert.ok(lines.some((line) => /still in Qdrant \(127\.0\.0\.1:6333, collection dsh_mem0\).*does not read them/.test(line)), lines.join('\n'))
+  // Migrated: the marker wins over the config, whoever calls (mem0_status
+  // passes it, mem0_check status gets it from client.status()).
+  const migration = { at: '2026-12-01T08:00:00.000Z', endpoint: '127.0.0.1:6333', collection: 'dsh_mem0', userId: 'u', imported: 257 }
+  assert.deepEqual(upgradeNotices(config, { memoryCount: 0, migration }).map((notice) => notice.code), ['qdrantMigrated'])
+  for (const migrated of [diagnosticLines({ config, migration }), diagnosticLines({ config, client: { status: () => ({ migration, memoryCount: 257 }) } })]) {
+    assert.ok(!migrated.some((line) => /still in Qdrant/.test(line)), migrated.join('\n'))
+    assert.ok(migrated.some((line) => /^upgrade: done, 257 memories of user u were copied from Qdrant .*backup/.test(line)), migrated.join('\n'))
+  }
+  // A re-run that merged nothing records imported 0: no "0 memories".
+  const rerun = diagnosticLines({ config, migration: { ...migration, imported: 0 } })
+  assert.ok(rerun.some((line) => /^upgrade: done, memories of user u were copied from Qdrant/.test(line)), rerun.join('\n'))
+  // A count from client.status() alone silences the "move them" notice too.
+  assert.ok(!diagnosticLines({ config, client: { status: () => ({ memoryCount: 5 }) } }).some((line) => /^upgrade:/.test(line)))
 
   // No oss.json at all: auto falls back to the Platform; say why.
   const nothing = resolveConfig({}, { ossConfigPath: path.join(path.dirname(ossPath), 'absent.json') })
