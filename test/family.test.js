@@ -7,8 +7,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
-import { checkContract, familyExtra, familyState, familyWord, siblingInstalled } from '../lib/family.js'
-import { mem0Family, mem0FamilyExtra } from '../lib/family-status.js'
+import { createHash } from 'node:crypto'
+import { checkContract, familyFromChecks, familyState, siblingInstalled } from '../lib/family.js'
+import { familyExtra, familyWord, mem0Family, mem0FamilyExtra } from '../lib/family-status.js'
 import { createMem0Context } from '../lib/mem0-context.js'
 import { GUI_STATUS_PATH, registerGuiRoutes } from '../lib/gui-routes.js'
 import { prepareDiagnosis } from '../lib/diagnose-routes.js'
@@ -47,6 +48,20 @@ const budget = (extra = {}) => ({ version: 1, allowance() { return { tokens: 100
 
 // ---- lib/family.js ------------------------------------------------------------
 
+// lib/family.js is copied whole, unchanged, from DSH-Slate `plugin/src/family.js`
+// at commit 60f53dee3107cee20852a6f080e6413ad45ec707 (branch
+// claude/interop-family-card-443321). Replace it only with a newer verbatim
+// copy, and update both values here.
+const FAMILY_SOURCE_COMMIT = '60f53dee3107cee20852a6f080e6413ad45ec707'
+const FAMILY_SHA256 = '1e551407ebf8b31477220ce8acb6c543a284436cad38bcd3a85310e8be9a486e'
+
+test('lib/family.js is the verbatim shared copy (Slate ' + FAMILY_SOURCE_COMMIT.slice(0, 7) + ')', () => {
+  const bytes = fs.readFileSync(new URL('../lib/family.js', import.meta.url))
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), FAMILY_SHA256)
+  assert.doesNotMatch(bytes.toString('utf8'), /^\s*import\s/m)
+})
+
+
 test('siblingInstalled: plain and scoped names; disabled, missing or throwing loader is not installed', () => {
   assert.equal(siblingInstalled(hostCtx({ installed: ['dsh-slate'] }), 'dsh-slate'), true)
   assert.equal(siblingInstalled(hostCtx({ installed: ['@lightcheng/dsh-slate'] }), 'dsh-slate'), true)
@@ -59,7 +74,7 @@ test('siblingInstalled: plain and scoped names; disabled, missing or throwing lo
 })
 
 test('consumer-side contract: old, new, off, error and linked', () => {
-  const contract = { kind: 'consumer-side', service: 'svc', versions: [1, 2], shapeOk: (s) => typeof s.go === 'function', available: (s) => s.on === true }
+  const contract = { service: 'svc', versions: [1, 2], shapeOk: (s) => typeof s.go === 'function', available: (s) => s.on === true }
   const run = (svc) => checkContract(hostCtx({ services: { svc } }), contract)
   assert.deepEqual(run(undefined), { ok: false, why: 'old' })
   assert.deepEqual(run({ version: 0, go() {}, on: true }), { ok: false, why: 'old' })
@@ -68,13 +83,14 @@ test('consumer-side contract: old, new, off, error and linked', () => {
   assert.deepEqual(run({ version: 2, go() {}, on: false }), { ok: false, why: 'off' })
   assert.deepEqual(run({ version: 2, go() {}, get on() { throw new Error('x') } }), { ok: false, why: 'error' })
   assert.deepEqual(run(new Error('get throws')), { ok: false, why: 'error' })
-  assert.deepEqual(run({ version: 2, go() {}, on: true }), { ok: true, version: 2 })
+  const svc = { version: 2, go() {}, on: true }
+  assert.deepEqual(run(svc), { ok: true, version: 2, svc })
 })
 
 test('familyState: a holding contract wins; else the loader decides; worst reason is the detail', () => {
   const sibling = (contracts) => ({ pkg: 'dsh-x', contracts })
-  const old = { kind: 'consumer-side', service: 'a' }
-  const off = { kind: 'consumer-side', service: 'b', available: () => false }
+  const old = { service: 'a' }
+  const off = { service: 'b', available: () => false }
   const ctx = hostCtx({ installed: ['dsh-x'], services: { b: { version: 1 } } })
   assert.deepEqual(familyState(ctx, sibling([old, off])), { state: 'installed', detail: 'off' })
   assert.deepEqual(familyState(hostCtx({ installed: ['dsh-x'] }), sibling([old])), { state: 'installed', detail: 'old' })
@@ -82,6 +98,14 @@ test('familyState: a holding contract wins; else the loader decides; worst reaso
   assert.deepEqual(familyState(hostCtx(), sibling([old])), { state: 'absent' })
   // Linked even when the loader cannot be read.
   assert.deepEqual(familyState(hostCtx({ noLoader: true, services: { a: { version: 1 } } }), sibling([old])), { state: 'linked', detail: 'v1' })
+})
+
+test('familyFromChecks: first holding result wins; else error > off > new > old by the loader', () => {
+  const ctx = hostCtx({ installed: ['dsh-x'] })
+  assert.deepEqual(familyFromChecks(ctx, 'dsh-x', [{ ok: false, why: 'old' }, { ok: true, version: 3 }]), { state: 'linked', detail: 'v3' })
+  assert.deepEqual(familyFromChecks(ctx, 'dsh-x', [{ ok: false, why: 'old' }, { ok: false, why: 'error' }, { ok: false, why: 'off' }]), { state: 'installed', detail: 'error' })
+  assert.deepEqual(familyFromChecks(ctx, 'dsh-x', [{ ok: false, why: 'new' }, { ok: false, why: 'old' }]), { state: 'installed', detail: 'new' })
+  assert.deepEqual(familyFromChecks(hostCtx(), 'dsh-x', [{ ok: false, why: 'error' }]), { state: 'absent' })
 })
 
 test('familyWord and familyExtra: fixed words, siblings in family order without self', () => {
