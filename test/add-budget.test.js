@@ -173,8 +173,11 @@ test('the full budget used by one step is said so (write timeout shorter than th
   assert.equal(error.component, 'embedder')
   assert.equal(error.limitSetting, 'addTimeoutMs')
   // A slow first SQLite read (Windows CI) is an earlier step of its own; the
-  // whole-budget wording is for when earlier steps took under 100 ms.
-  if ((error.timings?.storeMs ?? 0) < 100) assert.match(error.message, /— embedding used the whole 0\.3 s write timeout \(addTimeoutMs\)$/)
+  // whole-budget wording is for when earlier steps took under 100 ms. When
+  // that read alone used the budget, embedding never started.
+  const storeMs = error.timings?.storeMs ?? 0
+  if (storeMs < 100) assert.match(error.message, /— embedding used the whole 0\.3 s write timeout \(addTimeoutMs\)$/)
+  else if (/ran out before embedding started/.test(error.message)) assert.match(error.message, /the 0\.3 s write timeout \(addTimeoutMs\) ran out before embedding started; reading the store took \d+\.\d s$/)
   else assert.match(error.message, /— only 0\.\d s of the 0\.3 s write timeout \(addTimeoutMs\) were left; reading the store took 0\.\d s before it$/)
 })
 
