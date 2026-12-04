@@ -56,9 +56,11 @@ const FAMILY_SOURCE_COMMIT = '60f53dee3107cee20852a6f080e6413ad45ec707'
 const FAMILY_SHA256 = '1e551407ebf8b31477220ce8acb6c543a284436cad38bcd3a85310e8be9a486e'
 
 test('lib/family.js is the verbatim shared copy (Slate ' + FAMILY_SOURCE_COMMIT.slice(0, 7) + ')', () => {
-  const bytes = fs.readFileSync(new URL('../lib/family.js', import.meta.url))
-  assert.equal(createHash('sha256').update(bytes).digest('hex'), FAMILY_SHA256)
-  assert.doesNotMatch(bytes.toString('utf8'), /^\s*import\s/m)
+  // The hash is of the committed (LF) bytes; a Windows checkout may turn
+  // them into CRLF, so line endings are put back before hashing.
+  const text = fs.readFileSync(new URL('../lib/family.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(createHash('sha256').update(text, 'utf8').digest('hex'), FAMILY_SHA256)
+  assert.doesNotMatch(text, /^\s*import\s/m)
 })
 
 
