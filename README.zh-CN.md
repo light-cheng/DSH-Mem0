@@ -151,6 +151,18 @@
 - **共用召回预算。** 每次召回前，DSH-Mem0 向 Strata 的可选服务 `strataBudget` 询问本轮召回块最多能用多少 token：平时是完整的 `memoryBudgetTokens`；上下文超过 65%（`tight`）时减半；超过 75%（`critical`）时最多 512。额度为 0 时本轮不召回。召回块用 Strata 的 token 计数（和它的阈值同一套）来裁剪。没装 Strata，或者服务出错、返回不可用的值时，召回照旧使用 `memoryBudgetTokens`。记忆摘要不按轮缩减：它在有缓存的系统提示里，每轮改动的代价比省下的 token 更大。`mem0_status` 和「最近活动」卡片会显示上一次的预算，例如 `recall budget 1100 / 2200 (strata: tight)`。
 - **折叠摘要作为记忆来源（`captureStrataFolds`，默认关闭）。** 打开它并且开启自动保存时，Strata 每落地一份一级折叠摘要（`strata/fold-landed`，只处理 tier 1，只处理主代理会话），就脱敏后经同一个保存队列写入 Mem0，metadata 为 `source: "dsh"`、`via: "dsh-strata"`、`fold`、`tier`、`session_id`，所以巡检会像对待其他自动保存一样处理它。这些回合已经被自动保存过一次，这里是同一段内容的第二份、更干净的摘要；重复的事实由 Mem0 自己的推理合并。空的或价值低的摘要会被跳过。召回块不会进入 Strata 的归档，Strata 会直接丢弃过时的召回快照，不会折叠它们。
 
+
+### dsh-slate
+
+同时安装 [dsh-slate](https://www.npmjs.com/package/@lightcheng/dsh-slate) 时，DSH-Mem0 给它的看板提供项目背景，并保存你在看板上存入的里程碑：
+
+- **`mem0Context` 服务（版本 1）。** 只读服务，其他插件用 `ctx.get('mem0Context')` 取。只有本地后端且开启按项目分区（并且 Mem0 开着）时，`available()` 才为真；Platform 或服务器后端为假，Slate 会隐藏依赖它的内容。`projectOf({ session | sessionId | cwd })` 只用 DSH-Mem0 已经查过的项目结果回答（不跑 git），返回 `{ projectId, name, kind, aliases }`，名字和输入框旁的项目标签一致；`undefined` 表示还没查过。`projectBackground(projectId, { maxChars })` 返回该项目的记忆摘要（`{ text, items, updatedAt }`），已脱敏，不含路径和远程地址，截到 `maxChars`（默认 600，上限 1200）；没有摘要、摘要已过期或摘要功能关闭时返回 `null`。`accepts()` 说明是否接收里程碑。所有方法都同步执行，不读文件，不抛错。DSH-Mem0 重载或停止时，服务随之撤下。
+- **里程碑（`captureSlateMilestones`，默认开启）。** 你在 Slate 里对通过验证的里程碑点「存入记忆」时，Slate 发出 `slate/milestone-accepted`。DSH-Mem0 再脱敏一次，原样（不经过抽取，`infer: false`）写进该项目的分区，metadata 为 `source: "dsh"`、`via: "dsh-slate"`、`session`，巡检会像对待其他自动保存一样处理它。同一会话、同一时间只存一次。版本不对、字段超长、或者项目不在库里的事件，直接丢弃，不报错。写入成功或失败都会显示在输入框状态和「最近活动」卡片里。需要本地后端并开启按项目分区，和自动保存互不影响。
+
+### 「联动」卡片
+
+「设置」标签页最后一张卡片只读地列出兄弟插件：`DSH-Slate` 和 `DSH-Strata`，每行是**已联动**、**已安装**或**未安装**，后面一句说明它给 Mem0 带来什么。在 DSH 里停用的插件算未安装。Slate 装了并且 `mem0Context` 可用时算已联动；Strata 的 `strataBudget` 服务能用时算已联动。「已安装」会说明缺什么（Mem0 不是按项目分区的本地存储，或者 Strata 要更新）。同样的状态会写进复制的诊断，键为 `x.family_slate` 和 `x.family_strata`（值如 `linked.v1`、`installed.old`、`absent`），放在失败块末尾和「AI 排查」的提示里。
+
 ## 架构
 
 ```text
@@ -433,6 +445,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `hygieneIntervalDays` | `7` | 巡检间隔天数，1–90 |
 | `translateMemories` | `false` | 用 DSH 默认模型在设置页翻译记忆（会把记忆原文发给该模型） |
 | `captureStrataFolds` | `false` | 额外保存 dsh-strata 的一级折叠摘要（需要开启 `autoCapture` 并安装 dsh-strata）。是已保存回合的第二份、更干净的副本，见 [dsh-strata](#dsh-strata) |
+| `captureSlateMilestones` | `true` | 把在 dsh-slate 看板上存入的里程碑原样存进对应项目（需要本地后端并开启按项目分区），见 [dsh-slate](#dsh-slate) |
 | `timeoutMs` | `30000` | 所有后端（Platform、server、OSS）每次请求的超时：工具、列表、巡检。写入和自动召回用下面两个设置 |
 | `recallTimeoutMs` | `5000` | 自动召回的超时，100–60000；超时后本轮不带召回记忆继续 |
 | `addTimeoutMs` | `120000` | 保存记忆（自动保存和 `mem0_add`）的超时，写入时可能调用 LLM 抽取事实，1000–600000 |
