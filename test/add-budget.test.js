@@ -196,7 +196,11 @@ test('a write that waited behind an earlier one still gets its whole budget; its
   assert.ok(error.limitMs > 400, `most of the budget was left for the LLM (${error.limitMs} ms)`)
   assert.equal(error.timings.projectMs, 200)
   assert.ok(error.timings.queueMs >= 550, JSON.stringify(error.timings))
-  assert.match(error.message, /; before this write started, the save waited 0\.\d s \(not counted in the write timeout\)$/)
+  // The wait said is the project lookup plus the queue, as recorded (a slow
+  // Windows runner can make the queue wait 0.8 s or more instead of 0.6 s).
+  assert.ok(error.timings.queueMs < 5_000, JSON.stringify(error.timings))
+  const waited = seconds(error.timings.projectMs + error.timings.queueMs)
+  assert.ok(error.message.endsWith(`; before this write started, the save waited ${waited} s (not counted in the write timeout)`), error.message)
   assert.doesNotMatch(error.message, /waiting for an earlier write took/)
   // The failure record keeps the wait.
   const entry = new FailureHistory({ backend: 'oss' }).record({ kind: 'capture', error, durationMs: total })
