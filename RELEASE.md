@@ -15,6 +15,43 @@ Before tagging a release, besides CI on all three platforms:
 - **Profile patch regression.** In an isolated profile (temporary `HOME` and `DSH_HOME`, default workspace pinned as in the test isolation notes, `MEM0_DIR` in a temporary folder, `MEM0_TELEMETRY=false`, a test user id), seed `cordis.patch.yml` with: a comment line, a dsh-mem0 block holding an unknown key and a retired key (`pythonPath`) with an end-of-line comment, another plugin's block, and host settings (`locale`, `ui-theme`). Then install, enable, change one setting on the plugin settings page and save, switch the component off and on, uninstall, reinstall and restart, and diff the patch after each step. Expected: only the settings-page save changes the dsh-mem0 block, and only by dropping keys outside the schema (and its comments); nothing else changes anywhere. After the save, the `dsh_mem0` block of `oss.json` holds the key settings and no key, and the rest of `oss.json` is unchanged.
 - **Simulated crash recovery (W3).** With the plugin set up and run once, stop DSH, move `cordis.patch.yml` to `cordis.patch.yml.bak-<Date.now()>` and write `[]` in its place (what *Disable third-party plugins, back up the profile patch and restart* does), then start DSH. Expected: the settings page and `mem0_status` name the backup file; memory still works with the same store, user and embedder (filled from `dsh_mem0`); **Restore dsh-mem0 settings from the backup** writes back the dsh-mem0 entry only (diff: no other entry appears) and the notice goes away.
 
+### v0.5.1 — 2026-12-04
+
+A patch release. Mem0 now works together with dsh-slate: it keeps the milestones you save on Slate's board and gives the board a project background. A new **Works with** card on the Settings tab shows whether dsh-slate and dsh-strata are linked. The settings page works again on DSH 0.2.3, and a few smaller fixes. Nothing to migrate: memories, partitions and saved settings stay as they are.
+
+#### Upgrading from 0.5.0
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Milestones from dsh-slate are saved by default** (`captureSlateMilestones`, on). This only matters if dsh-slate is installed and you click "Save to memory" on a milestone there. To turn it off: **Settings › Save milestones from dsh-slate**.
+
+#### What changes for you
+
+**Works with dsh-slate**
+
+- **Milestones you save in Slate become memories.** When you click "Save to memory" on a verified milestone on Slate's board, Mem0 redacts it again and stores it as written (no extraction) in that project's partition. The same milestone is stored once. The status below the input box and the activity card show the write, or why it failed. It needs the local backend with project partitions on, and does not depend on Automatic capture. New switch **Settings › Save milestones from dsh-slate** (`captureSlateMilestones`, on by default; local backend only).
+- **A saved milestone is not lost when memory is busy.** Milestones wait in their own queue (up to 8), ahead of the next conversation turn, so a full auto-save queue no longer drops them. While Mem0 is paused after repeated failures, they wait (up to 10 minutes) and are written once it resumes. A milestone that could not be written can be saved again from Slate; before, a second try was ignored.
+- **Slate's board gets a project background.** Mem0 offers Slate the project of a session (the same name as the composer chip) and a short, redacted excerpt of that project's memory summary, without paths or remote URLs. This is a read-only service (`mem0Context` version 1) on the local backend with project partitions on.
+
+**"Works with" card**
+
+- **The last card of the Settings tab lists DSH-Slate and DSH-Strata**, each **Linked**, **Installed** or **Not installed**, with one sentence on what it brings to Mem0. "Installed" says what is missing (Mem0 is not on per-project local storage, or Strata needs an update). A plugin turned off in DSH counts as not installed. The same state goes into copied diagnoses (`x.family_slate`, `x.family_strata`) and the AI troubleshoot prompt.
+
+**Fixes**
+
+- **The settings page works on DSH 0.2.3.** On DSH 0.2.3 every settings-page request answered HTTP 503, so the page showed the backend as not connected (HTTP 503), although memory itself worked. The page now uses DSH 0.2.3's way of checking that a request comes from you, and keeps working on DSH 0.2.1 and 0.2.2. The routes still refuse requests that are not logged in; when the host offers no way to check, the answer is a 503 that says why instead of an empty one.
+- **A finished Qdrant migration is recognized.** After moving memories from a Qdrant server with the setup wizard, the diagnosis check (`mem0_check`) still said "Move them with the setup wizard". It now sees the migration and this user's memory count, and says the memories were copied, Qdrant was left untouched as a backup you may delete, and memories of other user ids were not copied. Looking at a closed store no longer leaves empty `memory.sqlite-wal` / `memory.sqlite-shm` files next to it.
+- **A home folder reached through a symlink is no longer a project.** When the home folder's path contains a symlink (a home moved to another disk and linked back), a session in the home folder got a project partition named after it instead of global, and the partition panel did not show `~`. Both now match the home folder either way.
+- **Warning and error colours are back.** The warning chip and error texts used two colour names DSH does not define, so they lost their colours. They now use DSH's own.
+
+#### Other changes
+
+- For other plugins: `mem0Context` v1 (`available`, `projectOf`, `projectBackground`, `accepts`; synchronous, no I/O, never throws) and the `slate/milestone-accepted` event, version 1. `GET /dsh-mem0/gui/status` adds `family`. Every settings route registers with `auth: 'required'`; rejections carry a small JSON body.
+- Tests only: two Windows CI flakes fixed (a worktree project-id test now allows slow git, and the write-budget tests run on a mocked clock).
+
+#### Included PRs
+
+#56 home folder real path and host colour names · #59 Qdrant migration status, no side files from a store peek · #60 settings routes on DSH 0.2.3 · #61 `mem0Context` v1, Slate milestones, "Works with" card · #62 milestones kept when the queue is full or paused · #63 Windows CI test flakes
+
 ### v0.5.0 — 2026-11-28
 
 A large update. The settings page now has four tabs and always shows the memory library. The status below the input box is shorter. You can hand a memory failure to DSH to diagnose. The plugin settings survive DSH desktop's crash recovery. Nothing to migrate: memories, partitions and saved settings stay as they are. **Read "Upgrading from 0.4.1" first.**
@@ -260,6 +297,43 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 - **profile patch 回归检查。** 在隔离 profile 里做（临时 `HOME` 和 `DSH_HOME`，默认工作区按测试隔离笔记事先固定，`MEM0_DIR` 指向临时目录，`MEM0_TELEMETRY=false`，测试 user id）。先预置一份 `cordis.patch.yml`，里面要有：一行注释；dsh-mem0 块，含一个未知键和一个退役键（`pythonPath`），带行尾注释；另一个插件的块；宿主设置（`locale`、`ui-theme`）。然后依次做：装、启用、在插件设置页改一项并保存、组件关再开、卸载、重装、重启，每一步之后都 diff 一次 patch。预期：只有设置页保存会改 dsh-mem0 块，而且只删掉 schema 外的键（和块内注释）；其他地方一律不变。保存后 `oss.json` 的 `dsh_mem0` 段有关键设置、没有 key，`oss.json` 其余内容不变。
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。
+
+### v0.5.1 — 2026-12-04
+
+小版本更新。Mem0 现在能和 dsh-slate 配合：在 Slate 看板上存的里程碑会存成记忆，看板也能拿到项目背景。「设置」标签页新增「联动」卡片，显示 dsh-slate 和 dsh-strata 是否已联动。设置页在 DSH 0.2.3 上恢复正常，另有几处小修复。不需要迁移：记忆、分区和已保存的设置都保持不变。
+
+#### 从 0.5.0 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **默认保存 dsh-slate 的里程碑**（`captureSlateMilestones`，默认开）。只有装了 dsh-slate、并在那里对里程碑点「存入记忆」时才有影响。要关掉：**设置 ›「保存 dsh-slate 的里程碑」**。
+
+#### 有什么变化
+
+**和 dsh-slate 联动**
+
+- **在 Slate 里存的里程碑会变成记忆。** 你在 Slate 看板上对通过验证的里程碑点「存入记忆」时，Mem0 再脱敏一次，原样（不经过抽取）存进该项目的分区。同一个里程碑只存一次。输入框下方的状态和活动卡片会显示写入结果，失败时写明原因。需要本地后端并开启按项目分区，和自动保存互不影响。新开关 **设置 ›「保存 dsh-slate 的里程碑」**（`captureSlateMilestones`，默认开，仅本地后端显示）。
+- **记忆忙的时候，里程碑也不会丢。** 里程碑有自己的队列（最多 8 条），排在下一轮对话之前，自动保存队列满了也不再丢掉它。Mem0 因连续失败暂停时，里程碑会等着（最多 10 分钟），恢复后再写入。没写成的里程碑可以在 Slate 里再存一次；以前第二次会被忽略。
+- **Slate 看板能拿到项目背景。** Mem0 把会话所属的项目（和输入框下方分区标签同名）以及该项目记忆摘要的一小段脱敏内容（去掉路径和远程地址）提供给 Slate。这是一个只读服务（`mem0Context` 第 1 版），需要本地后端并开启按项目分区。
+
+**「联动」卡片**
+
+- **「设置」标签页最后一张卡片列出 DSH-Slate 和 DSH-Strata**，每行是「已联动」「已安装」或「未安装」，后面一句说明它给 Mem0 带来什么。「已安装」会说明缺什么（Mem0 不是按项目分区的本地存储，或者 Strata 要更新）。在 DSH 里停用的插件算未安装。同样的状态会写进复制的诊断（`x.family_slate`、`x.family_strata`）和「AI 排查」的提示里。
+
+**修复**
+
+- **设置页在 DSH 0.2.3 上恢复正常。** 在 DSH 0.2.3 上，设置页的每个请求都返回 HTTP 503，页面因此显示未连接（HTTP 503），但记忆本身是好的。现在设置页用 DSH 0.2.3 的方式确认请求来自你本人，在 DSH 0.2.1、0.2.2 上照常可用。没登录的请求仍会被拒绝；宿主没有提供确认方式时，返回的 503 会说明原因，不再是空的。
+- **能认出已完成的 Qdrant 迁移。** 用安装向导从 Qdrant 服务器搬完记忆后，诊断检查（`mem0_check`）仍然提示「用安装向导迁移」。现在它能看到迁移记录和当前用户的记忆条数，并说明：记忆已复制，Qdrant 没动、留作备份，可以自行删除，其他 user id 的记忆没有复制。查看已关闭的存储时，旁边不再留下空的 `memory.sqlite-wal` / `memory.sqlite-shm` 文件。
+- **经符号链接到达的主目录不再被当成项目。** 主目录路径里有符号链接时（比如主目录搬到别的盘再链接回来），在主目录里的会话会得到一个以主目录命名的项目分区，而不是全局，分区面板也不显示 `~`。现在两种写法都能认出主目录。
+- **警告和错误的颜色恢复了。** 警告标签和错误文字用了两个 DSH 没有定义的颜色变量，所以没有颜色。现在改用 DSH 自己的变量。
+
+#### 其他变化
+
+- 给其他插件：`mem0Context` 第 1 版（`available`、`projectOf`、`projectBackground`、`accepts`；同步、不读写文件、不抛错）和 `slate/milestone-accepted` 事件第 1 版。`GET /dsh-mem0/gui/status` 新增 `family`。设置页的所有路由都以 `auth: 'required'` 注册；拒绝时带一个小 JSON 正文。
+- 只涉及测试：修了两个 Windows CI 上偶发失败的测试（worktree 项目 id 的测试允许 git 慢一些，写入预算的测试改用模拟时钟）。
+
+#### 包含的 PR
+
+#56 主目录真实路径和宿主颜色变量 · #59 Qdrant 迁移状态，查看存储不留旁文件 · #60 设置页路由适配 DSH 0.2.3 · #61 `mem0Context` v1、Slate 里程碑、「联动」卡片 · #62 队列满或暂停时里程碑不丢 · #63 Windows CI 偶发失败的测试
 
 ### v0.5.0 — 2026-11-28
 

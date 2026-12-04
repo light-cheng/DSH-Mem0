@@ -29,7 +29,7 @@ Three backends are supported:
 
 ## UI
 
-After installation, open **Plugins** in the DSH sidebar and open **Mem0 Memory** under **Installed plugins**. You can choose a backend, inspect live connection status and save settings directly in the bundle detail page:
+After installation, open **Plugins** in the DSH sidebar and open **Mem0 Memory** under **Installed plugins**. The settings page sits in the bundle detail page: a header with the connection state, the backend, the number of memories and where they are stored, then four tabs (**Memories**, **Settings**, **Maintenance**, **Diagnostics**). You can choose a backend, inspect live connection status and save settings there:
 
 ![Plugin manager page](assets/screenshots/en/01-plugin-page.png)
 
@@ -45,21 +45,21 @@ The **Test connection** button calls the same read-only health check as `mem0_st
 
 **Memory summary** is the editable summary injected before relevant memories. It is shown as structured sections; use **Edit summary** to edit it and **Rebuild from memories** to regenerate it from the store. Manual edits survive weekly hygiene.
 
-**Memory activity** records the latest automatic capture and recall results; **Recent memories** reads the backend directly and shows real memory text, ID and time. This makes it clear whether automatic capture actually worked. A capture that ran but wrote nothing (no memory added, updated or deleted) shows a grey **Nothing new** badge instead of the green **Saved**, and the composer status says **Nothing new to remember**. Platform and server answers that report no counts keep the **Saved** badge.
+**Memory activity** on the Memories tab shows the latest automatic recall and capture: the recall query, budget and results, and each memory the capture wrote (with a **New / Updated / Removed** tag when the backend reports it). This makes it clear whether automatic capture actually worked. A capture that ran but wrote nothing (no memory added, updated or deleted) shows a grey **Nothing new** badge instead of the green **Saved**, and the composer status says **Nothing new to remember**. Platform and server answers that report no counts keep the **Saved** badge.
 
-**View all memories** opens the **Memory library**, where every memory stored for the current user can be searched by content or ID. Memories this plugin wrote (`metadata.source = "dsh"`) have a **Delete** button. It first shows the memory's full text and ID and asks for confirmation; only then is that one memory deleted, its cached translation dropped and the list reloaded. Memories written by other apps or for another Mem0 user have no button, and the plugin's route (`DELETE /dsh-mem0/gui/memories?id=…`) refuses them with HTTP 403 and the reason. There is no bulk delete, clear-all or delete-by-filter. On the local backend the library has a tree on the left (all, global, each project with its sessions) to browse one partition; each memory shows its partition, and a project memory of this plugin has **Make global** (there is no other move and no editing). In the hygiene report, merge and importance rows show the memories' text, read by id; one no longer there shows **deleted**. **Last recalled memories** shows the texts, IDs, count and latency of the most recent automatic recall:
+The **Memory library** is always on the Memories tab: every memory stored for the current user, newest first, 20 per page, searchable by content or ID. Memories this plugin wrote (`metadata.source = "dsh"`) have a **Delete** button. It first shows the memory's full text and ID and asks for confirmation; only then is that one memory deleted, its cached translation dropped and the list reloaded. Memories written by other apps or for another Mem0 user have no button, and the plugin's route (`DELETE /dsh-mem0/gui/memories?id=…`) refuses them with HTTP 403 and the reason. There is no bulk delete, clear-all or delete-by-filter. On the local backend the library filters by **All / Global / Project**; each memory shows its partition, and a project memory of this plugin has **Make global** (there is no other move and no editing). In the hygiene report, merge and importance rows show the memories' text, read by id; one no longer there shows **deleted**. The **Automatic recall** side of the activity card shows the texts, count, recall budget and latency of the most recent automatic recall, with per-step timing details:
 
 ![Memory library](assets/screenshots/en/10-memory-library.png)
 
-![Last recalled memories](assets/screenshots/en/11-recall-preview.png)
+![Last automatic recall with timing details](assets/screenshots/en/11-recall-preview.png)
 
 The **Memory summary** card shows the editable, structured summary that is injected before relevant memories. Save a manual version or rebuild it from the store:
 
 ![Editable memory summary](assets/screenshots/en/12-memory-summary.png)
 
-The **Memory maintenance** section lets you adjust the memory summary budget, recall budget, safety limit, importance weight and hygiene interval, switch model-led hygiene on or off, and shows the last/next hygiene time, the latest hygiene report (scanned, duplicates, merged, deleted, failed, model calls and tokens, run time and trigger) and current memory size. **Run hygiene now** first computes a preview and asks you to confirm "delete N memories" before removing duplicates and applying the model's merges and deletes to memories written by this plugin; a manually edited memory summary is preserved. The memory list can **Pin** or **Unpin** a memory (local backend).
+The **Maintenance** tab lets you adjust the memory summary budget, recall budget, safety limit, importance weight and hygiene interval, switch model-led hygiene on or off, and shows the last/next hygiene time, the latest hygiene report (scanned, duplicates, merged, deleted, failed, model calls and tokens, run time and trigger) and current memory size. **Run hygiene now** first computes a preview and asks you to confirm "delete N memories" before removing duplicates and applying the model's merges and deletes to memories written by this plugin; a manually edited memory summary is preserved. The memory list can **Pin** or **Unpin** a memory (local backend).
 
-![Memory maintenance](assets/screenshots/en/09-maintenance.png)
+![Memory check and its settings](assets/screenshots/en/09-maintenance.png)
 
 The status orb below the chat composer is dissolve's ThinkingOrb (36 dots at 18 px): idle turns slowly, recalling sweeps a radar disc, saving splits into three rings, success draws a light-blue check that stays until the next action, failure drops the dots and reforms them in red. Every change morphs the dots from where they are. With reduced motion requested by the system it draws each state still. The orb is vendored at a pinned commit (`vendor/dissolve`, see NOTICE); nothing is loaded from a CDN.
 
@@ -69,11 +69,11 @@ The actual status bar at the bottom of a conversation (cropped):
 
 ![Foreground status](assets/screenshots/en/08-foreground-status.png)
 
-![Memory activity and recent memories](assets/screenshots/en/06-activity.png)
+![Memory activity: last recall and auto-save](assets/screenshots/en/06-activity.png)
 
-When **Test connection** succeeds, the status card shows a green **Connected** chip:
+When the connection check succeeds, the header shows a green **Connected** state:
 
-![Successful connection test](assets/screenshots/en/05-test-success.png)
+![Connected state in the header](assets/screenshots/en/05-test-success.png)
 
 The UI follows DSH's language setting. When `translateMemories` is on (off by default, see [Privacy and data](#privacy-and-data)), the visible memory text, memory summary and recall preview are translated into the page language with the current DSH model; otherwise, or when translation is unavailable, the original text is shown. A Chinese screenshot is available in the [Chinese README](README.zh-CN.md).
 
@@ -162,6 +162,8 @@ With [dsh-slate](https://www.npmjs.com/package/@lightcheng/dsh-slate) installed,
 ### The "Works with" card
 
 The last card on the Settings tab lists the sibling plugins, read-only: `DSH-Slate` and `DSH-Strata`, each **Linked**, **Installed** or **Not installed**, with what it brings to Mem0. A plugin turned off in DSH counts as not installed. Slate is linked when it is installed and the `mem0Context` service is available; Strata is linked when its `strataBudget` service answers. "Installed" says what is missing (Mem0 is not on per-project local storage, or Strata needs an update). The same state goes into copied diagnoses as `x.family_slate` and `x.family_strata` (`linked.v1`, `installed.old`, `absent`, …), at the end of a failure block and in the AI troubleshoot prompt.
+
+![Works with card: DSH-Slate and DSH-Strata linked](assets/screenshots/en/13-works-with.png)
 
 ## Architecture
 
