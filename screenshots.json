@@ -6,15 +6,15 @@
     },
     {
       "path": "assets/screenshots/en/02-settings-auto.png",
-      "alt": "Mem0 connection settings with automatic backend detection and live status"
+      "alt": "Mem0 settings tab with the connection header, automatic backend detection and live status"
     },
     {
       "path": "assets/screenshots/en/05-test-success.png",
-      "alt": "Successful connection test with the green Connected state"
+      "alt": "Settings header with the green Connected state"
     },
     {
       "path": "assets/screenshots/en/06-activity.png",
-      "alt": "Memory activity and recent memories written to the backend"
+      "alt": "Memory activity: the last automatic recall and the memories auto-save wrote"
     },
     {
       "path": "assets/screenshots/en/08-foreground-status.png",
@@ -22,7 +22,7 @@
     },
     {
       "path": "assets/screenshots/en/09-maintenance.png",
-      "alt": "Memory maintenance with profile budget, store limits, weekly hygiene and manual run"
+      "alt": "Maintenance tab: memory check with profile budget, safety limit, weekly hygiene and manual run"
     },
     {
       "path": "assets/screenshots/en/10-memory-library.png",
