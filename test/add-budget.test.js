@@ -136,20 +136,24 @@ test('the full-size case: a 108 s embedding leaves the LLM 11 s, and the message
 })
 
 test('an embedding that uses most of the budget leaves the LLM the rest, and its timeout says how much was left and why', async (t) => {
-  const { client } = await setup(t, { embedDelay: () => 1_200, llmDelay: 5_000, requestTimeoutMs: 2_000, addTimeoutMs: 2_000 })
+  // On the mocked clock (budget tests on real time flaked on Windows CI,
+  // where a slow first SQLite read or socket ate into the margins): the
+  // embedding takes exactly 1.2 s, the LLM never answers.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  const { client } = clockedClient(t, (kind) => (kind === 'embed' ? 1_200 : Infinity), { requestTimeoutMs: 2_000, addTimeoutMs: 2_000 })
   const started = Date.now()
-  const error = await client.add(turn, { userId: USER }).catch((caught) => caught)
+  const [state] = await settleOnClock(t, [client.add(turn, { userId: USER })], { stepMs: 50 })
   const took = Date.now() - started
+  const error = state.error
   assert.equal(error.code, 'ETIMEDOUT')
   assert.equal(error.component, 'llm')
   assert.equal(error.step, 'llm_extract')
   assert.equal(error.limitSetting, 'addTimeoutMs')
   assert.equal(error.budgetMs, 2_000)
-  // A slow first SQLite read (Windows CI) takes up to a few tenths too.
-  assert.ok(error.limitMs > 0 && error.limitMs < 800, JSON.stringify(error.limitMs))
-  assert.ok(error.timings.embedMs >= 1_150, JSON.stringify(error.timings))
-  assert.match(error.message, /request timed out after \d+ ms — only 0\.\d s of the 2 s write timeout \(addTimeoutMs\) were left; (?:reading the store took 0\.\d s and )?embedding took 1\.\d s before it$/)
-  assert.ok(took < 2_800, `${took} ms`)
+  assert.equal(error.limitMs, 800, 'the LLM got the 0.8 s the embedding left')
+  assert.equal(error.timings.embedMs, 1_200)
+  assert.equal(error.message, 'LLM OpenAI-compatible server at 127.0.0.1:2: request timed out after 800 ms — only 0.8 s of the 2 s write timeout (addTimeoutMs) were left; embedding took 1.2 s before it')
+  assert.equal(took, 2_000, 'the write stopped when its budget ran out')
   // The failure history keeps the new fields, and reads them back.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-budget-history-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -168,39 +172,36 @@ test('an embedding that uses most of the budget leaves the LLM the rest, and its
 })
 
 test('the full budget used by one step is said so (write timeout shorter than the request timeout)', async (t) => {
-  const { client } = await setup(t, { embedDelay: () => 2_000, requestTimeoutMs: 5_000, addTimeoutMs: 300 })
-  const error = await client.add(turn, { userId: USER }).catch((caught) => caught)
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  const { client } = clockedClient(t, (kind) => (kind === 'embed' ? 2_000 : 0), { requestTimeoutMs: 5_000, addTimeoutMs: 300 })
+  const [state] = await settleOnClock(t, [client.add(turn, { userId: USER })], { stepMs: 50 })
+  const error = state.error
   assert.equal(error.component, 'embedder')
   assert.equal(error.limitSetting, 'addTimeoutMs')
-  // A slow first SQLite read (Windows CI) is an earlier step of its own; the
-  // whole-budget wording is for when earlier steps took under 100 ms. When
-  // that read alone used the budget, embedding never started.
-  const storeMs = error.timings?.storeMs ?? 0
-  if (storeMs < 100) assert.match(error.message, /— embedding used the whole 0\.3 s write timeout \(addTimeoutMs\)$/)
-  else if (/ran out before embedding started/.test(error.message)) assert.match(error.message, /the 0\.3 s write timeout \(addTimeoutMs\) ran out before embedding started; reading the store took \d+\.\d s$/)
-  else assert.match(error.message, /— only 0\.\d s of the 0\.3 s write timeout \(addTimeoutMs\) were left; reading the store took 0\.\d s before it$/)
+  assert.equal(error.limitMs, 300)
+  assert.equal(error.message, 'Embedder Ollama at 127.0.0.1:1: request timed out after 300 ms — embedding used the whole 0.3 s write timeout (addTimeoutMs)')
 })
 
 test('a write that waited behind an earlier one still gets its whole budget; its timeout says how long it waited', async (t) => {
   // The first embedding (an explicit mem0_add of the same scope) takes
   // 600 ms; the capture's own LLM call hangs.
-  const { client } = await setup(t, { embedDelay: (count) => (count === 1 ? 600 : 0), llmDelay: 5_000, requestTimeoutMs: 5_000, addTimeoutMs: 1_000 })
+  // On the mocked clock: the wait is exactly 0.6 s.
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  const { client } = clockedClient(t, (kind, count) => (kind === 'embed' && count === 1 ? 600 : kind === 'llm' ? Infinity : 0), { requestTimeoutMs: 5_000, addTimeoutMs: 1_000 })
   const explicit = client.add([{ role: 'user', content: 'tea' }], { infer: false, userId: USER, timeoutMs: 5_000 })
   const started = Date.now()
-  const error = await client.add(turn, { userId: USER, timings: { projectMs: 200 } }).catch((caught) => caught)
+  const capture = client.add(turn, { userId: USER, timings: { projectMs: 200 } })
+  const [first, second] = await settleOnClock(t, [explicit, capture], { stepMs: 50 })
   const total = Date.now() - started
-  await explicit
+  assert.equal(first.error, undefined, String(first.error?.message))
+  const error = second.error
   assert.equal(error.code, 'ETIMEDOUT')
   assert.equal(error.component, 'llm')
-  assert.ok(total >= 1_500, `the 1 s budget started after the 0.6 s wait (${total} ms)`)
-  assert.ok(error.limitMs > 400, `most of the budget was left for the LLM (${error.limitMs} ms)`)
+  assert.equal(total, 1_600, 'the 1 s budget started after the 0.6 s wait')
+  assert.ok(error.limitMs >= 900, `most of the budget was left for the LLM (${error.limitMs} ms)`)
   assert.equal(error.timings.projectMs, 200)
-  assert.ok(error.timings.queueMs >= 550, JSON.stringify(error.timings))
-  // The wait said is the project lookup plus the queue, as recorded (a slow
-  // Windows runner can make the queue wait 0.8 s or more instead of 0.6 s).
-  assert.ok(error.timings.queueMs < 5_000, JSON.stringify(error.timings))
-  const waited = seconds(error.timings.projectMs + error.timings.queueMs)
-  assert.ok(error.message.endsWith(`; before this write started, the save waited ${waited} s (not counted in the write timeout)`), error.message)
+  assert.equal(error.timings.queueMs, 600, JSON.stringify(error.timings))
+  assert.match(error.message, /; before this write started, the save waited 0\.8 s \(not counted in the write timeout\)$/)
   assert.doesNotMatch(error.message, /waiting for an earlier write took/)
   // The failure record keeps the wait.
   const entry = new FailureHistory({ backend: 'oss' }).record({ kind: 'capture', error, durationMs: total })
@@ -234,7 +235,7 @@ test('a write whose budget ran out before a step does not start it, and says wha
  * A native client whose fetch answers after `delay(kind, count)` ms of the
  * mocked clock (Infinity: never, until aborted). `kind` is 'embed' or 'llm'.
  */
-function clockedClient(t, delay) {
+function clockedClient(t, delay, { requestTimeoutMs = 30_000, addTimeoutMs = 120_000 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-budget-clock-'))
   const settings = {
     storePath: path.join(dir, 'memory.sqlite'),
@@ -262,8 +263,8 @@ function clockedClient(t, delay) {
     loadSettings: () => settings,
     resolveSecret: async () => undefined,
     fetchImpl,
-    requestTimeoutMs: 30_000,
-    addTimeoutMs: 120_000,
+    requestTimeoutMs,
+    addTimeoutMs,
     warmUpOnStart: false,
   })
   t.after(async () => {
@@ -549,3 +550,4 @@ test('main path: a capture that waited behind an earlier write but fits the budg
   await explicit
   assert.equal(result.summary.add, 1, 'wait 0.3 s + embeddings 0.2 s fit the 1.5 s budget')
 })
+
