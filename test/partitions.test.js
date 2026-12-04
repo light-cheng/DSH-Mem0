@@ -290,17 +290,23 @@ test('runGit: a missing binary or a failing command answers empty; a real reposi
   assert.equal(await runGit('/nowhere', ['status'], { execFileImpl: (_file, _args, _options, callback) => callback(Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' })) }), '')
   assert.equal(await runGit('/nowhere', ['status'], { execFileImpl: () => { throw new Error('boom') } }), '')
   // The real git of this machine (CI runners have one): a temporary repository.
+  // A Windows runner under load can take more than the product's 2 s git
+  // limit (GIT_TIMEOUT_MS) for one call; the product then falls back to the
+  // folder's id for a moment (a transient lookup, cached briefly). That
+  // fallback is not what this test checks, so its git gets a long limit.
+  const slow = { timeoutMs: 60_000 }
+  const patientGit = (cwd, args, options = {}) => gitQuery(cwd, args, { ...options, ...slow })
   const dir = tempDir(t)
-  const plain = await runGit(dir, ['rev-parse', '--show-toplevel'])
+  const plain = await runGit(dir, ['rev-parse', '--show-toplevel'], slow)
   assert.equal(plain, '', 'not a repository')
-  const init = await runGit(dir, ['init', '-q'])
+  const init = await runGit(dir, ['init', '-q'], slow)
   assert.equal(init, '')
-  await runGit(dir, ['remote', 'add', 'origin', 'git@example.com:team/sample.git'])
-  const top = await runGit(dir, ['rev-parse', '--show-toplevel'])
+  await runGit(dir, ['remote', 'add', 'origin', 'git@example.com:team/sample.git'], slow)
+  const top = await runGit(dir, ['rev-parse', '--show-toplevel'], slow)
   assert.ok(top, 'git reports the repository root')
   // realpath.native expands Windows 8.3 short names (RUNNER~1), as git does.
   assert.equal(normalizePath(fs.realpathSync.native(top)), normalizePath(fs.realpathSync.native(dir)))
-  const resolver = new ProjectResolver()
+  const resolver = new ProjectResolver({ git: patientGit })
   const project = await resolver.resolveCwd(dir)
   assert.equal(project.kind, 'git')
   assert.equal(project.name, 'sample')
@@ -316,14 +322,15 @@ test('runGit: a missing binary or a failing command answers empty; a real reposi
   // A real repository without origin and a worktree of it: one project,
   // from the shared git directory (git gets the folder's real path).
   const repo = tempDir(t)
-  await runGit(repo, ['init', '-q'])
-  await runGit(repo, ['-c', 'user.email=test@example.invalid', '-c', 'user.name=test', 'commit', '-q', '--allow-empty', '-m', 'init'])
+  await runGit(repo, ['init', '-q'], slow)
+  await runGit(repo, ['-c', 'user.email=test@example.invalid', '-c', 'user.name=test', 'commit', '-q', '--allow-empty', '-m', 'init'], slow)
   const tree = path.join(tempDir(t), 'feature')
-  await runGit(repo, ['worktree', 'add', '-q', tree])
-  const fresh = new ProjectResolver({ homeDir: '' })
+  await runGit(repo, ['worktree', 'add', '-q', tree], slow)
+  const fresh = new ProjectResolver({ homeDir: '', git: patientGit })
   const main = await fresh.resolveCwd(repo)
   const side = await fresh.resolveCwd(tree)
-  assert.equal(main.kind, 'root')
+  assert.equal(main.kind, 'root', JSON.stringify(fresh.describeCwd?.(repo) ?? main))
+  assert.equal(side.kind, 'root', 'the worktree is found by the shared git directory, not by its folder')
   assert.equal(side.projectId, main.projectId, 'a worktree is the same project')
   assert.equal(main.name, path.basename(fs.realpathSync.native(repo)))
 })
