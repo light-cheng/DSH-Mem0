@@ -5664,13 +5664,23 @@ window.__ModuleLoader__.load({
         } catch {
           stopPanel = undefined
         }
+        // DSH keeps a plugin's page mounted, hidden, behind the plugin list:
+        // coming back from there shows it again without any event above.
+        let seen
+        if (typeof IntersectionObserver === 'function' && rootRef.current) {
+          seen = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) again()
+          })
+          seen.observe(rootRef.current)
+        }
         return () => {
           clearTimeout(timer)
+          seen?.disconnect()
           if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
           if (typeof window !== 'undefined') window.removeEventListener?.('focus', again)
           if (typeof stopPanel === 'function') stopPanel()
         }
-      }, [ctx])
+      }, [ctx, wizardReady])
 
       const pollJobRef = useRef(null)
       const pollJob = async (id, key) => {
