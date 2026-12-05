@@ -320,6 +320,50 @@ test('restore: reads only the dsh-mem0 entry, Config fields of the right type, n
   assert.equal(handled.body.configWarning.backup, null)
 })
 
+// B03 (0.5.1 checklist): the entry's own `disabled` was dropped on restore.
+test('restore: the entry\'s on/off switch comes back through DSH\'s plugin manager (B03)', async (t) => {
+  const dir = tempDir(t)
+  const write = (name, text) => fs.writeFileSync(path.join(dir, name), text)
+  write('cordis.patch.yml.bak-1764000000010', `- id: dsh-mem0\n  disabled: true\n  config:\n    backend: oss\n    userId: ${TEST_USER}\n`)
+  write('cordis.patch.yml.bak-1764000000011', `- insert:\n    - id: dsh-mem0\n      disabled: false\n      config: {backend: oss}\n`)
+  write('cordis.patch.yml.bak-1764000000012', '- id: dsh-mem0\n  config: {backend: oss}\n')
+  assert.deepEqual(readMem0Entry(dir, 'cordis.patch.yml.bak-1764000000010'), { found: true, config: { backend: 'oss', userId: TEST_USER }, disabled: true })
+  assert.deepEqual(readMem0Entry(dir, 'cordis.patch.yml.bak-1764000000011'), { found: true, config: { backend: 'oss' }, disabled: false })
+  assert.deepEqual(readMem0Entry(dir, 'cordis.patch.yml.bak-1764000000012'), { found: true, config: { backend: 'oss' } })
+  const pending = (name) => ({ profileDir: dir, configGuard: { status: () => ({ backup: name }) } })
+  assert.equal(readBackupForRestore(pending('cordis.patch.yml.bak-1764000000010'), 'cordis.patch.yml.bak-1764000000010').body.disabled, true)
+  assert.equal(readBackupForRestore(pending('cordis.patch.yml.bak-1764000000011'), 'cordis.patch.yml.bak-1764000000011').body.disabled, false)
+  assert.equal('disabled' in readBackupForRestore(pending('cordis.patch.yml.bak-1764000000012'), 'cordis.patch.yml.bak-1764000000012').body, false)
+
+  // The page: the switch goes through setPluginEnabled on the dsh-mem0 row.
+  const client = loadClient()
+  const manager = (enabled, calls, { answer = { ok: true, value: { changed: true, application: 'applied' } } } = {}) => ({
+    listPlugins: async () => ({ ok: true, value: [{ entryId: 'other#1', patchId: 'other', enabled: true }, { entryId: 'dsh-mem0#7', patchId: 'dsh-mem0', moduleName: 'dsh-mem0', enabled }] }),
+    setPluginEnabled: async (id, value) => {
+      calls.push([id, value])
+      return answer
+    },
+  })
+  const ctxWith = (face) => ({ get: (name) => (name === 'remote.pluginManager' ? face : undefined) })
+  const calls = []
+  assert.equal(await client.restoreEnablement(ctxWith(manager(true, calls)), true), 'changed')
+  assert.deepEqual(calls, [['dsh-mem0#7', false]])
+  assert.equal(await client.restoreEnablement(ctxWith(manager(false, calls)), false), 'changed')
+  assert.deepEqual(calls.at(-1), ['dsh-mem0#7', true])
+  // Already so, or no switch in the backup: nothing written.
+  assert.equal(await client.restoreEnablement(ctxWith(manager(true, calls)), false), 'same')
+  assert.equal(await client.restoreEnablement(ctxWith(manager(true, calls)), undefined), 'none')
+  assert.equal(calls.length, 2)
+  // No plugin manager, a refused change: said, never thrown.
+  assert.equal(await client.restoreEnablement({ get: () => undefined }, true), 'failed')
+  assert.equal(await client.restoreEnablement(ctxWith(manager(true, [], { answer: { ok: false, error: { code: 'unknown-plugin' } } })), true), 'failed')
+  const en = (key) => client.en[key]
+  assert.equal(client.enablementText(en, 'changed', true), 'The backup had dsh-mem0 switched off, so it is switched off again.')
+  assert.equal(client.enablementText(en, 'failed', true), 'The backup had dsh-mem0 switched off, but the switch could not be set here: set it on the plugin\'s page under Plugins.')
+  assert.equal(client.enablementText((key) => client.zh[key], 'failed', false), '备份里 dsh-mem0 是开启的，但这里没能改过来：请到「插件」里它的页面上手动设置。')
+  assert.equal(client.enablementText(en, 'same', true), '')
+})
+
 test('restore: a backup without a dsh-mem0 entry, and one that cannot be parsed', (t) => {
   const dir = tempDir(t)
   fs.writeFileSync(path.join(dir, 'cordis.patch.yml.bak-1764000000000'), '- id: locale\n  config: {preference: en}\n')
