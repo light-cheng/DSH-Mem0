@@ -278,7 +278,7 @@ config:
 <a id="setup-wizard"></a>
 **配置向导（推荐）。** 设置页 → 本地 OSS →「**本地配置向导**」。把后端切到本地 OSS 时会先探测，缺东西就提示打开向导。步骤：
 
-1. **Embedding 模型。** 优先用云端 API（任意 OpenAI 兼容的 `/embeddings`；推荐 OpenAI `text-embedding-3-small`、硅基流动或阿里云的 `bge-m3` 类模型）；也可以用本地模型：向导在 `127.0.0.1` 上探测 Ollama（11434、15434）、LM Studio（1234），只在 macOS 上探测 oMLX（8000），并列出可用的 embedding 模型（中英文推荐 bge-m3，1024 维）。试调一次得到维度。
+1. **Embedding 模型。** 优先用云端 API（任意 OpenAI 兼容的 `/embeddings`；推荐 OpenAI `text-embedding-3-small`、硅基流动或阿里云的 `bge-m3` 类模型）；也可以用本地模型：向导在 `127.0.0.1` 上探测 Ollama（11434、15434）、LM Studio（1234），只在 macOS 上探测 oMLX（8000），并列出可用的 embedding 模型（中英文推荐 bge-m3，1024 维）；探测到在运行的服务，就填好地址和模型（有 bge-m3 时选它）。一个都没有在运行时，可以点「让 DSH 帮我装」：在你选的工作区新开一个 DSH 会话，直接发出安装提示词。会话会问你装哪个服务和模型（推荐 Ollama + bge-m3），汇总成计划，再按你选的方式每步都问或者一次做完；DSH 执行每条命令前照旧会请你批准。回到设置页后，向导会自己重新探测（30 分钟内，最多 5 秒一次），找到就填好；「测试」仍要你自己点。DSH 不能替插件开会话时，这个按钮改成复制安装提示词。试调一次得到维度。
 2. **抽取 LLM。** 填地址、模型和 key；用 Mem0 的 prompt 和一段固定示例试抽一次，并给出 `max_tokens`（推理模型至少 8000）和 `reasoning_effort` 的建议。
 3. **记忆文件。** 只显示，不用选：默认是 `~/.dsh/mem0/memory.sqlite`，要改在「高级」里改。检查能写入，且不在网络盘（Windows 的 UNC 路径和映射盘、macOS `/Volumes` 下的 SMB/NFS/AFP 共享、Linux 的网络文件系统）或同步目录（iCloud、OneDrive、Dropbox、Google Drive 等）上，这些位置会损坏 SQLite 文件。判断不出类型的卷需要你确认。
 4. **自测并保存。** 用测试用户 `dsh-mem0-wizard-selftest` 写入一条探针记忆，检索到它，再删掉，并确认这个用户没有残留。通过后才把 key 存进 DSH 凭据库（默认名 `DSH_MEM0_EMBEDDER_API_KEY`、`DSH_MEM0_LLM_API_KEY`），写入 `oss.json` 的 `dsh_mem0` 段（原文件备份为 `oss.json.bak-<时间>`），并启用本地后端。失败时什么都不改。你选择移走的明文 key 会从 `oss` 段删除；备份文件里仍有，确认一切正常后请删掉备份。
