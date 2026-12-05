@@ -5336,6 +5336,15 @@ window.__ModuleLoader__.load({
       return template(t(key) !== key ? t(key) : t('wzOmlxRead_read_error'), values)
     }
 
+    /** Whether an element is in the document and laid out (not in a hidden panel or tab). */
+    function elementShown(element) {
+      try {
+        return Boolean(element?.isConnected && element.getClientRects().length > 0 && (typeof document === 'undefined' || document.visibilityState !== 'hidden'))
+      } catch {
+        return false
+      }
+    }
+
     /** Order of local services of one standing: Ollama, oMLX, LM Studio, then any other. */
     const SERVICE_RANK = { ollama: 0, omlx: 1, lmstudio: 2 }
 
@@ -5632,9 +5641,18 @@ window.__ModuleLoader__.load({
         if (onLocalPage) void recheckRef.current?.()
       }, [onLocalPage])
       // The page shown again without mounting: the tab or window comes back,
-      // or DSH's main panel changes. Each asks at most once per 5 s.
+      // or DSH's main panel changes. Each asks at most once per 5 s, and
+      // only once the change has rendered and the wizard is on screen
+      // (leaving the page fires the same events).
+      const rootRef = useRef(null)
       useEffect(() => {
-        const again = () => void recheckRef.current?.()
+        let timer
+        const again = () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            if (elementShown(rootRef.current)) void recheckRef.current?.()
+          }, 50)
+        }
         const onVisible = () => {
           if (typeof document === 'undefined' || document.visibilityState !== 'hidden') again()
         }
@@ -5647,6 +5665,7 @@ window.__ModuleLoader__.load({
           stopPanel = undefined
         }
         return () => {
+          clearTimeout(timer)
           if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
           if (typeof window !== 'undefined') window.removeEventListener?.('focus', again)
           if (typeof stopPanel === 'function') stopPanel()
@@ -6216,7 +6235,7 @@ window.__ModuleLoader__.load({
       const labels = { embedder: 'wzStepEmbedder', llm: 'wzStepLlm', store: 'wzStepStore', selftest: 'wzStepSelfTest', migrate: 'wzStepMigrate' }
       return h(
         'div',
-        { className: 'mem0-card mem0-section mem0-wz' },
+        { className: 'mem0-card mem0-section mem0-wz', ref: rootRef },
         h('div', { className: 'mem0-section-head' },
           h('h3', { className: 'mem0-section-title' }, t('wzTitle')),
           h('button', { type: 'button', className: 'mem0-secondary', onClick: onClose }, t('wzClose')),
@@ -8498,6 +8517,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, SetupWizard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, SetupWizard } }
   },
 })
