@@ -344,7 +344,7 @@ test('recheck: armed by a send, one probe at a time, 5 s apart, cleared when fou
   assert.ok(store.pending('server'))
   assert.equal(store.pending('local-embedder'), null)
   assert.equal(typeof client.assistRechecks.arm, 'function')
-  assert.doesNotMatch(fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8').match(/function createRecheckStore[\s\S]*?\n    }\n/)[0], /setInterval|setTimeout/)
+  assert.doesNotMatch(fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8').match(/function createRecheckStore[\s\S]*?\r?\n    }\r?\n/)[0], /setInterval|setTimeout/)
 })
 
 test('the automatic probe waits until the wizard is on screen (leaving the page fires the same events)', () => {
