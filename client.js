@@ -649,6 +649,21 @@ window.__ModuleLoader__.load({
       dlgStart: 'Start troubleshooting',
       dlgClose: 'Close',
       dlgOpening: 'Opening the session…',
+      asstInstallButton: 'Let DSH install it',
+      asstInstallNote: 'DSH opens a new conversation in the workspace you pick, asks which local service and model to install (Ollama + bge-m3 recommended), then installs them for you.',
+      asstInstallNoteCopy: 'This DSH version cannot open a conversation for a plugin: copy the install prompt, paste it into a new DSH conversation and send it.',
+      asstInstallIntro: 'A new conversation starts in the chosen workspace and the install prompt is sent right away. DSH still asks for your approval before it runs each command.',
+      asstInstallStart: 'Start installing',
+      asstInstallCopy: 'Copy install prompt',
+      asstInstallFailed: 'Could not start the install conversation ({reason}). Use Copy install prompt and paste it into a new conversation instead.',
+      asstInstallCopied: 'Install prompt copied. Paste it into a new DSH conversation and send it; when you come back here, the page detects again on its own.',
+      asstCopyFailed: 'Could not copy: {reason}',
+      asstInstallFound: 'Detected again when you came back: {label} is running. The address and the model are filled in below. Click Test to confirm.',
+      restoreSwitchedOff: 'The backup had dsh-mem0 switched off, so it is switched off again.',
+      restoreSwitchedOn: 'The backup had dsh-mem0 switched on, so it is switched on again.',
+      restoreSwitchFailed: 'The backup had dsh-mem0 switched {state}, but the switch could not be set here: set it on the plugin\'s page under Plugins.',
+      restoreStateOff: 'off',
+      restoreStateOn: 'on',
       adviceAuthKey: 'The API key was refused (invalid, expired or without access). Check the key.',
       adviceQuota: 'Quota used up or rate-limited by the provider. Wait and retry, or check the account balance and limits.',
       adviceTimeout: 'The call timed out. Saves are limited by Write timeout, recall by Recall timeout, other requests by Request timeout; if the service is just slow, raise the one that applies.',
@@ -1501,6 +1516,21 @@ window.__ModuleLoader__.load({
       dlgStart: '开始排查',
       dlgClose: '关闭',
       dlgOpening: '正在开会话…',
+      asstInstallButton: '让 DSH 帮我装',
+      asstInstallNote: 'DSH 会在你选的工作区新开一个会话，先问你装哪个本地服务和模型（推荐 Ollama + bge-m3），然后帮你装好。',
+      asstInstallNoteCopy: '这个版本的 DSH 不能替插件开会话：复制安装提示词，粘贴到新的 DSH 会话里发送。',
+      asstInstallIntro: '会在选定的工作区新开一个会话，直接发出安装提示词。DSH 执行每条命令前，照旧会请你批准。',
+      asstInstallStart: '开始安装',
+      asstInstallCopy: '复制安装提示词',
+      asstInstallFailed: '安装会话没能打开（{reason}）。可以用「复制安装提示词」，粘贴到新会话里发送。',
+      asstInstallCopied: '安装提示词已复制。新开一个 DSH 会话，粘贴后发送；装好后回到这里，设置页会自动重新探测。',
+      asstCopyFailed: '没能复制：{reason}',
+      asstInstallFound: '回到设置页时重新探测：找到了 {label}，下面已填好地址和模型。点「测试」确认可用。',
+      restoreSwitchedOff: '备份里 dsh-mem0 是关闭的，已重新关闭。',
+      restoreSwitchedOn: '备份里 dsh-mem0 是开启的，已重新开启。',
+      restoreSwitchFailed: '备份里 dsh-mem0 是{state}的，但这里没能改过来：请到「插件」里它的页面上手动设置。',
+      restoreStateOff: '关闭',
+      restoreStateOn: '开启',
       adviceAuthKey: 'API key 被拒绝（无效、过期或没有权限）。请检查 key。',
       adviceQuota: '服务商的额度用完了，或者触发了限流。稍后重试，或检查账户余额和限额。',
       adviceTimeout: '调用超时了。保存受「写入超时」控制，召回受「召回超时」控制，其它请求受「请求超时」控制；如果只是服务慢，可以调高对应的那一项。',
@@ -1903,6 +1933,11 @@ window.__ModuleLoader__.load({
       .mem0-wz-ok{color:var(--dsw-alias-label-secondary);font-size:12px;margin:0;grid-column:1/-1;white-space:pre-wrap}
       .mem0-wz-code{display:block;margin-top:4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;user-select:all}
       .mem0-wz-note,.mem0-wz-prompt,.mem0-wz-notice{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;margin-top:6px}
+      .mem0-wz-assist{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}
+      .mem0-wz-assist p{margin:0}
+      .mem0-wz-assist-text{font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .mem0-wz-span{grid-column:1/-1;margin:0}
+      .mem0-wz-found{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
       .mem0-wz .mem0-error,.mem0-wz .mem0-hint{grid-column:1/-1}
       .mem0-wz-result{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:8px;border:1px solid;font-size:13px}
       .mem0-wz-result[data-ok=true]{border-color:#1f9d55;background:rgba(31,157,85,.10);color:#13703c}
@@ -4482,17 +4517,8 @@ window.__ModuleLoader__.load({
       if (existing && !diagnoseSessionAlive(services, existing)) await post({ action: 'unmap', sessionId: existing }).catch(() => {})
       const skipConfirm = choice.skipConfirm === true
       const text = skipConfirm ? prepared?.texts?.skip : prepared?.texts?.each
-      const ownWorkspace = !choice.workspace || choice.workspace === DIAGNOSE_WORKSPACE
-      if (!text || (ownWorkspace && !prepared?.cwd)) throw diagnoseError('prepare')
-      let sessionId
-      try {
-        const workspaceId = ownWorkspace ? await diagnosisWorkspace(services.workspaces, prepared) : choice.workspace
-        const created = await sessions.create({ workspaceId })
-        sessionId = typeof created === 'string' ? created : created?.sessionId
-      } catch (error) {
-        throw error?.diagnoseReason ? error : diagnoseError('create', error)
-      }
-      if (!sessionId) throw diagnoseError('create')
+      if (!text) throw diagnoseError('prepare')
+      const sessionId = await createChosenSession(services, prepared, choice)
       try {
         await post({ action: 'register', sessionId, fingerprint: prepared.fingerprint, skipConfirm })
       } catch (error) {
@@ -4510,28 +4536,8 @@ window.__ModuleLoader__.load({
           // The command's own answer is not trusted: the projection is.
           if (!(await waitUntil(() => permissionOf(session) === preset, { timeoutMs: permissionTimeoutMs, sleep }))) throw diagnoseError('permission')
         }
-        const wanted = modelKey(choice.model)
-        const select = services.remote?.session?.selectModel
-        if (wanted && wanted !== modelKey(choice.defaultModel) && typeof select === 'function') {
-          await post({ action: 'default-model', op: 'remember' })
-          let result
-          try {
-            result = await select.call(services.remote.session, { sessionId, provider: choice.model.provider, model: choice.model.model })
-          } finally {
-            await post({ action: 'default-model', op: 'restore' }).catch(() => {})
-          }
-          if (result?.ok === false) throw diagnoseError('model', result.error)
-        }
-        if (prepared.title && typeof session.rename === 'function') await Promise.resolve(session.rename(prepared.title)).catch(() => {})
-        let sent
-        try {
-          sent = await session.prompt([{ type: 'text', text }], 'queue')
-        } catch (error) {
-          throw diagnoseError('send', error)
-        }
-        if (sent?.ok === false) throw diagnoseError('send', sent.error)
-        uiWorkspace.openSession(sessionId)
-        closeSettings(services)
+        await selectChosenModel(services, sessionId, choice, post)
+        await nameSendAndShow(services, session, sessionId, prepared.title, text)
       } catch (error) {
         reference?.release?.()
         // The id stays recorded (the gate applies if it is ever restored);
@@ -4542,6 +4548,61 @@ window.__ModuleLoader__.load({
       }
       releaseWhenShown(services, sessionId, reference, { sleep })
       return { kind: 'created', sessionId }
+    }
+
+    /**
+     * A new session in the dialog's workspace: the plugin's own one
+     * (DIAGNOSE_WORKSPACE, created on first use in `prepared.cwd`) or one
+     * of the user's. Throws `diagnoseReason` 'prepare' or 'create'.
+     * @returns {Promise<string>} the session id
+     */
+    async function createChosenSession(services, prepared, choice = {}) {
+      const ownWorkspace = !choice.workspace || choice.workspace === DIAGNOSE_WORKSPACE
+      if (ownWorkspace && !prepared?.cwd) throw diagnoseError('prepare')
+      let sessionId
+      try {
+        const workspaceId = ownWorkspace ? await diagnosisWorkspace(services.workspaces, prepared) : choice.workspace
+        const created = await services.sessions.create({ workspaceId })
+        sessionId = typeof created === 'string' ? created : created?.sessionId
+      } catch (error) {
+        throw error?.diagnoseReason ? error : diagnoseError('create', error)
+      }
+      if (!sessionId) throw diagnoseError('create')
+      return sessionId
+    }
+
+    /**
+     * The dialog's model for a new session, when it is not DSH's default.
+     * DSH saves a session's model as its default too, so the route
+     * remembers the default first and puts it back after. Throws
+     * `diagnoseReason` 'model'.
+     */
+    async function selectChosenModel(services, sessionId, choice, post) {
+      const wanted = modelKey(choice?.model)
+      const select = services.remote?.session?.selectModel
+      if (!wanted || wanted === modelKey(choice.defaultModel) || typeof select !== 'function') return
+      await post({ action: 'default-model', op: 'remember' })
+      let result
+      try {
+        result = await select.call(services.remote.session, { sessionId, provider: choice.model.provider, model: choice.model.model })
+      } finally {
+        await post({ action: 'default-model', op: 'restore' }).catch(() => {})
+      }
+      if (result?.ok === false) throw diagnoseError('model', result.error)
+    }
+
+    /** Name the session, send the prompt at once, show it, leave the settings page. Throws `diagnoseReason` 'send'. */
+    async function nameSendAndShow(services, session, sessionId, title, text) {
+      if (title && typeof session.rename === 'function') await Promise.resolve(session.rename(title)).catch(() => {})
+      let sent
+      try {
+        sent = await session.prompt([{ type: 'text', text }], 'queue')
+      } catch (error) {
+        throw diagnoseError('send', error)
+      }
+      if (sent?.ok === false) throw diagnoseError('send', sent.error)
+      services.uiWorkspace.openSession(sessionId)
+      closeSettings(services)
     }
 
     /** What is sent to the route: the stored failure's identity and facts, never `detail`. */
@@ -4839,6 +4900,288 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // ---- "Let DSH do it" sessions (lib/assist-prompts.js) -----------------
+    //
+    // Shared by the setup wizard's "Let DSH install it" and later pages: a
+    // dialog (workspace and model, as for a diagnosis), a new session that
+    // gets the kind's prompt at once (runAssistSession), the copy fallback,
+    // and the recheck when the user comes back (createRecheckStore). A kind
+    // brings its prompt (the route) and its words (ASSIST_TEXT); the page
+    // that uses it decides what "found" means for its recheck.
+
+    /** The kind behind the local model page's "Let DSH install it". */
+    const ASSIST_LOCAL_EMBEDDER = 'local-embedder'
+
+    /** Dictionary keys of each kind: button, dialog intro, start, copy, failure, copied. */
+    const ASSIST_TEXT = {
+      [ASSIST_LOCAL_EMBEDDER]: {
+        title: 'asstInstallButton',
+        intro: 'asstInstallIntro',
+        start: 'asstInstallStart',
+        copy: 'asstInstallCopy',
+        failed: 'asstInstallFailed',
+        copied: 'asstInstallCopied',
+      },
+    }
+
+    /** How long a recheck stays armed, and the least time between two automatic probes. */
+    const ASSIST_RECHECK_TTL_MS = 30 * 60 * 1000
+    const ASSIST_RECHECK_GAP_MS = 5000
+
+    /**
+     * Recheck markers by kind, `{ since, before }`: armed when an assisted
+     * session is sent (or its prompt copied), cleared when the page finds
+     * what the session set up, forgotten after `ttlMs`. `begin` admits one
+     * automatic probe at a time, at least `gapMs` after the last one; there
+     * is no timer. The page's module keeps the store, so markers outlive
+     * the settings page's components.
+     */
+    function createRecheckStore({ ttlMs = ASSIST_RECHECK_TTL_MS, gapMs = ASSIST_RECHECK_GAP_MS, now = () => Date.now() } = {}) {
+      const markers = new Map()
+      const pending = (kind) => {
+        const marker = markers.get(kind)
+        if (!marker) return null
+        if (now() - marker.since > ttlMs) {
+          markers.delete(kind)
+          return null
+        }
+        return marker
+      }
+      return {
+        arm(kind, before = []) {
+          markers.set(kind, { since: now(), before: Array.isArray(before) ? [...before] : [], lastRun: -Infinity, running: false })
+        },
+        pending(kind) {
+          const marker = pending(kind)
+          return marker ? { since: marker.since, before: [...marker.before] } : null
+        },
+        /** Whether an automatic probe may start now; if so it is counted as running. */
+        begin(kind) {
+          const marker = pending(kind)
+          if (!marker || marker.running || now() - marker.lastRun < gapMs) return false
+          marker.running = true
+          marker.lastRun = now()
+          return true
+        },
+        /** The probe is over: `found` clears the marker. */
+        end(kind, found) {
+          const marker = markers.get(kind)
+          if (!marker) return
+          if (found) markers.delete(kind)
+          else marker.running = false
+        },
+        clear(kind) {
+          markers.delete(kind)
+        },
+      }
+    }
+
+    const assistRechecks = createRecheckStore()
+
+    /**
+     * Open an assisted session: a new session in the chosen workspace (the
+     * plugin's own by default), the chosen model (as for a diagnosis: DSH's
+     * default is put back), its title, and the kind's prompt sent at once;
+     * then the session shows and the settings page closes. The permission
+     * preset stays as DSH has it, so DSH asks before each command as usual.
+     * Nothing is registered with the plugin. Any failure archives the
+     * half-made session and throws `diagnoseReason`.
+     * `prepared`: the route's `prepare-assist` answer; `choice`:
+     * `{ workspace, model, defaultModel }`.
+     * @returns {Promise<{ sessionId: string }>}
+     */
+    async function runAssistSession({ services, prepared, choice = {}, post, sleep = delay }) {
+      if (!prepared?.text) throw diagnoseError('prepare')
+      const sessionId = await createChosenSession(services, prepared, choice)
+      let reference
+      try {
+        reference = services.sessions.retain(sessionId, { source: 'dsh-mem0' })
+        const binding = (await reference.ready) ?? reference.binding
+        await selectChosenModel(services, sessionId, choice, post)
+        await nameSendAndShow(services, binding.session, sessionId, prepared.title, prepared.text)
+      } catch (error) {
+        reference?.release?.()
+        await Promise.resolve(services.uiWorkspace.archiveSession?.(sessionId)).catch(() => {})
+        throw error?.diagnoseReason ? error : diagnoseError('create', error)
+      }
+      releaseWhenShown(services, sessionId, reference, { sleep })
+      return { sessionId }
+    }
+
+    /** The dialog state for a prepared assisted session. Pure. */
+    function assistDialogState({ services, prepared, models, kind, before }) {
+      return {
+        kind,
+        before: Array.isArray(before) ? before : [],
+        prepared,
+        view: 'form',
+        phase: 'idle',
+        message: '',
+        workspaces: diagnoseWorkspaceOptions(services, prepared),
+        workspace: DIAGNOSE_WORKSPACE,
+        models: prepared?.keepsDefaultModel ? models : null,
+        model: models?.defaultKey || models?.options?.[0]?.value || '',
+      }
+    }
+
+    /**
+     * The dialog before an assisted session opens, in DiagnoseDialog's
+     * markup: workspace, model (when DSH's catalog is readable), Close and
+     * the kind's start button; after a failure the reason and the copy
+     * button. `dialog`: assistDialogState plus `view: 'loading'`.
+     */
+    function AssistDialog({ t, dialog, on }) {
+      useEffect(() => {
+        if (!dialog || typeof document === 'undefined') return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') on.close()
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [dialog])
+      if (!dialog) return null
+      const words = ASSIST_TEXT[dialog.kind] ?? ASSIST_TEXT[ASSIST_LOCAL_EMBEDDER]
+      const opening = dialog.phase === 'opening'
+      let body
+      if (dialog.view === 'loading') {
+        body = [h('p', { key: 'l', className: 'mem0-hint' }, t('dlgLoading'))]
+      } else {
+        const models = dialog.models
+        body = [
+          h(
+            'label',
+            { key: 'w', className: 'mem0-field' },
+            h('span', { className: 'mem0-label' }, t('dlgWorkspace')),
+            h(
+              'select',
+              { className: 'mem0-select', value: dialog.workspace, disabled: opening, onChange: (event) => on.set({ workspace: event.target.value }) },
+              (dialog.workspaces ?? []).map((option) => h('option', { key: option.value, value: option.value }, option.label)),
+            ),
+          ),
+          models
+            ? h(
+                'label',
+                { key: 'm', className: 'mem0-field' },
+                h('span', { className: 'mem0-label' }, t('dlgModel')),
+                h(
+                  'select',
+                  { className: 'mem0-select', value: dialog.model, disabled: opening, onChange: (event) => on.set({ model: event.target.value }) },
+                  models.options.map((option) =>
+                    h('option', { key: option.value, value: option.value }, option.value === models.defaultKey ? template(t('dlgModelDefault'), { name: option.label }) : `${option.label} · ${option.group}`),
+                  ),
+                ),
+              )
+            : null,
+          dialog.phase === 'error' && dialog.message ? h('p', { key: 'e', className: 'mem0-error', role: 'status' }, dialog.message) : null,
+          h(
+            'div',
+            { key: 'a', className: 'mem0-modal-actions' },
+            dialog.phase === 'error' && dialog.prepared?.text ? h('button', { type: 'button', className: 'mem0-secondary', onClick: on.copy }, t(words.copy)) : null,
+            h('button', { type: 'button', className: 'mem0-secondary', onClick: on.close, disabled: opening }, t('dlgClose')),
+            h('button', { type: 'button', className: 'mem0-primary', onClick: on.start, disabled: opening, autoFocus: true }, opening ? t('dlgOpening') : t(words.start)),
+          ),
+        ]
+      }
+      return h(
+        'div',
+        { className: 'mem0-modal-bg', onClick: (event) => { if (event.target === event.currentTarget && !opening) on.close() } },
+        h(
+          'div',
+          { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-assist-title' },
+          h('h3', { id: 'mem0-assist-title' }, t(words.title)),
+          h('p', { className: 'mem0-section-hint' }, t(words.intro)),
+          ...body,
+        ),
+      )
+    }
+
+    /**
+     * State and actions behind an assisted session's button and dialog.
+     * `open(before)`: `before` is what the page found so far (the recheck
+     * tells new from old by it). Without DSH's session services the button
+     * copies the prompt instead (`canOpen` false). Sending or copying arms
+     * the kind's recheck. `send` replaces the route call, `clipboard` the
+     * browser's (tests).
+     */
+    function useAssist(ctx, t, kind, { send, clipboard, rechecks = assistRechecks } = {}) {
+      const services = useMemo(() => diagnoseServices(ctx), [ctx])
+      const [dialog, setDialog] = useState(null)
+      const [notice, setNotice] = useState(null)
+      const busy = useRef(false)
+      const words = ASSIST_TEXT[kind] ?? ASSIST_TEXT[ASSIST_LOCAL_EMBEDDER]
+      const patch = (next) => setDialog((previous) => (previous ? { ...previous, ...next } : previous))
+      const post = (body) =>
+        (send ?? ((payload) => fetchJson(DIAGNOSE_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })))(body).then((answer) => {
+          if (answer?.ok === false) throw new Error(answer.error || 'refused')
+          return answer
+        })
+      const prepare = () => post({ action: 'prepare-assist', kind, lang: pageLanguage(ctx) })
+      const copyText = async (text, before) => {
+        try {
+          if (!text) throw new Error(t('diagnoseReason_prepare'))
+          await (clipboard ?? globalThis.navigator?.clipboard)?.writeText(text)
+          rechecks.arm(kind, before)
+          setNotice({ phase: 'done', message: t(words.copied) })
+        } catch (error) {
+          setNotice({ phase: 'error', message: template(t('asstCopyFailed'), { reason: error?.message || '?' }) })
+        }
+      }
+      const open = async (before = []) => {
+        if (busy.current) return
+        setNotice(null)
+        if (!services) {
+          try {
+            const prepared = await prepare()
+            await copyText(prepared.text, before)
+          } catch (error) {
+            setNotice({ phase: 'error', message: template(t('asstCopyFailed'), { reason: error?.message || '?' }) })
+          }
+          return
+        }
+        setDialog({ kind, view: 'loading', phase: 'idle' })
+        try {
+          const [prepared, models] = await Promise.all([prepare(), diagnoseModelOptions(services)])
+          setDialog(assistDialogState({ services, prepared, models, kind, before }))
+        } catch (error) {
+          console.warn('dsh-mem0: could not prepare the assisted session', error)
+          setDialog(null)
+          setNotice({ phase: 'error', message: template(t(words.failed), { reason: t('diagnoseReason_prepare') }) })
+        }
+      }
+      const start = async () => {
+        if (!dialog || dialog.view !== 'form' || !services || busy.current) return
+        busy.current = true
+        patch({ phase: 'opening', message: '' })
+        const models = dialog.models
+        const picked = models?.options?.find((option) => option.value === dialog.model)?.selection ?? null
+        const fallback = models?.options?.find((option) => option.value === models.defaultKey)?.selection ?? null
+        try {
+          await runAssistSession({ services, prepared: dialog.prepared, choice: { workspace: dialog.workspace, model: picked, defaultModel: fallback }, post })
+          rechecks.arm(kind, dialog.before)
+          setDialog(null)
+        } catch (error) {
+          console.warn('dsh-mem0: could not open the assisted session', error)
+          patch({ phase: 'error', message: template(t(words.failed), { reason: t(`diagnoseReason_${error?.diagnoseReason || 'create'}`) }) })
+        } finally {
+          busy.current = false
+        }
+      }
+      const on = {
+        set: patch,
+        close: () => {
+          if (!busy.current) setDialog(null)
+        },
+        start: () => void start(),
+        copy: () => {
+          if (!dialog) return
+          const { prepared, before } = dialog
+          setDialog(null)
+          void copyText(prepared?.text, before)
+        },
+      }
+      return { canOpen: Boolean(services), busy: busy.current || dialog?.phase === 'opening', dialog, notice, on, open, label: t(services ? words.title : words.copy) }
+    }
+
     // ---- local setup wizard (lib/setup-routes.js) ------------------------
 
     const WIZARD_STEPS = ['embedder', 'llm', 'store', 'selftest', 'migrate']
@@ -4993,20 +5336,67 @@ window.__ModuleLoader__.load({
       return template(t(key) !== key ? t(key) : t('wzOmlxRead_read_error'), values)
     }
 
+    /** Whether an element is in the document and laid out (not in a hidden panel or tab). */
+    function elementShown(element) {
+      try {
+        return Boolean(element?.isConnected && element.getClientRects().length > 0 && (typeof document === 'undefined' || document.visibilityState !== 'hidden'))
+      } catch {
+        return false
+      }
+    }
+
+    /** Order of local services of one standing: Ollama, oMLX, LM Studio, then any other. */
+    const SERVICE_RANK = { ollama: 0, omlx: 1, lmstudio: 2 }
+
+    function serviceRank(service) {
+      const kind = String(service?.kind ?? service?.id ?? '').replace(/-.*$/, '')
+      return SERVICE_RANK[kind] ?? 3
+    }
+
+    /** Whether the wizard can fill a probed service in: it lists models, or it runs but needs a key. */
+    function usableService(service) {
+      return Boolean((service?.ok && service.models?.length) || service?.needsKey)
+    }
+
     /**
-     * The service the wizard fills in after a probe: the first one listing
-     * embedding models, else the first listing any, else the first that
-     * runs but needs a key. Only when the address is empty or one of the
-     * probed ones (a typed address is kept). Pure, for tests.
+     * The service the wizard fills in after a probe, or null. Only when the
+     * address is empty or one of the probed ones (a typed address is kept).
+     * Among those listing models or needing a key: with `before` (the ids
+     * running when "Let DSH install it" was clicked), a new one first; then
+     * one listing embedding models, one listing any, one that needs a key;
+     * then Ollama, oMLX, LM Studio; then probe order. Pure, for tests.
      */
-    function probeAutofill(services, embedder) {
+    function probeAutofill(services, embedder, { before } = {}) {
       const list = Array.isArray(services) ? services : []
       const current = String(embedder?.baseUrl ?? '').trim()
       if (current && !list.some((service) => service.baseUrl === current)) return null
-      return list.find((service) => service.ok && service.embeddingModels?.length)
-        ?? list.find((service) => service.ok && service.models?.length)
-        ?? list.find((service) => service.needsKey)
-        ?? null
+      const earlier = Array.isArray(before) ? new Set(before) : null
+      const standing = (service) => (service.ok && service.embeddingModels?.length ? 0 : service.ok && service.models?.length ? 1 : 2)
+      const ranked = list
+        .map((service, index) => ({ service, index }))
+        .filter(({ service }) => usableService(service))
+        .sort((a, b) =>
+          (earlier ? Number(earlier.has(a.service.id)) - Number(earlier.has(b.service.id)) : 0)
+          || standing(a.service) - standing(b.service)
+          || serviceRank(a.service) - serviceRank(b.service)
+          || a.index - b.index)
+      return ranked[0]?.service ?? null
+    }
+
+    /** The embedding model to fill in: a bge-m3 one when listed (bge-m3:latest, bge-m3-mlx-6bit…), else the first. Pure. */
+    function preferredEmbeddingModel(service) {
+      const list = Array.isArray(service?.embeddingModels) ? service.embeddingModels : []
+      return list.find((name) => /bge-m3/i.test(String(name))) ?? list[0] ?? ''
+    }
+
+    /** Whether "Let DSH install it" shows: probed, and nothing running at all (listing, needing a key, or answering). Pure. */
+    function showInstallHelp(services) {
+      return Array.isArray(services) && !services.some((service) => service?.ok || service?.needsKey || service?.running)
+    }
+
+    /** Ids of the services running now: what a recheck compares with. Pure. */
+    function runningServiceIds(services) {
+      return (Array.isArray(services) ? services : []).filter((service) => service?.ok || service?.running).map((service) => service.id)
     }
 
     /** A route's failure in the page language; the server's English text after it. */
@@ -5132,7 +5522,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', onClick: () => onUse(url) }, template(t('wzUseSuggested'), { url })))
     }
 
-    function SetupWizard({ t, backend, onClose, onEnable }) {
+    function SetupWizard({ t, ctx, backend, onClose, onEnable }) {
       const [state, setState] = useState(null)
       const [loadError, setLoadError] = useState('')
       const [step, setStep] = useState('embedder')
@@ -5235,6 +5625,63 @@ window.__ModuleLoader__.load({
         record('selftest', null)
       }
 
+      // "Let DSH install it" and the recheck when the user comes back.
+      const assist = useAssist(ctx, t, ASSIST_LOCAL_EMBEDDER)
+      const recheckRef = useRef(null)
+      const wizardReady = Boolean(state && draft)
+      // Back from the install session (the page mounted again): the local
+      // model page, then one probe (below).
+      useEffect(() => {
+        if (!wizardReady || !assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)) return
+        setStep('embedder')
+        setDraft((current) => (current && current.embedder.mode !== 'local' ? { ...current, embedder: { ...current.embedder, mode: 'local', baseUrl: '', model: '', dims: '' } } : current))
+      }, [wizardReady])
+      const onLocalPage = step === 'embedder' && draft?.embedder?.mode === 'local'
+      useEffect(() => {
+        if (onLocalPage) void recheckRef.current?.()
+      }, [onLocalPage])
+      // The page shown again without mounting: the tab or window comes back,
+      // or DSH's main panel changes. Each asks at most once per 5 s, and
+      // only once the change has rendered and the wizard is on screen
+      // (leaving the page fires the same events).
+      const rootRef = useRef(null)
+      useEffect(() => {
+        let timer
+        const again = () => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            if (elementShown(rootRef.current)) void recheckRef.current?.()
+          }, 50)
+        }
+        const onVisible = () => {
+          if (typeof document === 'undefined' || document.visibilityState !== 'hidden') again()
+        }
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+        if (typeof window !== 'undefined') window.addEventListener?.('focus', again)
+        let stopPanel
+        try {
+          stopPanel = ctx?.get?.('layout')?.panelInfo?.subscribe?.(again)
+        } catch {
+          stopPanel = undefined
+        }
+        // DSH keeps a plugin's page mounted, hidden, behind the plugin list:
+        // coming back from there shows it again without any event above.
+        let seen
+        if (typeof IntersectionObserver === 'function' && rootRef.current) {
+          seen = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) again()
+          })
+          seen.observe(rootRef.current)
+        }
+        return () => {
+          clearTimeout(timer)
+          seen?.disconnect()
+          if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+          if (typeof window !== 'undefined') window.removeEventListener?.('focus', again)
+          if (typeof stopPanel === 'function') stopPanel()
+        }
+      }, [ctx, wizardReady])
+
       const pollJobRef = useRef(null)
       const pollJob = async (id, key) => {
         for (let attempt = 0; attempt < 3600; attempt += 1) {
@@ -5317,8 +5764,7 @@ window.__ModuleLoader__.load({
       }
 
       const useService = (service) => {
-        const first = service.embeddingModels?.[0] ?? ''
-        setEmbedder({ provider: service.provider, baseUrl: service.baseUrl, model: first, dims: '' })
+        setEmbedder({ provider: service.provider, baseUrl: service.baseUrl, model: preferredEmbeddingModel(service), dims: '' })
         setModels((current) => ({ ...current, embedder: service.embeddingModels?.length ? service.embeddingModels : service.models ?? [] }))
       }
 
@@ -5352,6 +5798,32 @@ window.__ModuleLoader__.load({
           ),
           done ? h(ResultLine, { ok: Boolean(done.ok), text: omlxActionText(t, done) }) : null,
         )
+      }
+
+      // A probe's answer: list it and fill in the service to use (a typed
+      // address is kept). `before`: what ran when the install session started.
+      const probeAndFill = async (e, { before } = {}) => {
+        const result = await post('probe')
+        const found = result?.services ?? []
+        setServices(found)
+        const pick = probeAutofill(found, e, { before })
+        if (pick) useService(pick)
+        return { found, pick }
+      }
+      // The automatic probe after "Let DSH install it": only on the local
+      // model page, only while armed, never twice at once or within 5 s.
+      recheckRef.current = async () => {
+        if (!draft || step !== 'embedder' || draft.embedder.mode !== 'local') return
+        const marker = assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)
+        if (!marker || !assistRechecks.begin(ASSIST_LOCAL_EMBEDDER)) return
+        let outcome = { found: [], pick: null }
+        try {
+          outcome = await probeAndFill(draft.embedder, { before: marker.before })
+        } finally {
+          const usable = outcome.found.filter(usableService)
+          assistRechecks.end(ASSIST_LOCAL_EMBEDDER, usable.length > 0)
+          if (usable.length > 0) record('assistFound', { label: (outcome.pick ?? usable[0]).label })
+        }
       }
 
       const embedderStep = () => {
@@ -5398,12 +5870,9 @@ window.__ModuleLoader__.load({
                 className: 'mem0-secondary',
                 disabled: busy === 'probe',
                 onClick: async () => {
-                  const result = await post('probe')
-                  const found = result?.services ?? []
-                  setServices(found)
+                  record('assistFound', null)
                   // Fill in a running service (one that needs a key too).
-                  const pick = probeAutofill(found, e)
-                  if (pick) useService(pick)
+                  await probeAndFill(e)
                 },
               }, busy === 'probe' ? t('wzDetecting') : t('wzDetect')),
             ),
@@ -5430,6 +5899,13 @@ window.__ModuleLoader__.load({
                 h('code', { className: 'mem0-wz-code' }, 'netsh int ipv4 show excludedportrange protocol=tcp'),
               ))
             }
+            if (showInstallHelp(services)) {
+              body.push(h(InstallHelp, { key: 'install', t, assist, onOpen: () => void assist.open(runningServiceIds(services)) }))
+            }
+          }
+          if (!showInstallHelp(services) && assist.notice) body.push(h('p', { key: 'assist-notice', className: assist.notice.phase === 'error' ? 'mem0-error mem0-wz-span' : 'mem0-hint mem0-wz-span', role: 'status' }, assist.notice.message))
+          if (results.assistFound) {
+            body.push(h('p', { key: 'found', className: 'mem0-wz-found', role: 'status' }, h('span', { className: 'mem0-dot ok' }), h('span', null, template(t('asstInstallFound'), { label: results.assistFound.label }))))
           }
           body.push(h('p', { key: 'recommended', className: 'mem0-hint' }, `${t('wzRecommended')}: ${(state.recommendations?.local ?? []).map((item, i) => template(t(i === 0 ? 'wzModelDimsBest' : 'wzModelDims'), { model: item.model, dims: item.dims })).join(' · ')}`))
           body.push(h(SelectField, {
@@ -5769,7 +6245,7 @@ window.__ModuleLoader__.load({
       const labels = { embedder: 'wzStepEmbedder', llm: 'wzStepLlm', store: 'wzStepStore', selftest: 'wzStepSelfTest', migrate: 'wzStepMigrate' }
       return h(
         'div',
-        { className: 'mem0-card mem0-section mem0-wz' },
+        { className: 'mem0-card mem0-section mem0-wz', ref: rootRef },
         h('div', { className: 'mem0-section-head' },
           h('h3', { className: 'mem0-section-title' }, t('wzTitle')),
           h('button', { type: 'button', className: 'mem0-secondary', onClick: onClose }, t('wzClose')),
@@ -5786,6 +6262,22 @@ window.__ModuleLoader__.load({
             ? h('button', { type: 'button', className: 'mem0-secondary', onClick: () => goTo(steps[index + 1]) }, llmUntested && untestedWarned ? t('wzNextAnyway') : t('wzNext'))
             : h('button', { type: 'button', className: 'mem0-secondary', onClick: onClose }, t('wzDone')),
         ),
+        h(AssistDialog, { t, dialog: assist.dialog, on: assist.on }),
+      )
+    }
+
+    /**
+     * State B of the local model page: probed, nothing running. What DSH
+     * will do, and "Let DSH install it" (or, when this DSH cannot open a
+     * session for a plugin, "Copy install prompt"). `assist`: useAssist.
+     */
+    function InstallHelp({ t, assist, onOpen }) {
+      return h(
+        'div',
+        { className: 'mem0-wz-assist' },
+        h('p', { className: 'mem0-wz-assist-text' }, t(assist.canOpen ? 'asstInstallNote' : 'asstInstallNoteCopy')),
+        h('div', { className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(assist.busy), onClick: onOpen }, assist.label)),
+        assist.notice ? h('p', { className: assist.notice.phase === 'error' ? 'mem0-error' : 'mem0-hint', role: 'status' }, assist.notice.message) : null,
       )
     }
 
@@ -6228,6 +6720,46 @@ window.__ModuleLoader__.load({
      * back: one `set` per field that differs from the form, on the dsh-mem0
      * form only. Never the API key. Pure.
      */
+    /** A remote call's value: DSH answers `{ ok, value }` (or the value itself). */
+    function remoteValue(result) {
+      if (result && typeof result === 'object' && 'ok' in result) return result.ok === false ? undefined : result.value
+      return result
+    }
+
+    /**
+     * Put the backup's on/off switch of dsh-mem0 back (B03): the entry's
+     * `disabled` sits outside `config`, so the settings form cannot write
+     * it; DSH's plugin manager does (`setPluginEnabled`, what the plugin's
+     * own switch calls). Nothing happens when the backup has no `disabled`
+     * or the plugin is already so (DSH then writes no override; a
+     * `disabled: false` equal to the default is not written back as a line).
+     * @returns {Promise<'none' | 'same' | 'changed' | 'failed'>}
+     */
+    async function restoreEnablement(ctx, disabled) {
+      if (typeof disabled !== 'boolean') return 'none'
+      try {
+        const manager = ctx?.get?.('remote.pluginManager')
+        if (typeof manager?.listPlugins !== 'function' || typeof manager?.setPluginEnabled !== 'function') return 'failed'
+        const rows = remoteValue(await manager.listPlugins.call(manager))
+        const row = (Array.isArray(rows) ? rows : []).find((item) => item?.patchId === ENTRY_ID && !item.readOnlyReason)
+        if (!row?.entryId) return 'failed'
+        if (row.enabled === !disabled) return 'same'
+        const result = await manager.setPluginEnabled.call(manager, row.entryId, !disabled)
+        const value = remoteValue(result)
+        return result?.ok === false || !value || ['failed', 'cancelled'].includes(value.application) ? 'failed' : 'changed'
+      } catch (error) {
+        console.warn('dsh-mem0: could not put the plugin switch back from the backup', error)
+        return 'failed'
+      }
+    }
+
+    /** The restore message's sentence about the plugin switch, or ''. Pure. */
+    function enablementText(t, outcome, disabled) {
+      if (outcome === 'changed') return t(disabled ? 'restoreSwitchedOff' : 'restoreSwitchedOn')
+      if (outcome === 'failed') return template(t('restoreSwitchFailed'), { state: t(disabled ? 'restoreStateOff' : 'restoreStateOn') })
+      return ''
+    }
+
     function restoreOps(settings, current) {
       const ops = []
       for (const [key, value] of Object.entries(settings ?? {})) {
@@ -7441,6 +7973,11 @@ window.__ModuleLoader__.load({
         setTab('maintenance')
         setScrollTarget('mem0-wizard')
       }
+      // Back from a "Let DSH install it" session: the page mounts again
+      // with the wizard closed, so open it (it detects again by itself).
+      useEffect(() => {
+        if (assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)) openWizard()
+      }, [])
 
       // Switching to the local backend: look first. Set up → switch; missing
       // pieces → say which, and offer the wizard or switching anyway.
@@ -7521,11 +8058,17 @@ window.__ModuleLoader__.load({
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ action: 'handled', file }),
           })
-          setSaveState('saved')
+          // Last: switching the plugin off stops what serves this page.
+          const switched = await restoreEnablement(ctx, found.disabled)
+          const switchText = enablementText(t, switched, found.disabled)
+          setSaveState(switched === 'failed' ? 'error' : 'saved')
           setSaveMessage(
-            ops.length > 0
-              ? `${template(t('restoreDone'), { count: ops.length, file })}${found.hadApiKey ? ` ${t('restoreApiKey')}` : ''}`
-              : template(t('restoreNothing'), { file }),
+            [
+              ops.length > 0
+                ? `${template(t('restoreDone'), { count: ops.length, file })}${found.hadApiKey ? ` ${t('restoreApiKey')}` : ''}`
+                : switched === 'changed' ? '' : template(t('restoreNothing'), { file }),
+              switchText,
+            ].filter(Boolean).join(' '),
           )
           await delay(450)
           await refreshStatus()
@@ -7841,6 +8384,7 @@ window.__ModuleLoader__.load({
             { id: 'mem0-wizard' },
             h(SetupWizard, {
               t,
+              ctx,
               backend: initial?.backend,
               onClose: () => {
                 setWizardOpen(false)
@@ -7983,6 +8527,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, SetupWizard } }
   },
 })
