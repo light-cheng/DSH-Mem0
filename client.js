@@ -651,7 +651,7 @@ window.__ModuleLoader__.load({
       dlgClose: 'Close',
       dlgOpening: 'Opening the session…',
       asstInstallButton: 'Let DSH install it',
-      asstInstallNote: 'DSH opens a new conversation in the workspace you pick, asks which local service and model to install (Ollama + bge-m3 recommended), then installs them for you.',
+      asstInstallNote: 'DSH opens a new conversation in the workspace you pick, asks which local service and model to install (Ollama + bge-m3 recommended), then installs them and sets up Mem0 for you.',
       asstInstallNoteCopy: 'This DSH version cannot open a conversation for a plugin: copy the install prompt, paste it into a new DSH conversation and send it.',
       asstInstallIntro: 'A new conversation starts in the chosen workspace and the install prompt is sent right away. DSH still asks for your approval before it runs each command.',
       asstInstallStart: 'Start installing',
@@ -660,6 +660,10 @@ window.__ModuleLoader__.load({
       asstInstallCopied: 'Install prompt copied. Paste it into a new DSH conversation and send it; when you come back here, the page detects again on its own.',
       asstCopyFailed: 'Could not copy: {reason}',
       asstInstallFound: 'Detected again when you came back: {label} is running. The address and the model are filled in below. Click Test to confirm.',
+      asstAppliedBanner: 'Configured by the AI install session: {service} · {model}, self-test passed ({time})',
+      asstAppliedDismiss: 'Dismiss',
+      asstAppliedOpenAi: 'OpenAI-compatible',
+      asstDraftRefreshed: 'Configuration was updated by the AI install session; your unsaved wizard draft has been replaced with the latest saved settings.',
       restoreSwitchedOff: 'The backup had dsh-mem0 switched off, so it is switched off again.',
       restoreSwitchedOn: 'The backup had dsh-mem0 switched on, so it is switched on again.',
       restoreSwitchFailed: 'The backup had dsh-mem0 switched {state}, but the switch could not be set here: set it on the plugin\'s page under Plugins.',
@@ -1519,7 +1523,7 @@ window.__ModuleLoader__.load({
       dlgClose: '关闭',
       dlgOpening: '正在开会话…',
       asstInstallButton: '让 DSH 帮我装',
-      asstInstallNote: 'DSH 会在你选的工作区新开一个会话，先问你装哪个本地服务和模型（推荐 Ollama + bge-m3），然后帮你装好。',
+      asstInstallNote: 'DSH 会在你选的工作区新开一个会话，先问你装哪个本地服务和模型（推荐 Ollama + bge-m3），然后帮你装好并写好 Mem0 配置。',
       asstInstallNoteCopy: '这个版本的 DSH 不能替插件开会话：复制安装提示词，粘贴到新的 DSH 会话里发送。',
       asstInstallIntro: '会在选定的工作区新开一个会话，直接发出安装提示词。DSH 执行每条命令前，照旧会请你批准。',
       asstInstallStart: '开始安装',
@@ -1528,6 +1532,10 @@ window.__ModuleLoader__.load({
       asstInstallCopied: '安装提示词已复制。新开一个 DSH 会话，粘贴后发送；装好后回到这里，设置页会自动重新探测。',
       asstCopyFailed: '没能复制：{reason}',
       asstInstallFound: '回到设置页时重新探测：找到了 {label}，下面已填好地址和模型。点「测试」确认可用。',
+      asstAppliedBanner: '已由 AI 安装会话配置：{service} · {model}，自测通过（{time}）',
+      asstAppliedDismiss: '关闭',
+      asstAppliedOpenAi: 'OpenAI 兼容',
+      asstDraftRefreshed: '配置已由 AI 安装会话更新，向导中原有的未保存草稿已作废并刷新为最新保存的配置。',
       restoreSwitchedOff: '备份里 dsh-mem0 是关闭的，已重新关闭。',
       restoreSwitchedOn: '备份里 dsh-mem0 是开启的，已重新开启。',
       restoreSwitchFailed: '备份里 dsh-mem0 是{state}的，但这里没能改过来：请到「插件」里它的页面上手动设置。',
@@ -1940,6 +1948,8 @@ window.__ModuleLoader__.load({
       .mem0-wz-assist-text{font-size:12px;color:var(--dsw-alias-label-secondary)}
       .mem0-wz-span{grid-column:1/-1;margin:0}
       .mem0-wz-found{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
+      .mem0-applied-banner{display:flex;gap:10px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
+      .mem0-applied-banner-text{flex:1;min-width:0;word-break:break-word}
       .mem0-wz .mem0-error,.mem0-wz .mem0-hint{grid-column:1/-1}
       .mem0-wz-result{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:8px;border:1px solid;font-size:13px}
       .mem0-wz-result[data-ok=true]{border-color:#1f9d55;background:rgba(31,157,85,.10);color:#13703c}
@@ -5117,7 +5127,8 @@ window.__ModuleLoader__.load({
           if (answer?.ok === false) throw new Error(answer.error || 'refused')
           return answer
         })
-      const prepare = () => post({ action: 'prepare-assist', kind, lang: pageLanguage(ctx) })
+      const prepare = (issueToken = true) =>
+        post({ action: 'prepare-assist', kind, lang: pageLanguage(ctx), ...(issueToken === false ? { issueToken: false } : {}) })
       const copyText = async (text, before) => {
         try {
           if (!text) throw new Error(t('diagnoseReason_prepare'))
@@ -5133,7 +5144,7 @@ window.__ModuleLoader__.load({
         setNotice(null)
         if (!services) {
           try {
-            const prepared = await prepare()
+            const prepared = await prepare(true)
             await copyText(prepared.text, before)
           } catch (error) {
             setNotice({ phase: 'error', message: template(t('asstCopyFailed'), { reason: error?.message || '?' }) })
@@ -5142,7 +5153,8 @@ window.__ModuleLoader__.load({
         }
         setDialog({ kind, view: 'loading', phase: 'idle' })
         try {
-          const [prepared, models] = await Promise.all([prepare(), diagnoseModelOptions(services)])
+          // Defer minting the one-time setup token until the user actually clicks "Start installing".
+          const [prepared, models] = await Promise.all([prepare(false), diagnoseModelOptions(services)])
           setDialog(assistDialogState({ services, prepared, models, kind, before }))
         } catch (error) {
           console.warn('dsh-mem0: could not prepare the assisted session', error)
@@ -5157,13 +5169,18 @@ window.__ModuleLoader__.load({
         const models = dialog.models
         const picked = models?.options?.find((option) => option.value === dialog.model)?.selection ?? null
         const fallback = models?.options?.find((option) => option.value === models.defaultKey)?.selection ?? null
+        let fresh = null
         try {
-          await runAssistSession({ services, prepared: dialog.prepared, choice: { workspace: dialog.workspace, model: picked, defaultModel: fallback }, post })
+          // Mint a fresh one-time setup token right as the install session starts.
+          fresh = await prepare(true)
+          patch({ prepared: fresh })
+          await runAssistSession({ services, prepared: fresh, choice: { workspace: dialog.workspace, model: picked, defaultModel: fallback }, post })
           rechecks.arm(kind, dialog.before)
           setDialog(null)
         } catch (error) {
           console.warn('dsh-mem0: could not open the assisted session', error)
-          patch({ phase: 'error', message: template(t(words.failed), { reason: t(`diagnoseReason_${error?.diagnoseReason || 'create'}`) }) })
+          const reason = !fresh ? 'prepare' : (error?.diagnoseReason || 'create')
+          patch({ phase: 'error', message: template(t(words.failed), { reason: t(`diagnoseReason_${reason}`) }) })
         } finally {
           busy.current = false
         }
@@ -5401,6 +5418,72 @@ window.__ModuleLoader__.load({
       return (Array.isArray(services) ? services : []).filter((service) => service?.ok || service?.running).map((service) => service.id)
     }
 
+    /**
+     * Whether `mem0_apply_setup` already saved a local embedder after the
+     * user started an install session (`since`, ms). Pure.
+     */
+    function isAppliedSince(applied, since) {
+      const at = Date.parse(applied?.at ?? '')
+      return Boolean(applied && applied.kind === 'embedder' && Number.isFinite(at) && Number.isFinite(since) && at >= since - 1000)
+    }
+
+    /** Text of the dismissible "configured by AI install session" notice. Pure. */
+    function appliedSetupText(t, applied) {
+      if (!applied || !applied.model) return ''
+      const service = applied.service || (applied.provider === 'ollama' ? 'Ollama' : t('asstAppliedOpenAi'))
+      return template(t('asstAppliedBanner'), { service, model: applied.model, time: activityTime(applied.at) })
+    }
+
+    /** Dismissible notice shown on the settings page / wizard after `mem0_apply_setup` succeeds. */
+    function AppliedSetupBanner({ t, applied, onDismiss }) {
+      const text = appliedSetupText(t, applied)
+      if (!text) return null
+      return h(
+        'div',
+        { className: 'mem0-applied-banner', role: 'status' },
+        h('span', { className: 'mem0-dot ok', 'aria-hidden': true }),
+        h('span', { className: 'mem0-applied-banner-text' }, text),
+        onDismiss
+          ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => onDismiss(applied.at) }, t('asstAppliedDismiss'))
+          : null,
+      )
+    }
+
+    /**
+     * Whether the wizard draft carries unsaved edits beyond simply switching
+     * to the empty local-model view to start an install session. Pure.
+     */
+    function hasUnsavedWizardDraft(draft, baseline, keys = null) {
+      if (keys && (String(keys.embedder ?? '').trim() || String(keys.llm ?? '').trim())) return true
+      if (!draft || !baseline) return false
+      if (String(draft.storePath ?? '') !== String(baseline.storePath ?? '')) return true
+      for (const field of ['provider', 'baseUrl', 'model', 'apiKeyRef', 'maxTokens', 'reasoningEffort']) {
+        if (String(draft.llm?.[field] ?? '') !== String(baseline.llm?.[field] ?? '')) return true
+      }
+      const emptyLocalSwitch = draft.embedder?.mode === 'local'
+        && !String(draft.embedder?.baseUrl ?? '').trim()
+        && !String(draft.embedder?.model ?? '').trim()
+        && !String(draft.embedder?.dims ?? '').trim()
+      if (emptyLocalSwitch) return false
+      for (const field of ['mode', 'provider', 'baseUrl', 'model', 'dims', 'apiKeyRef']) {
+        if (String(draft.embedder?.[field] ?? '') !== String(baseline.embedder?.[field] ?? '')) return true
+      }
+      return false
+    }
+
+    /**
+     * Refresh the wizard draft from newly saved settings after `mem0_apply_setup`
+     * succeeds; flags `draftRefreshed` when the user had unsaved edits. Pure.
+     */
+    function syncWizardDraftOnApplied({ currentDraft, baselineDraft, nextState, keys } = {}) {
+      const refreshed = emptyWizardDraft(nextState)
+      return {
+        draft: refreshed,
+        baseline: refreshed,
+        draftRefreshed: hasUnsavedWizardDraft(currentDraft, baselineDraft, keys),
+      }
+    }
+
     /** A route's failure in the page language; the server's English text after it. */
     function wizardError(t, result) {
       if (result?.failure?.reason) return failureText(t, result.failure)
@@ -5524,7 +5607,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', onClick: () => onUse(url) }, template(t('wzUseSuggested'), { url })))
     }
 
-    function SetupWizard({ t, ctx, backend, onClose, onEnable }) {
+    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange }) {
       const [state, setState] = useState(null)
       const [loadError, setLoadError] = useState('')
       const [step, setStep] = useState('embedder')
@@ -5541,6 +5624,12 @@ window.__ModuleLoader__.load({
       // DSH's current model (names only), refreshed while the LLM step shows it.
       const [dshModel, setDshModel] = useState(null)
       const lastDshName = useRef(null)
+      const draftRef = useRef(null)
+      const keysRef = useRef(keys)
+      const baselineDraftRef = useRef(null)
+      const seenAppliedAtRef = useRef(null)
+      draftRef.current = draft
+      keysRef.current = keys
       const followsDshNow = step === 'llm' && draft?.llm?.provider === 'dsh'
       useEffect(() => {
         if (!followsDshNow) return undefined
@@ -5570,7 +5659,34 @@ window.__ModuleLoader__.load({
         try {
           const data = await fetchJson(SETUP_PATH)
           setState(data)
-          setDraft((current) => current ?? emptyWizardDraft(data))
+          const appliedAt = data?.appliedSetup?.at ?? null
+          if (!draftRef.current) {
+            const initial = emptyWizardDraft(data)
+            baselineDraftRef.current = initial
+            seenAppliedAtRef.current = appliedAt
+            setDraft(initial)
+          } else if (appliedAt && appliedAt !== seenAppliedAtRef.current) {
+            // AI install session saved a newer config: auto-refresh the draft so
+            // stale/empty fields cannot overwrite it, and inform the user if
+            // they had unsaved edits.
+            const synced = syncWizardDraftOnApplied({
+              currentDraft: draftRef.current,
+              baselineDraft: baselineDraftRef.current,
+              nextState: data,
+              keys: keysRef.current,
+            })
+            baselineDraftRef.current = synced.baseline
+            seenAppliedAtRef.current = appliedAt
+            setDraft(synced.draft)
+            setKeys({ embedder: '', llm: '' })
+            setResults((current) => ({
+              ...current,
+              embedder: null,
+              selftest: null,
+              assistFound: null,
+              draftRefreshed: synced.draftRefreshed,
+            }))
+          }
           setQdrant((current) => current.url || current.collection
             ? current
             : { url: data?.legacy?.endpoint ?? '', collection: data?.legacy?.collection ?? 'dsh_mem0', copyVectors: false })
@@ -5631,13 +5747,21 @@ window.__ModuleLoader__.load({
       const assist = useAssist(ctx, t, ASSIST_LOCAL_EMBEDDER)
       const recheckRef = useRef(null)
       const wizardReady = Boolean(state && draft)
-      // Back from the install session (the page mounted again): the local
-      // model page, then one probe (below).
+      // Back from the install session (the page mounted again): if
+      // mem0_apply_setup already saved, clear the recheck marker so no
+      // duplicate State D banner pops up; otherwise open the local page and
+      // run one probe (below).
       useEffect(() => {
-        if (!wizardReady || !assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)) return
+        if (!wizardReady) return
+        const pending = assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)
+        if (!pending) return
+        if (isAppliedSince(state?.appliedSetup, pending.since)) {
+          assistRechecks.clear(ASSIST_LOCAL_EMBEDDER)
+          return
+        }
         setStep('embedder')
         setDraft((current) => (current && current.embedder.mode !== 'local' ? { ...current, embedder: { ...current.embedder, mode: 'local', baseUrl: '', model: '', dims: '' } } : current))
-      }, [wizardReady])
+      }, [wizardReady, state?.appliedSetup?.at])
       const onLocalPage = step === 'embedder' && draft?.embedder?.mode === 'local'
       useEffect(() => {
         if (onLocalPage) void recheckRef.current?.()
@@ -5814,17 +5938,32 @@ window.__ModuleLoader__.load({
       }
       // The automatic probe after "Let DSH install it": only on the local
       // model page, only while armed, never twice at once or within 5 s.
+      // Check setup state first: if mem0_apply_setup already saved and passed
+      // self-test, refresh the draft and skip the probe / State D banner so
+      // the two notices never duplicate.
       recheckRef.current = async () => {
         if (!draft || step !== 'embedder' || draft.embedder.mode !== 'local') return
         const marker = assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)
         if (!marker || !assistRechecks.begin(ASSIST_LOCAL_EMBEDDER)) return
+        let appliedAlready = false
         let outcome = { found: [], pick: null }
         try {
+          const fresh = await load()
+          if (isAppliedSince(fresh?.appliedSetup, marker.since)) {
+            appliedAlready = true
+            record('assistFound', null)
+            onAppliedChange?.()
+            return
+          }
           outcome = await probeAndFill(draft.embedder, { before: marker.before })
         } finally {
-          const usable = outcome.found.filter(usableService)
-          assistRechecks.end(ASSIST_LOCAL_EMBEDDER, usable.length > 0)
-          if (usable.length > 0) record('assistFound', { label: (outcome.pick ?? usable[0]).label })
+          if (appliedAlready) {
+            assistRechecks.end(ASSIST_LOCAL_EMBEDDER, true)
+          } else {
+            const usable = outcome.found.filter(usableService)
+            assistRechecks.end(ASSIST_LOCAL_EMBEDDER, usable.length > 0)
+            if (usable.length > 0) record('assistFound', { label: (outcome.pick ?? usable[0]).label })
+          }
         }
       }
 
@@ -5906,7 +6045,7 @@ window.__ModuleLoader__.load({
             }
           }
           if (!showInstallHelp(services) && assist.notice) body.push(h('p', { key: 'assist-notice', className: assist.notice.phase === 'error' ? 'mem0-error mem0-wz-span' : 'mem0-hint mem0-wz-span', role: 'status' }, assist.notice.message))
-          if (results.assistFound) {
+          if (results.assistFound && !state.appliedSetup) {
             body.push(h('p', { key: 'found', className: 'mem0-wz-found', role: 'status' }, h('span', { className: 'mem0-dot ok' }), h('span', null, template(t('asstInstallFound'), { label: results.assistFound.label }))))
           }
           body.push(h('p', { key: 'recommended', className: 'mem0-hint' }, `${t('wzRecommended')}: ${(state.recommendations?.local ?? []).map((item, i) => template(t(i === 0 ? 'wzModelDimsBest' : 'wzModelDims'), { model: item.model, dims: item.dims })).join(' · ')}`))
@@ -6105,6 +6244,11 @@ window.__ModuleLoader__.load({
           if (backend !== 'oss') await onEnable?.()
           await delay(800)
           const fresh = await load()
+          if (fresh) {
+            baselineDraftRef.current = emptyWizardDraft(fresh)
+            seenAppliedAtRef.current = fresh.appliedSetup?.at ?? null
+          }
+          record('draftRefreshed', false)
           const legacy = fresh?.legacy ?? state.legacy
           if ((legacy?.detected || legacy?.possible) && !(fresh?.migration ?? state.migration)) setStep('migrate')
         }
@@ -6243,6 +6387,13 @@ window.__ModuleLoader__.load({
         setUntestedWarned(false)
         setStep(target)
       }
+      const dismissApplied = async (at) => {
+        await post('dismissApplied', { at })
+        setState((current) => (current ? { ...current, appliedSetup: null } : current))
+        record('draftRefreshed', false)
+        onAppliedChange?.()
+      }
+
       const content = { embedder: embedderStep, llm: llmStep, store: storeStep, selftest: selfTestStep, migrate: migrateStep }[step]()
       const labels = { embedder: 'wzStepEmbedder', llm: 'wzStepLlm', store: 'wzStepStore', selftest: 'wzStepSelfTest', migrate: 'wzStepMigrate' }
       return h(
@@ -6252,6 +6403,8 @@ window.__ModuleLoader__.load({
           h('h3', { className: 'mem0-section-title' }, t('wzTitle')),
           h('button', { type: 'button', className: 'mem0-secondary', onClick: onClose }, t('wzClose')),
         ),
+        state.appliedSetup ? h(AppliedSetupBanner, { t, applied: state.appliedSetup, onDismiss: (at) => void dismissApplied(at) }) : null,
+        results.draftRefreshed ? h('p', { className: 'mem0-hint', role: 'status' }, t('asstDraftRefreshed')) : null,
         h('p', { className: 'mem0-hint' }, t('wzIntro')),
         h('div', { className: 'mem0-wz-steps' }, steps.map((name, i) =>
           h('button', { key: name, type: 'button', className: 'mem0-wz-step', 'data-active': name === step ? 'true' : 'false', onClick: () => goTo(name) }, `${i + 1}. ${t(labels[name])}`),
@@ -7738,6 +7891,10 @@ window.__ModuleLoader__.load({
           const data = await fetchJson(
             `${STATUS_PATH}?lang=${pageLanguage(ctx)}&translate=${translate ? '1' : '0'}`,
           )
+          const pendingAssist = assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)
+          if (pendingAssist && isAppliedSince(data?.appliedSetup, pendingAssist.since)) {
+            assistRechecks.clear(ASSIST_LOCAL_EMBEDDER)
+          }
           setStatus({ phase: 'ready', data, message: '' })
           return data
         } catch (error) {
@@ -8093,6 +8250,19 @@ window.__ModuleLoader__.load({
         await refreshStatus()
       }
 
+      const dismissApplied = async (at) => {
+        try {
+          await fetchJson(SETUP_PATH, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'dismissApplied', at }),
+          })
+        } catch {
+          // keep notice on failure
+        }
+        await refreshStatus({ translate: false })
+      }
+
       // "Got it" on the failure banner: the plugin stores the newest
       // unrecovered failure; only a newer one shows the banner again.
       const acknowledgeFailures = async (at) => {
@@ -8393,6 +8563,7 @@ window.__ModuleLoader__.load({
                 void refreshStatus({ translate: false })
               },
               onEnable: enableLocal,
+              onAppliedChange: () => void refreshStatus({ translate: false }),
             }),
           )
         : null
@@ -8473,6 +8644,7 @@ window.__ModuleLoader__.load({
           checking: status.phase === 'loading',
         }),
         h(Banners, { t, items: banners, onAction: onBannerAction }),
+        data?.appliedSetup && !wizardOpen ? h(AppliedSetupBanner, { t, applied: data.appliedSetup, onDismiss: (at) => void dismissApplied(at) }) : null,
         h(TabBar, { t, tab, onSelect: setTab, memoryCount, maintenanceIssue, diagnosticsIssue }),
         !snapshot.writable ? h('p', { className: 'mem0-error' }, t('readOnly')) : null,
         h('div', { className: 'mem0-tab-body', role: 'tabpanel' }, body),
@@ -8529,6 +8701,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, SetupWizard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard } }
   },
 })
