@@ -63,6 +63,7 @@ test('registers the memory tools with the expected names', () => {
   const tools = toolMap(fakeClient())
   assert.deepEqual([...tools.keys()].sort(), [
     'mem0_add',
+    'mem0_apply_setup',
     'mem0_delete',
     'mem0_get',
     'mem0_profile_get',

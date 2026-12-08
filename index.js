@@ -29,6 +29,7 @@ import { createDiagnoseGate, DIAGNOSE_SESSIONS_FILE, DiagnoseSessions, isDiagnos
 import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-routes.js'
 import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
 import { createDiagnoseTools, diagnoseToolOptions, latestRuntime, setLatestRuntime } from './lib/diagnose-tools.js'
+import { APPLY_SETUP_TOOL, SETUP_APPLIED_FILE, SetupAppliedStore, applySetupToolOptions, executeApplySetup, setupTokens } from './lib/setup-apply.js'
 import { dshDefaultWorkspaces, ProjectResolver, SESSION_PROJECTS } from './lib/project-scope.js'
 import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/mem0-context.js'
 import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
@@ -151,6 +152,13 @@ export async function apply(ctx, rawConfig) {
     filePath: dataDir ? path.join(dataDir, DIAGNOSE_SESSIONS_FILE) : undefined,
     logger,
   })
+  // Summary of the latest configuration applied by an AI install session
+  // (lib/setup-apply.js); survives plugin reloads so the settings page can
+  // show the dismissible banner and skip duplicate recheck prompts.
+  const setupApplied = new SetupAppliedStore({
+    filePath: dataDir ? path.join(dataDir, SETUP_APPLIED_FILE) : undefined,
+    logger,
+  })
   // A subagent of a diagnosis session counts as one: follow its parent.
   const lookupSession = (id) => (ctx.get?.('sessions') ?? ctx.sessions)?.get?.(id)
   const inDiagnosis = (session) => isDiagnoseSession(diagnoseSessions, session, { lookup: lookupSession })
@@ -161,6 +169,7 @@ export async function apply(ctx, rawConfig) {
     profileDir,
     failures,
     diagnoseSessions,
+    setupApplied,
     logger,
     client: undefined,
     breaker: undefined,
@@ -335,9 +344,19 @@ export async function apply(ctx, rawConfig) {
     return typeof cwd !== 'string' || cwd === diagnosisFolder || cwd.startsWith(`${diagnosisFolder}${path.sep}`)
   }
   const toolProjects = projects && { resolve: (session) => (inDiagnosis(session) && inDiagnosisFolder(session) ? null : projects.resolve(session)) }
-  const tools = createMem0Tools(client, config, { maintenance, localizer, activity, configGuard, projects: toolProjects, onExplicitAdd: (session, rows) => lifecycle.noteExplicitAdd(session, rows) })
+  const tools = createMem0Tools(client, config, {
+    maintenance,
+    localizer,
+    activity,
+    configGuard,
+    projects: toolProjects,
+    onExplicitAdd: (session, rows) => lifecycle.noteExplicitAdd(session, rows),
+    applySetup: (args) => executeApplySetup(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
+  })
   ctx.effect(() => {
-    const disposers = tools.map((tool) => ctx.tools.register(tool))
+    const disposers = tools.map((tool) =>
+      ctx.tools.register(tool, tool.name === APPLY_SETUP_TOOL ? applySetupToolOptions(setupTokens) : undefined),
+    )
     return () => {
       for (const dispose of disposers) dispose()
     }
