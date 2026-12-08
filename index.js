@@ -31,6 +31,7 @@ import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
 import { createDiagnoseTools, diagnoseToolOptions, latestRuntime, setLatestRuntime } from './lib/diagnose-tools.js'
 import { dshDefaultWorkspaces, ProjectResolver, SESSION_PROJECTS } from './lib/project-scope.js'
 import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/mem0-context.js'
+import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
 import { mem0Family } from './lib/family-status.js'
 
 export const name = 'dsh-mem0'
@@ -81,6 +82,15 @@ function provideMem0Context(ctx, runtime, service) {
     ctx.provide?.(MEM0_CONTEXT_SERVICE, service)
   } catch (error) {
     runtime.logger?.debug?.(`dsh-mem0: could not provide ${MEM0_CONTEXT_SERVICE}: ${error?.message ?? error}`)
+  }
+}
+
+function provideMem0Recall(ctx, runtime, service) {
+  runtime.mem0Recall = service
+  try {
+    ctx.provide?.(MEM0_RECALL_SERVICE, service)
+  } catch (error) {
+    runtime.logger?.debug?.(`dsh-mem0: could not provide ${MEM0_RECALL_SERVICE}: ${error?.message ?? error}`)
   }
 }
 
@@ -214,9 +224,10 @@ export async function apply(ctx, rawConfig) {
     logger,
   })
   if (!config.enabled) {
-    // Mem0 off: the service is still there and says "not available", so
+    // Mem0 off: the services are still there and say "not available", so
     // dsh-slate tells "Mem0 is off" from "Mem0 too old".
     provideMem0Context(ctx, runtime, createMem0Context({ config }))
+    provideMem0Recall(ctx, runtime, createMem0Recall({ config, logger }))
     return
   }
 
@@ -385,6 +396,7 @@ export async function apply(ctx, rawConfig) {
   maintenanceState.read()
   const mem0Context = createMem0Context({ config, projects, maintenance })
   provideMem0Context(ctx, runtime, mem0Context)
+  provideMem0Recall(ctx, runtime, createMem0Recall({ config, client, projects, logger }))
   ctx.on(MILESTONE_EVENT, (payload) => {
     void lifecycle.onSlateMilestone(payload, { accepts: mem0Context.accepts })
   })
