@@ -15,10 +15,22 @@ const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
 const USER = 'dsh-mem0-hybrid-test-user'
 const OTHER = 'dsh-mem0-hybrid-test-other'
 
-function tempFile(t) {
+function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-hybrid-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  return path.join(dir, 'memory.sqlite')
+  const stores = []
+  t.after(() => {
+    for (const store of stores) store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const file = path.join(dir, 'memory.sqlite')
+  return {
+    file,
+    open(options = {}) {
+      const store = new SqliteStore({ filePath: file, logger: collectingLogger(), ...options }).open()
+      stores.push(store)
+      return store
+    },
+  }
 }
 
 function collectingLogger() {
@@ -75,8 +87,7 @@ test('lexicalScore: IDF-weighted share of the terms found, case-insensitive', ()
 })
 
 test('index sync: insert, text update, delete and an unrelated column update keep memories_fts in step', (t) => {
-  const store = new SqliteStore({ filePath: tempFile(t), logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open()
   assert.equal(store.ftsState, 'ready')
   const [one] = store.insert([record('the retry loop hits ERR_SQLITE_BUSY')])
   store.insert([record('unrelated note about tabs')])
@@ -95,16 +106,16 @@ test('index sync: insert, text update, delete and an unrelated column update kee
 })
 
 test('backfill: a store written before the index (no memories_fts) is indexed on open, once', (t) => {
-  const file = tempFile(t)
-  const old = new SqliteStore({ filePath: file, lexicalIndex: false, logger: collectingLogger() }).open()
+  const tmp = tempDir(t)
+  const file = tmp.file
+  const old = tmp.open({ lexicalIndex: false })
   old.insert([record('legacy memory mentions configKey recallTopK'), record('另一条：缓存失效的处理')])
   old.close()
   let db = new DatabaseSync(file)
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = ?").get(FTS_TABLE).n, 0)
   db.close()
 
-  const store = new SqliteStore({ filePath: file, logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tmp.open()
   assert.equal(store.ftsState, 'ready')
   assert.equal(ftsIds(store, 'recalltopk').length, 1)
   assert.equal(ftsIds(store, '缓存失').length, 1)
@@ -115,13 +126,13 @@ test('backfill: a store written before the index (no memories_fts) is indexed on
 })
 
 test('fail-open: a Node without FTS5 drops the triggers another process left, writes go on, and the next FTS5 open rebuilds', (t) => {
-  const file = tempFile(t)
-  const withFts = new SqliteStore({ filePath: file, logger: collectingLogger() }).open()
+  const tmp = tempDir(t)
+  const withFts = tmp.open()
   const [first] = withFts.insert([record('first: ERR_ONE')])
   withFts.close()
 
   const logger = collectingLogger()
-  const without = new SqliteStore({ filePath: file, lexicalIndex: false, logger }).open()
+  const without = tmp.open({ lexicalIndex: false, logger })
   assert.equal(without.ftsState, 'unavailable')
   // Writes work (no trigger left pointing at the index) and search is vector-only.
   without.insert([record('second: ERR_TWO', { vector: axis(1) })])
@@ -133,8 +144,7 @@ test('fail-open: a Node without FTS5 drops the triggers another process left, wr
   assert.match(logger.warnings[0], /FTS5.*vector-only/)
   without.close()
 
-  const again = new SqliteStore({ filePath: file, logger: collectingLogger() }).open()
-  t.after(() => again.close())
+  const again = tmp.open()
   assert.equal(again.ftsState, 'ready')
   assert.deepEqual(ftsIds(again, 'err_one_edited').length, 1)
   assert.deepEqual(ftsIds(again, 'err_two').length, 1)
@@ -142,8 +152,7 @@ test('fail-open: a Node without FTS5 drops the triggers another process left, wr
 
 test('fail-open: a failing lexical query is logged once and the vector result stands', (t) => {
   const logger = collectingLogger()
-  const store = new SqliteStore({ filePath: tempFile(t), logger }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open({ logger })
   store.insert([record('vector match', { vector: axis(0) }), record('lexical ZZTOKEN', { vector: axis(1) })])
   // Break the index behind the store's back.
   store.db.exec(`DROP TABLE ${FTS_TABLE}`)
@@ -159,8 +168,7 @@ test('fail-open: a failing lexical query is logged once and the vector result st
 })
 
 test('hybrid: an exact identifier lifts a memory the vectors ranked low; no lexical hit keeps the cosine exactly', (t) => {
-  const store = new SqliteStore({ filePath: tempFile(t), logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open()
   const close = Float32Array.from([0.6, 0.8, 0, 0, 0, 0, 0, 0])
   const far = Float32Array.from([0.2, 0, Math.sqrt(1 - 0.04), 0, 0, 0, 0, 0])
   store.insert([
@@ -179,8 +187,7 @@ test('hybrid: an exact identifier lifts a memory the vectors ranked low; no lexi
 })
 
 test('hybrid: a lexical-only hit (outside the vector candidates, cosine 0) is found and the threshold applies to the fused score', (t) => {
-  const store = new SqliteStore({ filePath: tempFile(t), logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open()
   store.insert([record('feature flag hybridSearch lives in lib/config.js', { vector: axis(3) })])
   const half = Float32Array.from([0.5, Math.sqrt(0.75), 0, 0, 0, 0, 0, 0])
   for (let index = 0; index < 70; index += 1) store.insert([record(`filler ${index}`, { vector: half })])
@@ -192,16 +199,14 @@ test('hybrid: a lexical-only hit (outside the vector candidates, cosine 0) is fo
 })
 
 test('hybrid: short terms (2-character Chinese words, PR numbers) match through the LIKE fallback', (t) => {
-  const store = new SqliteStore({ filePath: tempFile(t), logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open()
   store.insert([record('Redis 缓存要设过期时间', { vector: axis(2) }), record('merged in PR 65', { vector: axis(3) }), record('nothing', { vector: axis(0) })])
   assert.deepEqual(store.search(axis(7), { user_id: USER }, { query: '缓存' }).map((item) => item.memory), ['Redis 缓存要设过期时间'])
   assert.deepEqual(store.search(axis(7), { user_id: USER }, { query: 'PR 65' }).map((item) => item.memory), ['merged in PR 65'])
 })
 
 test('hybrid: hostile query text never throws', (t) => {
-  const store = new SqliteStore({ filePath: tempFile(t), logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open()
   store.insert([record('say "hi" -- NEAR(x y) and 100% of a_b')])
   for (const query of ['"', '"hi"', '-neg', 'NEAR(x y)', 'a OR b AND NOT c', '*', 'col:value', '{a b}', '100%', 'a_b', '\\', "'; DROP TABLE memories; --", '\u0000', '😀😀😀']) {
     assert.doesNotThrow(() => store.search(axis(0), { user_id: USER }, { query }), query)
@@ -211,8 +216,7 @@ test('hybrid: hostile query text never throws', (t) => {
 })
 
 test('hybrid: lexical hits respect user, agent, extra metadata filters, partitions and expiry', (t) => {
-  const store = new SqliteStore({ filePath: tempFile(t), logger: collectingLogger() }).open()
-  t.after(() => store.close())
+  const store = tempDir(t).open()
   const v = axis(5)
   store.insert([
     record('TOKEN_X global mine', { vector: v }),
