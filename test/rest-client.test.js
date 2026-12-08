@@ -125,3 +125,81 @@ localServerTest('client maps HTTP errors without echoing the API key', async () 
     },
   )
 })
+
+localServerTest('server health() reads real memoryCount from GET /entities (not capped at 1)', async () => {
+  await withServer(
+    (req, res) => {
+      if (req.url === '/entities') {
+        json(res, 200, [
+          { type: 'user', id: 'other-user', total_memories: 5 },
+          { type: 'user', id: 'dsh-user', total_memories: 42 },
+        ])
+        return
+      }
+      json(res, 500, { detail: 'should not hit /memories when /entities succeeds' })
+    },
+    async (baseUrl) => {
+      const client = new Mem0RestClient({
+        mode: 'server',
+        baseUrl,
+        apiKey: 'srv-key',
+        authType: 'apiKey',
+        userId: 'dsh-user',
+        agentId: 'dsh',
+      })
+      const status = await client.health()
+      assert.equal(status.ok, true)
+      assert.equal(status.memoryCount, 42)
+      assert.equal(status.countCapped, false)
+    },
+  )
+})
+
+localServerTest('server health() falls back to /memories?top_k=1000 on /entities 404 and marks countCapped', async () => {
+  const seen = []
+  await withServer(
+    (req, res) => {
+      seen.push(req.url)
+      if (req.url === '/entities') return json(res, 404, { detail: 'Not Found' })
+      const results = Array.from({ length: 1000 }, (_, i) => ({ id: `m-${i}`, memory: `fact ${i}` }))
+      json(res, 200, { results })
+    },
+    async (baseUrl) => {
+      const client = new Mem0RestClient({
+        mode: 'server',
+        baseUrl,
+        apiKey: 'srv-key',
+        authType: 'apiKey',
+        userId: 'dsh-user',
+        agentId: 'dsh',
+      })
+      const status = await client.health()
+      assert.equal(status.ok, true)
+      assert.equal(status.memoryCount, 1000)
+      assert.equal(status.countCapped, true)
+      assert.deepEqual(seen, ['/entities', '/memories?user_id=dsh-user&top_k=1000'])
+    },
+  )
+})
+
+localServerTest('server health() surfaces 401 auth errors instead of falling back', async () => {
+  const seen = []
+  await withServer(
+    (req, res) => {
+      seen.push(req.url)
+      json(res, 401, { detail: 'Invalid API key.' })
+    },
+    async (baseUrl) => {
+      const client = new Mem0RestClient({
+        mode: 'server',
+        baseUrl,
+        apiKey: 'bad-key',
+        authType: 'apiKey',
+        userId: 'dsh-user',
+        agentId: 'dsh',
+      })
+      await assert.rejects(() => client.health(), /Invalid API key/)
+      assert.deepEqual(seen, ['/entities'])
+    },
+  )
+})

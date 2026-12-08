@@ -301,10 +301,18 @@ test('mem0_apply_setup rejects missing, mismatched, expired, and already-used to
   assert.match(expired, /已过期/)
   assert.equal(fs.existsSync(ossConfigPath), false)
 
-  // Unsupported kind (reserved for PR3 'server')
-  const serverKind = await executeApplySetup({ ...baseArgs, kind: 'server', setupToken: expiredToken }, { ctx, getRuntime: () => runtime, tokens, fetchImpl: makeMockFetch() })
-  assert.match(serverKind, /仅支持 kind="embedder"/)
+  // Unsupported kind
+  const unknownKind = await executeApplySetup({ ...baseArgs, kind: 'unknown-kind', setupToken: expiredToken }, { ctx, getRuntime: () => runtime, tokens, fetchImpl: makeMockFetch() })
+  assert.match(unknownKind, /仅支持 kind="embedder" 或 kind="server"/)
   assert.equal(fs.existsSync(ossConfigPath), false)
+
+  // Embedder token rejected for kind="server"
+  const embedderTok = tokens.issue('embedder', { lang: 'zh' }).token
+  const kindMismatch = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: embedderTok },
+    { ctx, getRuntime: () => runtime, tokens, fetchImpl: makeMockFetch() },
+  )
+  assert.match(kindMismatch, /不适用于当前配置类型/)
 })
 
 // ---- 4. Self-test failure does NOT write disk; 401/403 plain explanation ----
@@ -580,7 +588,8 @@ test('createMem0Tools exposes mem0_apply_setup and delegates to applySetup handl
   const tool = tools.find((item) => item.name === APPLY_SETUP_TOOL)
   assert.ok(tool)
   assert.equal(tool.parameters.additionalProperties, false)
-  assert.deepEqual(tool.parameters.required, ['kind', 'provider', 'baseUrl', 'model', 'setupToken'])
+  assert.deepEqual(tool.parameters.required, ['kind', 'baseUrl', 'setupToken'])
+  assert.deepEqual(tool.parameters.properties.kind.enum, ['embedder', 'server'])
   assert.equal(await tool.execute({ kind: 'embedder', provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', setupToken: 'tok' }), 'applied-ok')
   assert.equal(seen.length, 1)
 })
@@ -794,4 +803,205 @@ test('index.js registers mem0_apply_setup with a when() gate bound to active set
   assert.equal(entry.options.when(), true, 'visible once a setup token is issued')
   setupTokens.consume(issued.token, { kind: 'embedder' })
   assert.equal(entry.options.when(), false, 'hidden again once the token is consumed')
+})
+
+// ---- 12. PR3: mem0_apply_setup kind: 'server' -------------------------------
+
+function makeMockServerFetch({ authMode = 'apiKey', expectedKey = 'm0sk_stored_key', memoryCount = 42, notMem0 = false, isDashboard = false, refused = false, forbidden = false } = {}) {
+  return async (url, init = {}) => {
+    if (refused) {
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('ECONNREFUSED'), { code: 'ECONNREFUSED' }) })
+    }
+    const parsed = new URL(String(url))
+    const headers = Object.fromEntries(Object.entries(init.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
+    if (parsed.pathname === '/openapi.json') {
+      if (notMem0) return new Response(JSON.stringify({ info: { title: 'Other Service' } }), { status: 200 })
+      return new Response(JSON.stringify({ info: { title: 'Mem0 REST APIs' } }), { status: 200 })
+    }
+    if (parsed.pathname === '/api/health' && isDashboard) {
+      return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
+    }
+    if (notMem0) return new Response('not found', { status: 404 })
+    if (forbidden) return new Response(JSON.stringify({ detail: 'Forbidden' }), { status: 403 })
+    if (authMode === 'apiKey') {
+      if (!headers['x-api-key'] && !headers.authorization) {
+        return new Response(JSON.stringify({ detail: 'Authentication required.' }), { status: 401 })
+      }
+      if (headers['x-api-key'] !== expectedKey) {
+        return new Response(JSON.stringify({ detail: 'Invalid API key.' }), { status: 401 })
+      }
+    }
+    if (parsed.pathname === '/entities') {
+      return new Response(JSON.stringify([{ type: 'user', id: 'dsh-apply-test', total_memories: memoryCount }]), { status: 200 })
+    }
+    return new Response(JSON.stringify({ results: [{ id: 'm1', memory: 'fact' }] }), { status: 200 })
+  }
+}
+
+test('mem0_apply_setup kind="server": refuses any key/secret/jwt/header field without probing or saving', async () => {
+  const dir = tempDir()
+  const { ctx } = makeCredentialsCtx()
+  const { runtime } = makeRuntime(dir, { backend: 'platform' })
+  const tokens = new SetupTokenStore()
+  const tok = tokens.issue('server', { lang: 'zh' }).token
+  let probed = false
+  const fetchImpl = async () => { probed = true; return new Response('{}', { status: 200 }) }
+
+  for (const bad of [
+    { apiKey: 'm0sk_123' },
+    { key: 'm0sk_123' },
+    { secret: 's' },
+    { token: 't' },
+    { password: 'pw' },
+    { jwt: 'eyJ.abc.def' },
+    { headers: { 'x-api-key': 'k' } },
+    { authorization: 'Bearer x' },
+  ]) {
+    const out = await executeApplySetup(
+      { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: tok, ...bad },
+      { ctx, getRuntime: () => runtime, tokens, fetchImpl },
+    )
+    assert.match(out, /拒绝保存.*Mem0 设置页填写/)
+  }
+  // Credentials embedded in baseUrl
+  const urlCred = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://admin:secret@127.0.0.1:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, fetchImpl },
+  )
+  assert.match(urlCred, /拒绝保存.*baseUrl/)
+  assert.equal(probed, false)
+  assert.equal(tokens.hasActive('server'), true, 'token not consumed on refusal')
+})
+
+test('mem0_apply_setup kind="server": needs-key does NOT save and stages non-secret pendingServerSetup', async () => {
+  const dir = tempDir()
+  const { ctx } = makeCredentialsCtx()
+  const { runtime } = makeRuntime(dir, { backend: 'platform' })
+  const tokens = new SetupTokenStore()
+  const tok = tokens.issue('server', { lang: 'zh' }).token
+  const mutated = []
+  const settings = {
+    describe: () => [{ ns: 'dsh-mem0', revision: 3 }],
+    mutate: async (...args) => { mutated.push(args); return true },
+  }
+
+  const out = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888/', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ authMode: 'apiKey' }) },
+  )
+  assert.match(out, /需要 key/)
+  assert.match(out, /测试连接/)
+  assert.equal(mutated.length, 0, 'nothing saved')
+  assert.equal(tokens.hasActive('server'), true, 'token remains usable until saved')
+
+  // Persisted pendingServerSetup contains only non-secret baseUrl & timestamp
+  const reloaded = new SetupAppliedStore({ filePath: path.join(dir, SETUP_APPLIED_FILE) })
+  const pending = reloaded.currentPendingServer()
+  assert.equal(pending?.baseUrl, 'http://127.0.0.1:18888')
+  assert.equal('apiKey' in pending, false)
+  const rawDisk = fs.readFileSync(path.join(dir, SETUP_APPLIED_FILE), 'utf8')
+  assert.doesNotMatch(rawDisk, /m0sk_/)
+})
+
+test('mem0_apply_setup kind="server": bad-key, forbidden, unreachable, and not-mem0 do not save', async () => {
+  const dir = tempDir()
+  const { ctx } = makeCredentialsCtx()
+  const { runtime } = makeRuntime(dir, { backend: 'platform' })
+  runtime.config.apiKey = 'wrong-stored-key'
+  const tokens = new SetupTokenStore()
+  const tok = tokens.issue('server', { lang: 'zh' }).token
+  let saved = false
+  const settings = { mutate: async () => { saved = true; return true } }
+
+  const badKey = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ authMode: 'apiKey', expectedKey: 'real-key' }) },
+  )
+  assert.match(badKey, /key 不对/)
+
+  const forbidden = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ forbidden: true }) },
+  )
+  assert.match(forbidden, /没有权限/)
+
+  const unreachable = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ refused: true }) },
+  )
+  assert.match(unreachable, /连不上/)
+
+  const dashboard = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:3000', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ notMem0: true, isDashboard: true }) },
+  )
+  assert.match(dashboard, /控制台.*8888/)
+  assert.equal(saved, false)
+})
+
+test('mem0_apply_setup kind="server": succeeds with stored key, mutates settings, consumes token, clears pendingServer, and records server applied banner', async () => {
+  const dir = tempDir()
+  const { ctx } = makeCredentialsCtx()
+  const { runtime, ossConfigPath } = makeRuntime(dir, { backend: 'platform' })
+  runtime.config.apiKey = 'm0sk_stored_valid_42'
+  runtime.setupApplied.recordPendingServer({ baseUrl: 'http://127.0.0.1:18888' })
+  const tokens = new SetupTokenStore()
+  const tok = tokens.issue('server', { lang: 'zh' }).token
+
+  const mutations = []
+  const settings = {
+    describe: () => [{ ns: 'dsh-mem0', revision: 7 }],
+    mutate: async (ns, ops, rev) => {
+      mutations.push({ ns, ops, rev })
+      return true
+    },
+  }
+
+  const out = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ authMode: 'apiKey', expectedKey: 'm0sk_stored_valid_42', memoryCount: 42 }) },
+  )
+  assert.match(out, /已保存：连上了，已有 42 条记忆/)
+  assert.equal(out.includes('m0sk_stored_valid_42'), false, 'never leaks stored key')
+  assert.equal(mutations.length, 1)
+  assert.equal(mutations[0].ns, 'dsh-mem0')
+  assert.equal(mutations[0].rev, 7)
+  assert.deepEqual(mutations[0].ops, [
+    { op: 'set', path: ['backend'], value: 'server' },
+    { op: 'set', path: ['baseUrl'], value: 'http://127.0.0.1:18888' },
+    { op: 'set', path: ['authType'], value: 'apiKey' },
+  ])
+
+  // Mirrored to oss.json (no apiKey written; default authType 'apiKey' omitted by config-mirror)
+  const oss = JSON.parse(fs.readFileSync(ossConfigPath, 'utf8'))
+  assert.equal(oss.dsh_mem0.backend, 'server')
+  assert.equal(oss.dsh_mem0.baseUrl, 'http://127.0.0.1:18888')
+  assert.equal(oss.dsh_mem0.authType, undefined)
+  assert.equal('apiKey' in oss.dsh_mem0, false)
+
+  // Token permanently consumed (replay rejected)
+  assert.equal(tokens.hasActive('server'), false)
+  const replay = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://127.0.0.1:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl: makeMockServerFetch({ authMode: 'apiKey', expectedKey: 'm0sk_stored_valid_42' }) },
+  )
+  assert.match(replay, /已经用过了/)
+
+  // SetupAppliedStore recorded server banner & cleared pendingServer
+  const reloaded = new SetupAppliedStore({ filePath: path.join(dir, SETUP_APPLIED_FILE) })
+  assert.equal(reloaded.currentPendingServer(), null)
+  const applied = reloaded.current()
+  assert.equal(applied.kind, 'server')
+  assert.equal(applied.endpoint, '127.0.0.1:18888')
+  assert.equal(applied.authType, 'apiKey')
+  assert.equal(applied.memoryCount, 42)
+
+  // Client banner text for server kind
+  const client = loadClient()
+  const zhBanner = client.appliedSetupText((k) => client.zh[k] ?? k, applied)
+  const enBanner = client.appliedSetupText((k) => client.en[k] ?? k, applied)
+  assert.match(zhBanner, /^已由 AI 搭建会话配置：自建 Server · 127\.0\.0\.1:18888，测试通过（.+）$/)
+  assert.match(enBanner, /^Configured by the AI setup session: Self-hosted server · 127\.0\.0\.1:18888, test passed \(.+\)$/)
+  assert.equal(client.isAppliedSince(applied, Date.parse(applied.at) - 500, 'server'), true)
+  assert.equal(client.isAppliedSince(applied, Date.parse(applied.at) - 500, 'embedder'), false)
 })
