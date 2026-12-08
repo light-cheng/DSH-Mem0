@@ -7,10 +7,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Mem0NativeClient, md5, sessionScope } from '../lib/native-client.js'
-import { SqliteStore } from '../lib/store-sqlite.js'
+import { SCHEMA_VERSION, SqliteStore } from '../lib/store-sqlite.js'
 import { resolveNativeSettings } from '../lib/oss-config.js'
 import { classifyFailure, attributeFailure, FailureHistory } from '../lib/failure-history.js'
 import { retryMaxTokens } from '../lib/memory-lifecycle.js'
+import { MEM0_REFERENCE_VERSION } from '../lib/mem0-prompts.js'
 
 const USER = 'dsh-mem0-native-test-user'
 const AGENT = 'dsh-test'
@@ -79,7 +80,7 @@ function setup(t, { llm, dims, embedModel = 'test-embed', provider = 'openai', a
 
 const facts = (...texts) => JSON.stringify({ memory: texts.map((text) => ({ id: '0', text, attributed_to: 'user' })) })
 
-test('sessionScope and md5 follow mem0 2.2.1', () => {
+test('sessionScope and md5 follow the reference mem0', () => {
   assert.equal(sessionScope({ user_id: 'u', agent_id: 'a', run_id: 'r' }), 'agent_id=a&run_id=r&user_id=u')
   assert.equal(sessionScope({ user_id: 'a&b=c%d' }), 'user_id=a%26b%3Dc%25d')
   assert.equal(sessionScope({ user_id: 'u', agent_id: '' }), 'user_id=u')
@@ -122,7 +123,7 @@ test('infer:true sends mem0\'s request and stores only new facts (md5 dedup agai
     }),
   })
   const first = await client.add([{ role: 'user', content: 'I drink green tea every morning' }, { role: 'assistant', content: 'Noted.' }])
-  assert.deepEqual(first.summary, { facts: 1, add: 1, update: 0, delete: 0, none: 0, skippedDuplicate: 0, skippedSimilar: 0 })
+  assert.deepEqual(first.summary, { facts: 1, add: 1, update: 0, delete: 0, none: 0, skippedDuplicate: 0, skippedSimilar: 0, linked: 0, linksDropped: 0 })
   const request = calls.llm[0].body
   assert.equal(request.model, 'test-llm')
   assert.equal(request.temperature, 0)
@@ -141,7 +142,7 @@ test('infer:true sends mem0\'s request and stores only new facts (md5 dedup agai
   const prompt = calls.llm[1].body.messages[1].content
   assert.match(prompt, /## Existing Memories\n\[\{"id": "0", "text": "User drinks green tea every morning"\}\]/)
   assert.match(prompt, /## Last k Messages\nuser: I drink green tea every morning\nassistant: Noted\.\n/)
-  assert.deepEqual(second.summary, { facts: 4, add: 1, update: 0, delete: 0, none: 3, skippedDuplicate: 2, skippedSimilar: 0 })
+  assert.deepEqual(second.summary, { facts: 4, add: 1, update: 0, delete: 0, none: 3, skippedDuplicate: 2, skippedSimilar: 0, linked: 0, linksDropped: 0 })
   const all = await client.list({ user_id: USER })
   assert.deepEqual(all.results.map((item) => item.memory).sort(), ['User drinks green tea every morning', 'User writes release notes in English and Chinese'])
   assert.equal(all.results.find((item) => item.memory.includes('release')).attributed_to, 'user')
@@ -299,10 +300,10 @@ test('health: store ok (sqlite), the old qdrant field, embedder dims, llm model'
   assert.equal(health.ok, true)
   assert.equal(health.backend, 'oss')
   assert.equal(health.engine, 'native')
-  assert.equal(health.mem0Reference, '2.2.1')
+  assert.equal(health.mem0Reference, MEM0_REFERENCE_VERSION)
   assert.equal(health.store.ok, true)
   assert.equal(health.store.kind, 'sqlite')
-  assert.equal(health.store.schemaVersion, 1)
+  assert.equal(health.store.schemaVersion, SCHEMA_VERSION)
   assert.match(health.store.sqliteVersion, /^3\./)
   assert.deepEqual(health.qdrant, { ok: true, error: null })
   assert.equal(health.embedder.dimensions, VOCAB.length + 1)

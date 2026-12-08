@@ -1,5 +1,15 @@
 {
+ "version": "2.2.1",
  "source": "mem0ai 2.2.1 wheel (pure helpers only, run with the standard library)",
+ "functions": {
+  "parsed": "mem0/memory/utils.py::parse_messages",
+  "sessionScope": "mem0/memory/main.py::_build_session_scope",
+  "systemSha256": "mem0/configs/prompts.py::ADDITIVE_EXTRACTION_PROMPT (+ AGENT_CONTEXT_SUFFIX when agent scoped)",
+  "user": "mem0/configs/prompts.py::generate_additive_extraction_prompt",
+  "cleaned": "mem0/memory/utils.py::remove_code_blocks",
+  "extracted": "mem0/memory/utils.py::extract_json",
+  "memories": "mem0/memory/main.py::Memory._add_to_vector_store (answer parsing)"
+ },
  "pastMessageTruncationLimit": 300,
  "cases": [
   {
