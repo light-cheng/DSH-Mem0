@@ -447,6 +447,7 @@ Then in DSH: restart it, wait a few seconds, ask a question that needs memory, a
 | `hygieneEnabled` | `true` | Enable memory hygiene |
 | `modelHygiene` | `true` | Hygiene asks the model currently set in DSH (billed to that provider, not in DSH usage statistics); `false` runs the script checks only |
 | `importanceWeight` | `0.2` | How much hygiene's importance reorders recall, 0–1 (0 = off) |
+| `hybridSearch` | `true` | Local backend: recall also matches the query's exact words (identifiers, file names, error codes) through SQLite FTS5 and lifts those memories; `false` = vector similarity only. See [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `projectRecallBoost` | `1.1` | Recall score factor for the current project's and session's memories, 1–2 (local backend) |
 | `hygieneIntervalDays` | `7` | Hygiene interval in days, 1–90 |
 | `translateMemories` | `false` | Translate memory text on the settings page with the DSH default model (sends memory text to that model) |
