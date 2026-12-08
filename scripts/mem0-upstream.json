@@ -15,7 +15,33 @@
     "AGENT_CONTEXT_SUFFIX": "04d709c8ef32bb65ea74c5a91ca99d283d76bea2ee1b25059cb94956c96230ad",
     "LANGUAGE_REQUIREMENT": "ef1fa4fd61aa7f4c42d30973d2f3f24ded578aa92978b8931d54485a0ec93aad"
   },
-  "functions": {
-    "generate_additive_extraction_prompt": "9350aadbab19964bbfacb0a305ae5b271980979d86fecb4fa3beb535e8e7691f"
+  "constants": {
+    "PAST_MESSAGE_TRUNCATION_LIMIT": 300
+  },
+  "helpers": {
+    "mem0/configs/prompts.py::_truncate_content": "da4be29363bf56a10cc7af8759f0ab627347f59b2dd626f0c092438312727e16",
+    "mem0/configs/prompts.py::_format_summary": "413d2b56574d7901653058109ca2ef95fafe09ede3589fff3c5293a9f6d1f933",
+    "mem0/configs/prompts.py::_format_conversation_history": "d7c863da8b3c1fe118a936c0919d6a1ff35adcac3ad41fb6de6facbc43159a5c",
+    "mem0/configs/prompts.py::_serialize_memories": "da8c56d375e537ca81e9a1651c27d6ee51844ee57b83f9316167a8581d93ab01",
+    "mem0/configs/prompts.py::_format_new_messages": "a17bf306229c445dc8de8b0dd76ad353d47d3ede959045eeb5a8f7fbdc711b9c",
+    "mem0/configs/prompts.py::_resolve_dates": "0004a66fc9a407ce99a7cbae7045145b04adc1681fd3680a440ea7d3a43b3799",
+    "mem0/configs/prompts.py::generate_additive_extraction_prompt": "9350aadbab19964bbfacb0a305ae5b271980979d86fecb4fa3beb535e8e7691f",
+    "mem0/memory/utils.py::parse_messages": "429df9dedda4fb921b4d58f41f714e285400b18ee65212df8788bb868d3db219",
+    "mem0/memory/utils.py::remove_code_blocks": "12c6cb23e8040dc0e085f9ec0fd90dcea160af644e765a9cb523224f4ea5a916",
+    "mem0/memory/utils.py::extract_json": "490a79e24f4d807c8e01b48b84b1ffec33b4c9f7cc13de786abdee17b910c9e9",
+    "mem0/memory/main.py::_escape_scope_value": "1f6e23348f32298877698852ade54f675a342211121a9bb21dd55d580ad62f85",
+    "mem0/memory/main.py::_build_session_scope": "33dd5803ee9681024da12b1a269e6c791ac36b2dcbd334ea7bb359d6eefc86a8"
+  },
+  "pipeline": {
+    "version": "2.2.1",
+    "functions": {
+      "mem0/memory/main.py::_build_filters_and_metadata": "f2a7c8c2875fa01ffb0bf20fb1c44713331ca41eedcd53083f17681821295b59",
+      "mem0/memory/main.py::Memory._should_use_agent_memory_extraction": "4e7a03d3a11f135458cdfa1581b40396914193304679e7b74b52cdd7142bc1c4",
+      "mem0/memory/main.py::Memory.add": "880d723192e372ec163749a00b2ceb3c030a3705226c61ccb3170472bf134d6b",
+      "mem0/memory/main.py::Memory._add_to_vector_store": "71aa3ff9173f96c067eb8f1adb8e77bb110d12bd5a926f370a3abab332121bd7",
+      "mem0/memory/main.py::Memory._create_memory": "fd2e47e1c288c956e851e43d795d36387cbea28a3872332b4c195c92342f03b6",
+      "mem0/memory/main.py::Memory.search": "dfac69de9999a026f2f4f01d2e325cf6cca9eb7437e77f0d909df6d77962a767",
+      "mem0/memory/main.py::Memory._search_vector_store": "327d6c6a9cdbf90fccec30f487899ed1443aab521ba6ccd490461b43e799cf77"
+    }
   }
 }

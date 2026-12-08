@@ -529,8 +529,14 @@ node scripts/smoke-native.mjs
 # 一条置顶、中文、一个假密钥）跑一次模型巡检，使用临时 HOME；输出调用次数、token 和动作。
 node scripts/smoke-hygiene.mjs
 
-# mem0ai 是否发布了 prompt 或流程与 2.2.1 不同的新版本？
+# mem0ai 是否发布了 prompt、辅助函数或 add/search 流程与 scripts/mem0-upstream.json
+# 中参考版本不同的新版本？（需要 python3；每周的工作流对 prompt/辅助函数开 PR，对流程开 issue）
 npm run upstream
+
+# 从 mem0ai wheel 重新生成上游层（只用 ast，不运行任何代码）：
+# lib/mem0-upstream.generated.js、scripts/mem0-upstream.json 和测试 fixture
+python3 -I scripts/mem0-codegen.py mem0ai-X.Y.Z-py3-none-any.whl
+python3 -I scripts/mem0-extraction-fixture.py mem0ai-X.Y.Z-py3-none-any.whl
 ```
 
 ## 隐私与数据

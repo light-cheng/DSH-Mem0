@@ -20,9 +20,11 @@ mem0ai release 2.2.1, licensed under the Apache License, Version 2.0:
 
 Files derived from mem0:
 
-- lib/mem0-prompts.js: ADDITIVE_EXTRACTION_PROMPT, AGENT_CONTEXT_SUFFIX and the
-  language requirement of generate_additive_extraction_prompt, copied verbatim
-  from mem0/configs/prompts.py (unmodified).
+- lib/mem0-upstream.generated.js (re-exported by lib/mem0-prompts.js):
+  ADDITIVE_EXTRACTION_PROMPT, AGENT_CONTEXT_SUFFIX,
+  PAST_MESSAGE_TRUNCATION_LIMIT and the language requirement of
+  generate_additive_extraction_prompt, copied verbatim from
+  mem0/configs/prompts.py (unmodified) by scripts/mem0-codegen.py.
 - lib/extraction.js: JavaScript port of generate_additive_extraction_prompt and
   its helpers (mem0/configs/prompts.py) and of parse_messages,
   remove_code_blocks and extract_json (mem0/memory/utils.py). Modified: the
@@ -34,7 +36,7 @@ Files derived from mem0:
   search candidates and threshold). Modified: SQLite instead of a vector
   database, no BM25 or entity boosts, adds of one scope run one at a time, and
   the turn is not remembered when the extraction will be retried.
-- test/fixtures/mem0-2.2.1-extraction.json: output of mem0 2.2.1's own helper
+- test/fixtures/mem0-extraction.json: output of the release's own helper
   functions, produced by scripts/mem0-extraction-fixture.py.
 
 This product includes software from dissolve (https://github.com/rs-4/dissolve),

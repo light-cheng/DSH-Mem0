@@ -11,6 +11,7 @@ import { SCHEMA_VERSION, SqliteStore } from '../lib/store-sqlite.js'
 import { resolveNativeSettings } from '../lib/oss-config.js'
 import { classifyFailure, attributeFailure, FailureHistory } from '../lib/failure-history.js'
 import { retryMaxTokens } from '../lib/memory-lifecycle.js'
+import { MEM0_REFERENCE_VERSION } from '../lib/mem0-prompts.js'
 
 const USER = 'dsh-mem0-native-test-user'
 const AGENT = 'dsh-test'
@@ -79,7 +80,7 @@ function setup(t, { llm, dims, embedModel = 'test-embed', provider = 'openai', a
 
 const facts = (...texts) => JSON.stringify({ memory: texts.map((text) => ({ id: '0', text, attributed_to: 'user' })) })
 
-test('sessionScope and md5 follow mem0 2.2.1', () => {
+test('sessionScope and md5 follow the reference mem0', () => {
   assert.equal(sessionScope({ user_id: 'u', agent_id: 'a', run_id: 'r' }), 'agent_id=a&run_id=r&user_id=u')
   assert.equal(sessionScope({ user_id: 'a&b=c%d' }), 'user_id=a%26b%3Dc%25d')
   assert.equal(sessionScope({ user_id: 'u', agent_id: '' }), 'user_id=u')
@@ -299,7 +300,7 @@ test('health: store ok (sqlite), the old qdrant field, embedder dims, llm model'
   assert.equal(health.ok, true)
   assert.equal(health.backend, 'oss')
   assert.equal(health.engine, 'native')
-  assert.equal(health.mem0Reference, '2.2.1')
+  assert.equal(health.mem0Reference, MEM0_REFERENCE_VERSION)
   assert.equal(health.store.ok, true)
   assert.equal(health.store.kind, 'sqlite')
   assert.equal(health.store.schemaVersion, SCHEMA_VERSION)
