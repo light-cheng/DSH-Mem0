@@ -20,6 +20,8 @@ window.__ModuleLoader__.load({
     const SETUP_PATH = 'dsh-mem0/gui/setup'
     const PROFILE_PATCH_PATH = 'dsh-mem0/gui/profile-patch'
     const FAILURES_PATH = 'dsh-mem0/gui/failures'
+    const SERVER_PROBE_PATH = 'dsh-mem0/gui/server-probe'
+    const SERVER_SETUP_CHECK_PATH = 'dsh-mem0/gui/server-setup-check'
     /** "Ask DSH to diagnose" and "Copy diagnosis" (lib/diagnose-routes.js). */
     const DIAGNOSE_PATH = 'dsh-mem0/gui/diagnose'
 
@@ -661,9 +663,84 @@ window.__ModuleLoader__.load({
       asstCopyFailed: 'Could not copy: {reason}',
       asstInstallFound: 'Detected again when you came back: {label} is running. The address and the model are filled in below. Click Test to confirm.',
       asstAppliedBanner: 'Configured by the AI install session: {service} · {model}, self-test passed ({time})',
+      asstAppliedServerBanner: 'Configured by the AI setup session: Self-hosted server · {endpoint}, test passed ({time})',
       asstAppliedDismiss: 'Dismiss',
       asstAppliedOpenAi: 'OpenAI-compatible',
       asstDraftRefreshed: 'Configuration was updated by the AI install session; your unsaved wizard draft has been replaced with the latest saved settings.',
+      asstServerButton: 'Let DSH set it up',
+      asstServerIntro: 'DSH opens a new conversation in the chosen workspace and sends the setup prompt right away. It asks a few necessary questions, sums up a plan for your approval, and asks before installs, downloads, admin rights or restarts. You enter the LLM key and API key yourself.',
+      asstServerStart: 'Start setting up',
+      asstServerCopy: 'Copy setup prompt',
+      asstServerFailed: 'Could not start the setup conversation ({reason}). Use Copy setup prompt and paste it into a new conversation instead.',
+      asstServerCopied: 'Setup prompt copied. Paste it into a new DSH conversation and send it; when you come back here, the page detects again on its own.',
+      srvAsk: 'Do you already have a Mem0 Server?',
+      srvPathHave: 'Yes, connect to it',
+      srvPathHaveSub: 'Enter the address and API key. Authentication is detected automatically when you test.',
+      srvPathNew: 'No, I want to set one up',
+      srvPathNewSub: 'Follow the checklist step by step to install Docker and Mem0 Server, or let DSH set it up for you.',
+      srvSwitchPath: 'Switch path',
+      srvFindLocal: 'Find on this computer',
+      srvFindingLocal: 'Finding…',
+      srvFindHint: 'Checks ports 8888 and 8000 on this computer for a Mem0 Server.',
+      srvFindNone: 'No Mem0 Server was found on local ports 8888 or 8000.',
+      srvFindOne: 'Found Mem0 Server at {url} and filled in the address.',
+      srvFindMany: 'Found multiple Mem0 Servers on this computer. Pick one:',
+      srvFindError: 'Could not scan local ports: {error}',
+      srvApiKeyHint: 'Stored as a secret. Leave blank if the server has authentication turned off.',
+      srvAdvanced: 'Advanced',
+      srvAdvancedMeta: 'Authentication · API key environment variable',
+      srvPendingKeyNotice: 'The AI setup session staged {url}, which requires an API key. Enter the API key above and click "Test connection" to save.',
+      srvRecheckFound: 'Detected a Mem0 Server on this computer ({url}) when you came back. The address is filled in below — enter the API key if needed and click "Test connection".',
+      srvResOk: 'Connected, {count} memories found. Authentication: {auth}{auto}.',
+      srvResOkCapped: 'Connected, 1000+ memories found. Authentication: {auth}{auto}.',
+      srvResOkNoCount: 'Connected. Authentication: {auth}{auto}.',
+      srvResAuthAuto: ' (auto-detected)',
+      srvResNeedsKey: 'This server needs an API key: enter it above and click "Test connection". Create a key on the Mem0 dashboard (usually http://localhost:3000) under API Keys.',
+      srvResBadKey: 'Invalid API key: the server rejected this key (tried both X-API-Key and Bearer). Create a new one in the Mem0 dashboard.',
+      srvResBadKeyManual: 'Invalid API key: the server rejected this key with {auth}. Check the key or switch Authentication under Advanced.',
+      srvResForbidden: 'The key is valid, but this account does not have permission to read memories for this user ID.',
+      srvResUnreachable: 'Cannot reach this address: check the address and make sure the server is running (run docker compose ps in the server folder).',
+      srvResNotMem0: 'Not a Mem0 Server: something answered at this address, but it is not Mem0 Server. The Mem0 API defaults to port 8888; port 3000 is the dashboard.',
+      srvResDashboard: 'This is the Mem0 dashboard, not the API server. The Mem0 API usually listens on port 8888 (http://127.0.0.1:8888).',
+      srvResSaved: ' Settings saved.',
+      srvOssTip: 'Using this on one computer only? "Local OSS" is simpler and needs no server.',
+      srvOssBtn: 'Use Local OSS',
+      srvStepsTitle: 'Setup steps',
+      srvStepsMetaWin: 'Commands for Windows',
+      srvStepsMetaMac: 'Commands for macOS',
+      srvStepsMetaLinux: 'Commands for Linux',
+      srvStepStatePass: 'Passed',
+      srvStepStateFail: 'Not ready',
+      srvStepStateTodo: 'Not started',
+      srvCopy: 'Copy',
+      srvCopied: 'Copied',
+      srvCheck: 'Check',
+      srvChecking: 'Checking…',
+      srvStep1Title: 'Install Docker',
+      srvStep1DescWin: 'Mem0 Server runs in Docker. On Windows, Docker Desktop needs WSL 2.1.5 or newer (updating WSL may require a restart).',
+      srvStep1DescMac: 'Mem0 Server runs in Docker. Install Docker Desktop via Homebrew or docker.com, then open Docker Desktop.',
+      srvStep1DescLinux: 'Mem0 Server runs in Docker. Install Docker Engine and the Compose plugin, then make sure the Docker daemon is running.',
+      srvStep1Pass: 'Passed: Docker is running (engine {version}).',
+      srvStep1NotInstalled: 'docker command not found: Docker is not installed yet, or DSH needs to be reopened after installing Docker.',
+      srvStep1NotInstalledWin: 'docker command not found: Docker is not installed yet, or DSH needs to be reopened after installing Docker Desktop (on Windows, PATH updates take effect in newly opened apps).',
+      srvStep1NotRunning: 'Docker is installed, but the engine is not running: open Docker Desktop and wait until it shows Engine running.',
+      srvStep1NoCompose: 'Docker engine ({version}) is running, but the Docker Compose plugin (docker compose) was not found.',
+      srvStep2Title: 'Download and fill in .env',
+      srvStep2Desc: 'Clone the official repo, copy .env.example to .env, set random values for POSTGRES_PASSWORD and JWT_SECRET, set MEM0_TELEMETRY=false (telemetry off), and put your LLM key after OPENAI_API_KEY= on line 1 (or uncomment ANTHROPIC_API_KEY / GOOGLE_API_KEY). Mem0 never reads this .env file.',
+      srvStep2Btn: 'I filled it in',
+      srvStep2Done: 'Marked done. Proceed to start the server below.',
+      srvStep3Title: 'Start and check Mem0 Server',
+      srvStep3Desc: 'Run docker compose up -d --build inside mem0-server/server. The first run downloads and builds images, which takes a few minutes.',
+      srvStep3Pass: 'Passed: Mem0 Server is responding at {url}.',
+      srvStep3Starting: 'Mem0 container is running, but port 8888 is not answering yet (still building or failed to start). Wait a couple of minutes and click Check again, or inspect logs with:',
+      srvStep3NotRunning: 'No Mem0 Server answered on {url} and no mem0 container is running. Run the start command above, or inspect logs with:',
+      srvStep3Other: 'Another program answered on {url}, not Mem0 Server.',
+      srvStep4Title: 'Create an API key in the dashboard and connect',
+      srvStep4Desc: 'Open http://localhost:3000, follow the wizard to create an admin account and your first API key (do not use make bootstrap), then go to "Connect to it", paste the API key, and click "Test connection".',
+      srvStep4Btn: 'Go to Connect',
+      srvAiTitle: 'Rather not type commands yourself?',
+      srvAiText: 'DSH opens a new conversation in the workspace you pick: asks a few necessary questions (how to install Docker, where to put the code), sums up a plan for your approval, then sets it up and configures Mem0. You enter the LLM key and API key yourself — the session never reads or writes them.',
+      srvAiTextCopy: 'This DSH version cannot open a conversation for a plugin: copy the setup prompt, paste it into a new DSH conversation and send it.',
       restoreSwitchedOff: 'The backup had dsh-mem0 switched off, so it is switched off again.',
       restoreSwitchedOn: 'The backup had dsh-mem0 switched on, so it is switched on again.',
       restoreSwitchFailed: 'The backup had dsh-mem0 switched {state}, but the switch could not be set here: set it on the plugin\'s page under Plugins.',
@@ -1533,9 +1610,84 @@ window.__ModuleLoader__.load({
       asstCopyFailed: '没能复制：{reason}',
       asstInstallFound: '回到设置页时重新探测：找到了 {label}，下面已填好地址和模型。点「测试」确认可用。',
       asstAppliedBanner: '已由 AI 安装会话配置：{service} · {model}，自测通过（{time}）',
+      asstAppliedServerBanner: '已由 AI 搭建会话配置：自建 Server · {endpoint}，测试通过（{time}）',
       asstAppliedDismiss: '关闭',
       asstAppliedOpenAi: 'OpenAI 兼容',
       asstDraftRefreshed: '配置已由 AI 安装会话更新，向导中原有的未保存草稿已作废并刷新为最新保存的配置。',
+      asstServerButton: '让 DSH 帮我搭',
+      asstServerIntro: 'DSH 会在你选的工作区新开一个会话，直接发出搭建提示词。会话先问几个必要的问题，汇总成计划请你确认；装软件、下载、要管理员权限或重启的步骤都会先问你。LLM key 和 API Key 由你自己填。',
+      asstServerStart: '开始搭建',
+      asstServerCopy: '复制搭建提示词',
+      asstServerFailed: '搭建会话没能打开（{reason}）。可以用「复制搭建提示词」，粘贴到新会话里发送。',
+      asstServerCopied: '搭建提示词已复制。新开一个 DSH 会话，粘贴后发送；搭好后回到这里，设置页会自动重新检测。',
+      srvAsk: '你已经有 Mem0 Server 了吗？',
+      srvPathHave: '有，我要连上它',
+      srvPathHaveSub: '填地址和 API Key。测试连接时自动试出认证方式。',
+      srvPathNew: '没有，想搭一个',
+      srvPathNewSub: '照清单一步步装 Docker 和 Mem0 Server，也可以让 DSH 帮你搭。',
+      srvSwitchPath: '换一条路',
+      srvFindLocal: '在本机找',
+      srvFindingLocal: '正在找…',
+      srvFindHint: '会在本机找 8888、8000 端口上的 Mem0 Server。',
+      srvFindNone: '本机 8888、8000 上没有找到 Mem0 Server。',
+      srvFindOne: '找到了本机 Mem0 Server（{url}），已填入地址。',
+      srvFindMany: '本机找到多个 Mem0 Server，选一个填入：',
+      srvFindError: '扫描本机端口失败：{error}',
+      srvApiKeyHint: '作为密钥保存。服务没开认证可以不填。',
+      srvAdvanced: '高级',
+      srvAdvancedMeta: '认证方式 · API Key 环境变量名',
+      srvPendingKeyNotice: 'AI 搭建会话已为你填好地址（{url}），该服务需要 API Key。在上面粘贴 API Key 后点「测试连接」即可保存。',
+      srvRecheckFound: '回到设置页时在本机找到了 Mem0 Server（{url}），已填入地址。如需认证请粘贴 API Key 后点「测试连接」。',
+      srvResOk: '连上了，已有 {count} 条记忆。认证方式：{auth}{auto}。',
+      srvResOkCapped: '连上了，已有 1000 条以上记忆。认证方式：{auth}{auto}。',
+      srvResOkNoCount: '连上了。认证方式：{auth}{auto}。',
+      srvResAuthAuto: '（自动试出）',
+      srvResNeedsKey: '这个服务要 key：在上面填 API Key，再点「测试连接」。Key 在 Mem0 控制台（通常是 http://localhost:3000）的 API Keys 页创建。',
+      srvResBadKey: 'key 不对：服务拒绝了这个 key（X-API-Key 和 Bearer 都试过）。到 Mem0 控制台重新创建一个。',
+      srvResBadKeyManual: 'key 不对：服务拒绝了这个 key（使用 {auth}）。请检查 key 或在「高级」中更换认证方式。',
+      srvResForbidden: 'key 有效，但这个账号没有权限读这个用户 ID 的记忆。',
+      srvResUnreachable: '连不上这个地址：检查地址，或者服务有没有启动（在 server 目录运行 docker compose ps 查看）。',
+      srvResNotMem0: '这不是 Mem0 服务：这个地址有程序在回应，但不是 Mem0 Server。Mem0 的 API 默认在 8888 端口，3000 是它的控制台。',
+      srvResDashboard: '这是 Mem0 的控制台，不是 API 服务。Mem0 的 API 一般在 8888 端口（http://127.0.0.1:8888）。',
+      srvResSaved: ' 已保存配置。',
+      srvOssTip: '只在这台电脑上用？选「本地 OSS」更简单，不用搭服务。',
+      srvOssBtn: '改用本地 OSS',
+      srvStepsTitle: '搭建步骤',
+      srvStepsMetaWin: '按 Windows 给出命令',
+      srvStepsMetaMac: '按 macOS 给出命令',
+      srvStepsMetaLinux: '按 Linux 给出命令',
+      srvStepStatePass: '已通过',
+      srvStepStateFail: '没通过',
+      srvStepStateTodo: '未开始',
+      srvCopy: '复制',
+      srvCopied: '已复制',
+      srvCheck: '检查',
+      srvChecking: '正在检查…',
+      srvStep1Title: '装 Docker',
+      srvStep1DescWin: 'Mem0 Server 跑在 Docker 里。Windows 上 Docker Desktop 要 WSL 2.1.5 或更新，更新 WSL 可能要重启电脑。',
+      srvStep1DescMac: 'Mem0 Server 跑在 Docker 里。用 Homebrew 或官网安装包安装 Docker Desktop，装完打开它。',
+      srvStep1DescLinux: 'Mem0 Server 跑在 Docker 里。安装 Docker 引擎和 Compose 插件，并确认 Docker 服务在运行。',
+      srvStep1Pass: '已通过：Docker 正在运行（引擎 {version}）。',
+      srvStep1NotInstalled: '没找到 docker 命令：Docker 还没装，或者装完没重新打开 DSH。',
+      srvStep1NotInstalledWin: '没找到 docker 命令：Docker 还没装，或者装完 Docker Desktop 后没重新打开 DSH（Windows 上新 PATH 需要重启应用才生效）。',
+      srvStep1NotRunning: 'Docker 装好了，但没在运行：打开 Docker Desktop，等它显示 Engine running。',
+      srvStep1NoCompose: 'Docker 引擎（{version}）在运行，但没找到 Docker Compose 插件（docker compose）。',
+      srvStep2Title: '下载并填好配置',
+      srvStep2Desc: '下载官方代码并复制 .env.example 为 .env；给 POSTGRES_PASSWORD 和 JWT_SECRET 各填一长串随机字符；写入 MEM0_TELEMETRY=false 关闭遥测；再在第 1 行 OPENAI_API_KEY= 后面填你的 LLM key（用 Anthropic 或 Google 就填对应那一行并删掉行首的 #）。Mem0 插件不读这个文件。',
+      srvStep2Btn: '我填好了',
+      srvStep2Done: '已标记完成，继续下一步启动服务。',
+      srvStep3Title: '启动并检查',
+      srvStep3Desc: '在 mem0-server/server 目录运行 docker compose up -d --build。第一次要下载和构建镜像，需要几分钟。',
+      srvStep3Pass: '已通过：Mem0 Server 已在 {url} 正常响应。',
+      srvStep3Starting: 'Mem0 容器在运行，但 8888 端口还没有回应（还在构建或启动失败）。过两三分钟再点「检查」，一直不行请运行下面命令看原因：',
+      srvStep3NotRunning: '在 {url} 没有检测到 Mem0 Server，也没有正在运行的 mem0 容器。请先运行上面的启动命令，或运行下面命令看原因：',
+      srvStep3Other: '有其他程序在 {url} 回应，但不是 Mem0 Server。',
+      srvStep4Title: '在控制台建 API Key 并连上它',
+      srvStep4Desc: '打开 http://localhost:3000，按页面向导创建管理员和第一个 API Key（不要用 make bootstrap）；然后点下面按钮进入「连上它」，粘贴 API Key 后点「测试连接」。',
+      srvStep4Btn: '去连上它',
+      srvAiTitle: '不想自己敲命令？',
+      srvAiText: 'DSH 会在你选的工作区新开一个会话：先问几个必要的问题（Docker 怎么装、代码放哪），汇总成计划给你确认，然后帮你搭好并写好 Mem0 配置。LLM key 和 API Key 由你自己填，会话不读也不写。',
+      srvAiTextCopy: '这个版本的 DSH 不能替插件开会话：复制搭建提示词，粘贴到新的 DSH 会话里发送。',
       restoreSwitchedOff: '备份里 dsh-mem0 是关闭的，已重新关闭。',
       restoreSwitchedOn: '备份里 dsh-mem0 是开启的，已重新开启。',
       restoreSwitchFailed: '备份里 dsh-mem0 是{state}的，但这里没能改过来：请到「插件」里它的页面上手动设置。',
@@ -1950,6 +2102,50 @@ window.__ModuleLoader__.load({
       .mem0-wz-found{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
       .mem0-applied-banner{display:flex;gap:10px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
       .mem0-applied-banner-text{flex:1;min-width:0;word-break:break-word}
+      .mem0-srv-paths{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;margin-top:4px}
+      .mem0-srv-ask{margin:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-srv-path-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+      .mem0-srv-path{display:flex;flex-direction:column;gap:6px;text-align:left;padding:14px 16px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);font:inherit;cursor:pointer;color:var(--dsw-alias-label-primary);transition:background .12s,border-color .12s}
+      .mem0-srv-path:hover{background:var(--dsw-alias-interactive-bg-hover);border-color:var(--dsw-alias-border-l3)}
+      .mem0-srv-path b{font-size:13px}
+      .mem0-srv-path span{font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5}
+      .mem0-srv-pathbar{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;padding:7px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}
+      .mem0-srv-pathpick{color:var(--dsw-alias-label-primary);font-weight:600}
+      .mem0-srv-link{border:0;background:none;padding:0;margin-left:auto;font:inherit;font-size:12px;color:var(--dsw-alias-brand-primary);cursor:pointer;text-decoration:underline}
+      .mem0-srv-urlrow{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:14px;align-items:start}
+      .mem0-srv-detect{display:flex;flex-direction:column;gap:4px;padding-top:19px;max-width:260px}
+      .mem0-srv-detect .mem0-secondary{align-self:flex-start}
+      .mem0-srv-adv{grid-column:1/-1;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;padding:0}
+      .mem0-srv-adv>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:9px 12px;font-size:12px;font-weight:600;cursor:pointer;user-select:none}
+      .mem0-srv-adv>summary::-webkit-details-marker{display:none}
+      .mem0-srv-adv-body{padding:0 12px 12px}
+      .mem0-srv-probe{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);width:100%;box-sizing:border-box}
+      .mem0-srv-probe .mem0-dot{margin-top:5px;flex:none}
+      .mem0-srv-probe-ok{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 8%,transparent);color:var(--dsw-alias-label-primary)}
+      .mem0-srv-probe-warn{border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 50%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#d97706) 8%,transparent);color:var(--dsw-alias-label-primary)}
+      .mem0-srv-probe-error{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 6%,transparent);color:var(--dsw-alias-state-error-primary)}
+      .mem0-srv-osstip{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:9px;font-size:12px;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 35%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 7%,transparent)}
+      .mem0-srv-steps{grid-column:1/-1;display:flex;flex-direction:column;gap:8px}
+      .mem0-srv-steps-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+      .mem0-srv-step{border:1px solid var(--dsw-alias-border-l2);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+      .mem0-srv-step-fail{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 55%,transparent)}
+      .mem0-srv-step-head{display:flex;align-items:center;gap:8px}
+      .mem0-srv-step-num{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;border:1px solid var(--dsw-alias-border-l3);flex:none}
+      .mem0-srv-step-pass .mem0-srv-step-num{background:var(--dsw-alias-state-success-primary);border-color:var(--dsw-alias-state-success-primary);color:#fff}
+      .mem0-srv-step-fail .mem0-srv-step-num{border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-state-error-primary)}
+      .mem0-srv-step-title{font-size:13px;font-weight:600;flex:1}
+      .mem0-srv-step-state{font-size:11px;color:var(--dsw-alias-label-tertiary)}
+      .mem0-srv-step-pass .mem0-srv-step-state{color:var(--dsw-alias-state-success-primary)}
+      .mem0-srv-step-fail .mem0-srv-step-state{color:var(--dsw-alias-state-error-primary)}
+      .mem0-srv-step-body{display:flex;flex-direction:column;gap:6px;padding-left:28px}
+      .mem0-srv-step-desc{margin:0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary)}
+      .mem0-srv-cmd{display:flex;gap:8px;align-items:flex-start;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1);border-radius:7px;padding:7px 8px 7px 10px}
+      .mem0-srv-cmd pre{margin:0;flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.6;white-space:pre-wrap;word-break:break-all;color:var(--dsw-alias-label-primary)}
+      .mem0-srv-step-result{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.55}
+      .mem0-srv-step-result .mem0-dot{margin-top:5px;flex:none}
+      .mem0-srv-step-result-pass{color:var(--dsw-alias-state-success-primary)}
+      .mem0-srv-step-result-fail{color:var(--dsw-alias-state-error-primary);padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 6%,transparent);flex-direction:column}
+      @media (max-width:640px){.mem0-srv-path-grid,.mem0-srv-urlrow{grid-template-columns:1fr}.mem0-srv-detect{padding-top:0;max-width:none}}
       .mem0-wz .mem0-error,.mem0-wz .mem0-hint{grid-column:1/-1}
       .mem0-wz-result{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:8px;border:1px solid;font-size:13px}
       .mem0-wz-result[data-ok=true]{border-color:#1f9d55;background:rgba(31,157,85,.10);color:#13703c}
@@ -4923,6 +5119,8 @@ window.__ModuleLoader__.load({
 
     /** The kind behind the local model page's "Let DSH install it". */
     const ASSIST_LOCAL_EMBEDDER = 'local-embedder'
+    /** The kind behind the self-hosted server page's "Let DSH set it up". */
+    const ASSIST_SELF_HOSTED_SERVER = 'self-hosted-server'
 
     /** Dictionary keys of each kind: button, dialog intro, start, copy, failure, copied. */
     const ASSIST_TEXT = {
@@ -4933,6 +5131,14 @@ window.__ModuleLoader__.load({
         copy: 'asstInstallCopy',
         failed: 'asstInstallFailed',
         copied: 'asstInstallCopied',
+      },
+      [ASSIST_SELF_HOSTED_SERVER]: {
+        title: 'asstServerButton',
+        intro: 'asstServerIntro',
+        start: 'asstServerStart',
+        copy: 'asstServerCopy',
+        failed: 'asstServerFailed',
+        copied: 'asstServerCopied',
       },
     }
 
@@ -5419,17 +5625,23 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Whether `mem0_apply_setup` already saved a local embedder after the
-     * user started an install session (`since`, ms). Pure.
+     * Whether `mem0_apply_setup` already saved a setup of `kind` after the
+     * user started an assisted session (`since`, ms). Pure.
      */
-    function isAppliedSince(applied, since) {
+    function isAppliedSince(applied, since, kind = 'embedder') {
       const at = Date.parse(applied?.at ?? '')
-      return Boolean(applied && applied.kind === 'embedder' && Number.isFinite(at) && Number.isFinite(since) && at >= since - 1000)
+      return Boolean(applied && applied.kind === kind && Number.isFinite(at) && Number.isFinite(since) && at >= since - 1000)
     }
 
-    /** Text of the dismissible "configured by AI install session" notice. Pure. */
+    /** Text of the dismissible "configured by AI setup session" notice. Pure. */
     function appliedSetupText(t, applied) {
-      if (!applied || !applied.model) return ''
+      if (!applied) return ''
+      if (applied.kind === 'server') {
+        const endpoint = applied.endpoint || applied.baseUrl
+        if (!endpoint) return ''
+        return template(t('asstAppliedServerBanner'), { endpoint, time: activityTime(applied.at) })
+      }
+      if (!applied.model) return ''
       const service = applied.service || (applied.provider === 'ollama' ? 'Ollama' : t('asstAppliedOpenAi'))
       return template(t('asstAppliedBanner'), { service, model: applied.model, time: activityTime(applied.at) })
     }
@@ -6740,11 +6952,496 @@ window.__ModuleLoader__.load({
       )
     }
 
+    // ---- self-hosted server wizard (lib/server-probe.js) -------------------
+
+    /** Best-effort browser platform hint: 'win32' | 'darwin' | 'linux'. */
+    function detectBrowserPlatform(nav = typeof navigator !== 'undefined' ? navigator : null) {
+      const text = `${nav?.userAgentData?.platform ?? ''} ${nav?.platform ?? ''} ${nav?.userAgent ?? ''}`.toLowerCase()
+      if (text.includes('win')) return 'win32'
+      if (text.includes('mac') || text.includes('darwin')) return 'darwin'
+      return 'linux'
+    }
+
+    /**
+     * Default server sub-view when the user selects Self-hosted server:
+     * already configured (`baseUrl` set or running backend is `server`) or
+     * staged by `mem0_apply_setup` (`pendingServerSetup`) → 'connect';
+     * otherwise 'choose' (S1 two-path picker). Pure.
+     */
+    function defaultServerPath(draft, statusData, pendingServerSetup) {
+      if (pendingServerSetup?.baseUrl) return 'connect'
+      if (String(draft?.baseUrl ?? '').trim()) return 'connect'
+      if (statusData?.backend === 'server') return 'connect'
+      return 'choose'
+    }
+
+    function serverAuthLabel(t, authType) {
+      if (authType === 'bearer') return t('authBearer')
+      if (authType === 'token') return t('authToken')
+      if (authType === 'none') return t('authNone')
+      return t('authApiKey')
+    }
+
+    /**
+     * Plain-language view of one `POST /dsh-mem0/gui/server-probe` response
+     * (S3: five outcomes). Pure, for tests.
+     */
+    function serverProbeResultView(t, probe) {
+      if (!probe || typeof probe !== 'object') return null
+      if (probe.ok) {
+        const auth = serverAuthLabel(t, probe.authType)
+        const auto = probe.authAutoDetected ? t('srvResAuthAuto') : ''
+        let text
+        if (probe.countCapped) {
+          text = template(t('srvResOkCapped'), { auth, auto })
+        } else if (Number.isInteger(probe.memoryCount)) {
+          text = template(t('srvResOk'), { count: probe.memoryCount.toLocaleString(), auth, auto })
+        } else {
+          text = template(t('srvResOkNoCount'), { auth, auto })
+        }
+        if (probe.saved) text += t('srvResSaved')
+        return { tone: 'ok', text }
+      }
+      switch (probe.reason) {
+        case 'needs-key':
+          return { tone: 'warn', text: t('srvResNeedsKey') }
+        case 'bad-key':
+          return {
+            tone: 'error',
+            text: probe.authType
+              ? template(t('srvResBadKeyManual'), { auth: serverAuthLabel(t, probe.authType) })
+              : t('srvResBadKey'),
+          }
+        case 'forbidden':
+          return { tone: 'error', text: t('srvResForbidden') }
+        case 'not-mem0':
+          return { tone: 'error', text: probe.isDashboard ? t('srvResDashboard') : t('srvResNotMem0') }
+        default:
+          return {
+            tone: 'error',
+            text: t('srvResUnreachable'),
+            ...(probe.hint?.command ? { hintCommand: probe.hint.command } : {}),
+          }
+      }
+    }
+
+    /** Platform-tailored commands for the 4-step self-hosted server checklist (S4). Pure. */
+    function serverSetupCommands(platform = 'linux') {
+      if (platform === 'win32') {
+        return {
+          metaKey: 'srvStepsMetaWin',
+          dockerDescKey: 'srvStep1DescWin',
+          step1: 'winget install -e --id Docker.DockerDesktop',
+          step2: 'git clone --depth 1 https://github.com/mem0ai/mem0.git mem0-server\ncd mem0-server\\server\ncopy .env.example .env\nAdd-Content .env "`nMEM0_TELEMETRY=false"',
+          step3: 'docker compose up -d --build',
+        }
+      }
+      if (platform === 'darwin') {
+        return {
+          metaKey: 'srvStepsMetaMac',
+          dockerDescKey: 'srvStep1DescMac',
+          step1: 'brew install --cask docker-desktop',
+          step2: 'git clone --depth 1 https://github.com/mem0ai/mem0.git mem0-server\ncd mem0-server/server\ncp .env.example .env\necho "MEM0_TELEMETRY=false" >> .env',
+          step3: 'docker compose up -d --build',
+        }
+      }
+      return {
+        metaKey: 'srvStepsMetaLinux',
+        dockerDescKey: 'srvStep1DescLinux',
+        step1: 'curl -fsSL https://get.docker.com -o get-docker.sh\nsudo sh get-docker.sh',
+        step2: 'git clone --depth 1 https://github.com/mem0ai/mem0.git mem0-server\ncd mem0-server/server\ncp .env.example .env\necho "MEM0_TELEMETRY=false" >> .env',
+        step3: 'docker compose up -d --build',
+      }
+    }
+
+    /** Plain-language message for `POST /dsh-mem0/gui/server-setup-check`. Pure. */
+    function serverSetupCheckText(t, result) {
+      if (!result || typeof result !== 'object') return ''
+      if (result.step === 'docker') {
+        if (result.ok) return template(t('srvStep1Pass'), { version: result.version || '?' })
+        if (result.status === 'not-installed') {
+          return t(result.platform === 'win32' ? 'srvStep1NotInstalledWin' : 'srvStep1NotInstalled')
+        }
+        if (result.status === 'no-compose') return template(t('srvStep1NoCompose'), { version: result.version || '?' })
+        return t('srvStep1NotRunning')
+      }
+      if (result.step === 'server') {
+        const url = result.baseUrl || 'http://127.0.0.1:8888'
+        if (result.ok) return template(t('srvStep3Pass'), { url })
+        if (result.status === 'starting') return t('srvStep3Starting')
+        if (result.status === 'other-service') return template(t(result.isDashboard ? 'srvResDashboard' : 'srvStep3Other'), { url })
+        return template(t('srvStep3NotRunning'), { url })
+      }
+      return String(result.error || '')
+    }
+
+    function CopyableCommand({ t, command, copiedKey, id, onCopy }) {
+      return h(
+        'div',
+        { className: 'mem0-srv-cmd' },
+        h('pre', null, command),
+        h(
+          'button',
+          { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => onCopy(id, command) },
+          copiedKey === id ? t('srvCopied') : t('srvCopy'),
+        ),
+      )
+    }
+
+    /** S4: "No, I want to set one up" 4-step checklist + "Let DSH set it up". */
+    function ServerSetupChecklist({ t, platform, checklist, onCheckStep, onMarkEnvDone, onGoConnect, onUseOss, onCopyCmd, copiedKey, assist }) {
+      const cmds = serverSetupCommands(platform)
+      const dockerState = checklist?.docker ?? { state: 'todo', result: null }
+      const envDone = checklist?.envDone === true
+      const serverState = checklist?.server ?? { state: 'todo', result: null }
+
+      const stateLabel = (state) =>
+        state === 'pass' ? t('srvStepStatePass') : state === 'fail' ? t('srvStepStateFail') : t('srvStepStateTodo')
+      const stepClass = (state) =>
+        `mem0-srv-step${state === 'pass' ? ' mem0-srv-step-pass' : state === 'fail' ? ' mem0-srv-step-fail' : ''}`
+
+      const dockerStatus = dockerState.result ? (dockerState.result.ok ? 'pass' : 'fail') : 'todo'
+      const envStatus = envDone ? 'pass' : 'todo'
+      const srvStatus = serverState.result ? (serverState.result.ok ? 'pass' : 'fail') : 'todo'
+
+      return h(
+        React.Fragment,
+        null,
+        h(
+          'div',
+          { className: 'mem0-srv-osstip' },
+          h('span', null, t('srvOssTip')),
+          h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: onUseOss }, t('srvOssBtn')),
+        ),
+        h(
+          'div',
+          { className: 'mem0-srv-steps' },
+          h(
+            'div',
+            { className: 'mem0-srv-steps-head' },
+            h('span', { className: 'mem0-section-title' }, t('srvStepsTitle')),
+            h('span', { className: 'mem0-hint' }, t(cmds.metaKey)),
+          ),
+          // Step 1: Install Docker
+          h(
+            'div',
+            { className: stepClass(dockerStatus), 'data-step': 'docker' },
+            h(
+              'div',
+              { className: 'mem0-srv-step-head' },
+              h('span', { className: 'mem0-srv-step-num' }, dockerStatus === 'pass' ? '✓' : '1'),
+              h('span', { className: 'mem0-srv-step-title' }, t('srvStep1Title')),
+              h('span', { className: 'mem0-srv-step-state' }, stateLabel(dockerStatus)),
+            ),
+            h(
+              'div',
+              { className: 'mem0-srv-step-body' },
+              h('p', { className: 'mem0-srv-step-desc' }, t(cmds.dockerDescKey)),
+              h(CopyableCommand, { t, command: cmds.step1, copiedKey, id: 'step1', onCopy: onCopyCmd }),
+              h(
+                'div',
+                { className: 'mem0-wz-row' },
+                h(
+                  'button',
+                  { type: 'button', className: 'mem0-secondary mem0-sm', disabled: dockerState.checking, onClick: () => onCheckStep('docker') },
+                  dockerState.checking ? t('srvChecking') : t('srvCheck'),
+                ),
+              ),
+              dockerState.result
+                ? h(
+                    'div',
+                    { className: `mem0-srv-step-result ${dockerState.result.ok ? 'mem0-srv-step-result-pass' : 'mem0-srv-step-result-fail'}`, role: 'status' },
+                    h('span', { className: `mem0-dot ${dockerState.result.ok ? 'ok' : 'error'}`, 'aria-hidden': true }),
+                    h('span', null, serverSetupCheckText(t, dockerState.result)),
+                  )
+                : null,
+            ),
+          ),
+          // Step 2: Download and fill in .env (including random secrets, MEM0_TELEMETRY=false, LLM key)
+          h(
+            'div',
+            { className: stepClass(envStatus), 'data-step': 'env' },
+            h(
+              'div',
+              { className: 'mem0-srv-step-head' },
+              h('span', { className: 'mem0-srv-step-num' }, envStatus === 'pass' ? '✓' : '2'),
+              h('span', { className: 'mem0-srv-step-title' }, t('srvStep2Title')),
+              h('span', { className: 'mem0-srv-step-state' }, stateLabel(envStatus)),
+            ),
+            h(
+              'div',
+              { className: 'mem0-srv-step-body' },
+              h('p', { className: 'mem0-srv-step-desc' }, t('srvStep2Desc')),
+              h(CopyableCommand, { t, command: cmds.step2, copiedKey, id: 'step2', onCopy: onCopyCmd }),
+              h(
+                'div',
+                { className: 'mem0-wz-row' },
+                h(
+                  'button',
+                  { type: 'button', className: 'mem0-secondary mem0-sm', onClick: onMarkEnvDone },
+                  t('srvStep2Btn'),
+                ),
+              ),
+              envDone
+                ? h(
+                    'div',
+                    { className: 'mem0-srv-step-result mem0-srv-step-result-pass', role: 'status' },
+                    h('span', { className: 'mem0-dot ok', 'aria-hidden': true }),
+                    h('span', null, t('srvStep2Done')),
+                  )
+                : null,
+            ),
+          ),
+          // Step 3: Start and check
+          h(
+            'div',
+            { className: stepClass(srvStatus), 'data-step': 'server' },
+            h(
+              'div',
+              { className: 'mem0-srv-step-head' },
+              h('span', { className: 'mem0-srv-step-num' }, srvStatus === 'pass' ? '✓' : '3'),
+              h('span', { className: 'mem0-srv-step-title' }, t('srvStep3Title')),
+              h('span', { className: 'mem0-srv-step-state' }, stateLabel(srvStatus)),
+            ),
+            h(
+              'div',
+              { className: 'mem0-srv-step-body' },
+              h('p', { className: 'mem0-srv-step-desc' }, t('srvStep3Desc')),
+              h(CopyableCommand, { t, command: cmds.step3, copiedKey, id: 'step3', onCopy: onCopyCmd }),
+              h(
+                'div',
+                { className: 'mem0-wz-row' },
+                h(
+                  'button',
+                  { type: 'button', className: 'mem0-secondary mem0-sm', disabled: serverState.checking, onClick: () => onCheckStep('server') },
+                  serverState.checking ? t('srvChecking') : t('srvCheck'),
+                ),
+              ),
+              serverState.result
+                ? h(
+                    'div',
+                    { className: `mem0-srv-step-result ${serverState.result.ok ? 'mem0-srv-step-result-pass' : 'mem0-srv-step-result-fail'}`, role: 'status' },
+                    h('span', null, serverSetupCheckText(t, serverState.result)),
+                    !serverState.result.ok && serverState.result.logsCommand
+                      ? h(CopyableCommand, { t, command: serverState.result.logsCommand, copiedKey, id: 'step3-logs', onCopy: onCopyCmd })
+                      : null,
+                  )
+                : null,
+            ),
+          ),
+          // Step 4: Create API key in dashboard and connect
+          h(
+            'div',
+            { className: 'mem0-srv-step', 'data-step': 'connect' },
+            h(
+              'div',
+              { className: 'mem0-srv-step-head' },
+              h('span', { className: 'mem0-srv-step-num' }, '4'),
+              h('span', { className: 'mem0-srv-step-title' }, t('srvStep4Title')),
+              h('span', { className: 'mem0-srv-step-state' }, t('srvStepStateTodo')),
+            ),
+            h(
+              'div',
+              { className: 'mem0-srv-step-body' },
+              h('p', { className: 'mem0-srv-step-desc' }, t('srvStep4Desc')),
+              h(
+                'div',
+                { className: 'mem0-wz-row' },
+                h('button', { type: 'button', className: 'mem0-primary mem0-sm', onClick: onGoConnect }, t('srvStep4Btn')),
+              ),
+            ),
+          ),
+        ),
+        // Bottom AI assist box ("Let DSH set it up")
+        assist
+          ? h(
+              'div',
+              { className: 'mem0-wz-assist' },
+              h('strong', { className: 'mem0-section-title' }, t('srvAiTitle')),
+              h('p', { className: 'mem0-wz-assist-text' }, t(assist.canOpen ? 'srvAiText' : 'srvAiTextCopy')),
+              h(
+                'div',
+                { className: 'mem0-wz-row' },
+                h(
+                  'button',
+                  { type: 'button', className: 'mem0-primary', disabled: assist.busy, onClick: () => assist.open([]) },
+                  assist.label,
+                ),
+              ),
+              assist.notice
+                ? h('p', { className: assist.notice.phase === 'error' ? 'mem0-error' : 'mem0-hint', role: 'status' }, assist.notice.message)
+                : null,
+            )
+          : null,
+      )
+    }
+
+    /** Self-hosted server connection UI: S1 (choose) | S2 (connect) | S4 (setup). */
+    function ServerConnectionView({ t, draft, setField, apiKey, setApiKey, keyConfigured, server }) {
+      const path = server?.path || 'connect'
+      const setPath = server?.setPath ?? (() => {})
+      const control = (name, overrideSetField) => h(SettingControl, { key: name, t, name, draft, setField: overrideSetField ?? setField })
+
+      if (path === 'choose') {
+        return h(
+          'div',
+          { className: 'mem0-srv-paths' },
+          h('p', { className: 'mem0-srv-ask' }, t('srvAsk')),
+          h(
+            'div',
+            { className: 'mem0-srv-path-grid' },
+            h(
+              'button',
+              { type: 'button', className: 'mem0-srv-path', 'data-path': 'connect', onClick: () => setPath('connect') },
+              h('b', null, t('srvPathHave')),
+              h('span', null, t('srvPathHaveSub')),
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'mem0-srv-path', 'data-path': 'setup', onClick: () => setPath('setup') },
+              h('b', null, t('srvPathNew')),
+              h('span', null, t('srvPathNewSub')),
+            ),
+          ),
+        )
+      }
+
+      if (path === 'setup') {
+        return h(
+          React.Fragment,
+          null,
+          h(
+            'div',
+            { className: 'mem0-srv-pathbar' },
+            h('span', null, t('srvAsk')),
+            h('span', { className: 'mem0-srv-pathpick' }, t('srvPathNew')),
+            h('button', { type: 'button', className: 'mem0-srv-link', onClick: () => setPath('choose') }, t('srvSwitchPath')),
+          ),
+          h(ServerSetupChecklist, {
+            t,
+            platform: server?.platform ?? detectBrowserPlatform(),
+            checklist: server?.checklist,
+            onCheckStep: server?.onCheckStep ?? (() => {}),
+            onMarkEnvDone: server?.onMarkEnvDone ?? (() => {}),
+            onGoConnect: server?.onGoConnect ?? (() => setPath('connect')),
+            onUseOss: server?.onUseOss ?? (() => {}),
+            onCopyCmd: server?.onCopyCmd ?? (() => {}),
+            copiedKey: server?.copiedKey ?? '',
+            assist: server?.assist,
+          }),
+        )
+      }
+
+      // S2: "Yes, connect to it"
+      const findState = server?.find ?? { phase: 'idle', candidates: [], message: '' }
+      const onAuthField = (key, value) => {
+        if (key === 'authType') server?.onAuthTypeManual?.()
+        setField(key, value)
+      }
+
+      return h(
+        React.Fragment,
+        null,
+        server?.setPath
+          ? h(
+              'div',
+              { className: 'mem0-srv-pathbar' },
+              h('span', null, t('srvAsk')),
+              h('span', { className: 'mem0-srv-pathpick' }, t('srvPathHave')),
+              h('button', { type: 'button', className: 'mem0-srv-link', onClick: () => setPath('choose') }, t('srvSwitchPath')),
+            )
+          : null,
+        server?.pendingNotice
+          ? h(
+              'div',
+              { className: 'mem0-srv-probe mem0-srv-probe-warn mem0-grid-single', role: 'status' },
+              h('span', { className: 'mem0-dot warn', 'aria-hidden': true }),
+              h('span', null, server.pendingNotice),
+            )
+          : null,
+        server?.recheckNotice
+          ? h(
+              'div',
+              { className: 'mem0-wz-found', role: 'status' },
+              h('span', { className: 'mem0-dot ok', 'aria-hidden': true }),
+              h('span', null, server.recheckNotice),
+            )
+          : null,
+        h(
+          'div',
+          { className: 'mem0-srv-urlrow' },
+          h(TextField, {
+            key: 'baseUrl',
+            label: t('baseUrl'),
+            hint: t('baseUrlServerHint'),
+            value: draft.baseUrl,
+            placeholder: 'http://127.0.0.1:8888',
+            onChange: (value) => setField('baseUrl', value),
+          }),
+          h(
+            'div',
+            { className: 'mem0-srv-detect' },
+            h(
+              'button',
+              { type: 'button', className: 'mem0-secondary', disabled: findState.phase === 'finding', onClick: server?.onFindLocal },
+              findState.phase === 'finding' ? t('srvFindingLocal') : t('srvFindLocal'),
+            ),
+            h('span', { className: 'mem0-hint' }, t('srvFindHint')),
+          ),
+        ),
+        findState.message
+          ? h(
+              'div',
+              { className: 'mem0-grid-single' },
+              h('p', { className: findState.phase === 'error' ? 'mem0-error' : 'mem0-hint', role: 'status' }, findState.message),
+              Array.isArray(findState.candidates) && findState.candidates.length > 1
+                ? h(
+                    'div',
+                    { className: 'mem0-wz-row' },
+                    findState.candidates.map((cand) =>
+                      h(
+                        'button',
+                        { key: cand.baseUrl, type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => server?.onPickCandidate?.(cand.baseUrl) },
+                        cand.baseUrl,
+                      ),
+                    ),
+                  )
+                : null,
+            )
+          : null,
+        h(TextField, {
+          key: 'apiKey',
+          className: 'mem0-grid-single',
+          label: t('apiKey'),
+          hint: keyConfigured ? t('apiKeySet') : t('srvApiKeyHint'),
+          type: 'password',
+          value: apiKey,
+          autoComplete: 'off',
+          placeholder: keyConfigured ? '••••••••' : t('apiKeyUnset'),
+          onChange: setApiKey,
+        }),
+        h(
+          'details',
+          { key: 'server-adv', className: 'mem0-srv-adv' },
+          h('summary', null, h('span', null, t('srvAdvanced')), h('span', { className: 'mem0-hint' }, t('srvAdvancedMeta'))),
+          h(
+            'div',
+            { className: 'mem0-srv-adv-body mem0-grid' },
+            control('authType', onAuthField),
+            control('apiKeyEnv'),
+          ),
+        ),
+      )
+    }
+
     /** Connection fields of the chosen backend (key, env, URL, auth / local file and wizard). */
-    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, storePlaceholder }) {
+    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, storePlaceholder, server }) {
+      if (draft.backend === 'server') {
+        return h('div', { className: 'mem0-grid' }, h(ServerConnectionView, { t, draft, setField, apiKey, setApiKey, keyConfigured, server }))
+      }
       const fields = []
       const control = (name) => h(SettingControl, { key: name, t, name, draft, setField })
-      if (draft.backend === 'auto' || draft.backend === 'platform' || draft.backend === 'server') {
+      if (draft.backend === 'auto' || draft.backend === 'platform') {
         fields.push(
           h(TextField, {
             key: 'apiKey',
@@ -6757,10 +7454,6 @@ window.__ModuleLoader__.load({
             onChange: setApiKey,
           }),
           control('apiKeyEnv'),
-        )
-      }
-      if (draft.backend === 'auto' || draft.backend === 'platform') {
-        fields.push(
           h(TextField, {
             key: 'baseUrl',
             label: t('baseUrl'),
@@ -6769,19 +7462,6 @@ window.__ModuleLoader__.load({
             placeholder: 'https://api.mem0.ai',
             onChange: (value) => setField('baseUrl', value),
           }),
-        )
-      }
-      if (draft.backend === 'server') {
-        fields.push(
-          h(TextField, {
-            key: 'baseUrl',
-            label: t('baseUrl'),
-            hint: t('baseUrlServerHint'),
-            value: draft.baseUrl,
-            placeholder: 'http://127.0.0.1:8888',
-            onChange: (value) => setField('baseUrl', value),
-          }),
-          control('authType'),
         )
       }
       if (draft.backend === 'oss') {
@@ -7639,10 +8319,12 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function SettingsTab({ t, draft, setField, backend, connection, storePlaceholder, family }) {
+    function SettingsTab({ t, draft, setField, backend, connection, storePlaceholder, family, server }) {
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const recallCount = visibleFields([...SETTINGS_LAYOUT.recallCaptureToggles, ...SETTINGS_LAYOUT.recallCaptureFields], draft.backend).length
       const backendHint = draft.backend === 'platform' ? t('backendPlatformHint') : draft.backend === 'server' ? t('backendServerHint') : draft.backend === 'oss' ? t('backendOssHint') : t('backendAutoHint')
+      const showTestActions = draft.backend !== 'server' || (server?.path ?? 'connect') === 'connect'
+      const probeView = draft.backend === 'server' ? serverProbeResultView(t, connection?.serverProbeResult) : null
       return h(
         React.Fragment,
         null,
@@ -7671,14 +8353,29 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
-          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, storePlaceholder }),
-          h(
-            'div',
-            { className: 'mem0-actions' },
-            h('button', { type: 'button', className: 'mem0-secondary', onClick: connection.test, disabled: connection.testDisabled }, connection.testState === 'testing' ? t('testing') : t('test')),
-            connection.testState === 'ok' ? h('span', { className: 'mem0-saved' }, t('testOk')) : null,
-            connection.testState === 'error' ? h('span', { className: 'mem0-error' }, t('testFailed')) : null,
-          ),
+          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, storePlaceholder, server }),
+          showTestActions
+            ? h(
+                'div',
+                { className: 'mem0-actions' },
+                h('button', { type: 'button', className: 'mem0-secondary', onClick: connection.test, disabled: connection.testDisabled }, connection.testState === 'testing' ? t('testing') : t('test')),
+                draft.backend !== 'server' && connection.testState === 'ok' ? h('span', { className: 'mem0-saved' }, t('testOk')) : null,
+                draft.backend !== 'server' && connection.testState === 'error' ? h('span', { className: 'mem0-error' }, t('testFailed')) : null,
+                probeView
+                  ? h(
+                      'div',
+                      { className: `mem0-srv-probe mem0-srv-probe-${probeView.tone}`, role: 'status' },
+                      h('span', { className: `mem0-dot ${probeView.tone}`, 'aria-hidden': true }),
+                      h(
+                        'div',
+                        null,
+                        h('span', null, probeView.text),
+                        probeView.hintCommand ? h('code', { className: 'mem0-wz-code' }, probeView.hintCommand) : null,
+                      ),
+                    )
+                  : null,
+              )
+            : null,
         ),
         h(Card, { title: t('identityTitle') }, h('div', { className: 'mem0-grid' }, fields('identity'))),
         h(
@@ -7814,9 +8511,26 @@ window.__ModuleLoader__.load({
       const [status, setStatus] = useState({ phase: 'loading', data: null, message: '' })
       // Failure list and "AI troubleshoot": hint jumps, the diagnosis dialog (onBannerAction is defined below).
       const diagnose = useDiagnose(ctx, t, (action) => onBannerAction(action))
+      // Self-hosted server "Let DSH set it up" dialog (shares AssistDialog / useAssist).
+      const serverAssist = useAssist(ctx, t, ASSIST_SELF_HOSTED_SERVER)
       const [saveState, setSaveState] = useState('idle')
       const [saveMessage, setSaveMessage] = useState('')
       const [testState, setTestState] = useState('idle')
+      // Self-hosted server wizard UI state (path, probe result, local scan, checklist, recheck).
+      const [serverPath, setServerPath] = useState(null)
+      const [serverAuthManual, setServerAuthManual] = useState(false)
+      const [serverProbeResult, setServerProbeResult] = useState(null)
+      const [serverFind, setServerFind] = useState({ phase: 'idle', candidates: [], message: '' })
+      const [serverChecklist, setServerChecklist] = useState({
+        docker: { checking: false, result: null },
+        envDone: false,
+        server: { checking: false, result: null },
+      })
+      const [serverCopiedKey, setServerCopiedKey] = useState('')
+      const [serverRecheckNotice, setServerRecheckNotice] = useState('')
+      const [serverPendingNotice, setServerPendingNotice] = useState('')
+      const appliedPendingRef = useRef(null)
+      const serverPathTouchedRef = useRef(false)
       const [hygieneState, setHygieneState] = useState('idle')
       const [hygieneMessage, setHygieneMessage] = useState('')
       // The open tab. Drafts live here, so switching tabs keeps them.
@@ -7863,10 +8577,17 @@ window.__ModuleLoader__.load({
         }
       }, [snapshot, loaded])
 
-      // The composer chip saves "partition by project" too: follow it while
-      // this field has no unsaved change here.
+      // Follow external settings updates (composer chip or `mem0_apply_setup`)
+      // when this page has no unsaved edits of its own.
       useEffect(() => {
         if (!loaded || snapshot.status !== 'ready' || !initial || !draft) return
+        const next = normalise(snapshot.value)
+        if (same(next, initial)) return
+        if (same(draft, initial) && apiKey.trim().length === 0) {
+          setInitial(next)
+          setDraft(next)
+          return
+        }
         const saved = snapshot.value?.projectPartitions !== false
         if (saved === initial.projectPartitions || draft.projectPartitions !== initial.projectPartitions) return
         setInitial((current) => ({ ...current, projectPartitions: saved }))
@@ -7892,8 +8613,12 @@ window.__ModuleLoader__.load({
             `${STATUS_PATH}?lang=${pageLanguage(ctx)}&translate=${translate ? '1' : '0'}`,
           )
           const pendingAssist = assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)
-          if (pendingAssist && isAppliedSince(data?.appliedSetup, pendingAssist.since)) {
+          if (pendingAssist && isAppliedSince(data?.appliedSetup, pendingAssist.since, 'embedder')) {
             assistRechecks.clear(ASSIST_LOCAL_EMBEDDER)
+          }
+          const pendingServerAssist = assistRechecks.pending(ASSIST_SELF_HOSTED_SERVER)
+          if (pendingServerAssist && isAppliedSince(data?.appliedSetup, pendingServerAssist.since, 'server')) {
+            assistRechecks.clear(ASSIST_SELF_HOSTED_SERVER)
           }
           setStatus({ phase: 'ready', data, message: '' })
           return data
@@ -8138,6 +8863,147 @@ window.__ModuleLoader__.load({
         if (assistRechecks.pending(ASSIST_LOCAL_EMBEDDER)) openWizard()
       }, [])
 
+      // Default server sub-view when loaded: already configured → 'connect', else 'choose' (S1).
+      useEffect(() => {
+        if (!loaded || !draft || serverPathTouchedRef.current) return
+        const nextPath = defaultServerPath(draft, status.data, status.data?.pendingServerSetup)
+        setServerPath((current) => (current === nextPath ? current : nextPath))
+      }, [loaded, draft?.baseUrl, status.data?.backend, status.data?.pendingServerSetup?.at])
+
+      // When `mem0_apply_setup` (kind: 'server') returned `needs-key`, stage
+      // the non-secret address and guide the user directly into "Connect to it".
+      useEffect(() => {
+        const pending = status.data?.pendingServerSetup
+        if (!loaded || !pending?.baseUrl) return
+        if (appliedPendingRef.current === pending.at) return
+        appliedPendingRef.current = pending.at
+        assistRechecks.clear(ASSIST_SELF_HOSTED_SERVER)
+        serverPathTouchedRef.current = true
+        setServerPath('connect')
+        setTab('settings')
+        setScrollTarget('mem0-storage')
+        setServerPendingNotice(template(t('srvPendingKeyNotice'), { url: pending.baseUrl }))
+        setDraft((current) => {
+          if (!current) return current
+          const next = { ...current, backend: 'server', baseUrl: pending.baseUrl }
+          if (pending.authType) next.authType = pending.authType
+          return next
+        })
+      }, [loaded, status.data?.pendingServerSetup?.at])
+
+      // Recheck after "Let DSH set it up": on mount, visibilitychange, and focus
+      // (throttled to 5 s, 30 min TTL). Suppressed if `mem0_apply_setup` already saved.
+      const runServerRecheck = useCallback(async () => {
+        const marker = assistRechecks.pending(ASSIST_SELF_HOSTED_SERVER)
+        if (!marker) return
+        if (!assistRechecks.begin(ASSIST_SELF_HOSTED_SERVER)) return
+        let found = false
+        try {
+          const fresh = await refreshStatus({ translate: false })
+          if (isAppliedSince(fresh?.appliedSetup, marker.since, 'server')) {
+            found = true
+            serverPathTouchedRef.current = true
+            setServerPath('connect')
+            return
+          }
+          if (fresh?.pendingServerSetup?.baseUrl) {
+            found = true
+            return
+          }
+          const res = await fetchJson(SERVER_PROBE_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'candidates' }),
+          })
+          const hits = Array.isArray(res?.found) ? res.found : []
+          if (hits.length > 0) {
+            found = true
+            const picked = hits[0].baseUrl
+            serverPathTouchedRef.current = true
+            setServerPath('connect')
+            setTab('settings')
+            setDraft((current) => (current ? { ...current, backend: 'server', baseUrl: current.baseUrl?.trim() ? current.baseUrl : picked } : current))
+            setServerRecheckNotice(template(t('srvRecheckFound'), { url: picked }))
+          }
+        } catch {
+          // keep recheck armed until next focus or TTL expiry
+        } finally {
+          assistRechecks.end(ASSIST_SELF_HOSTED_SERVER, found)
+        }
+      }, [refreshStatus])
+
+      useEffect(() => {
+        if (assistRechecks.pending(ASSIST_SELF_HOSTED_SERVER)) {
+          setTab('settings')
+          void runServerRecheck()
+        }
+        if (typeof document === 'undefined' || typeof window === 'undefined') return undefined
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') void runServerRecheck()
+        }
+        const onFocus = () => void runServerRecheck()
+        document.addEventListener('visibilitychange', onVisible)
+        window.addEventListener('focus', onFocus)
+        return () => {
+          document.removeEventListener('visibilitychange', onVisible)
+          window.removeEventListener('focus', onFocus)
+        }
+      }, [runServerRecheck])
+
+      // Self-hosted server helpers: "Find on this computer", checklist checks, copy command.
+      const findLocalServers = async () => {
+        setServerFind({ phase: 'finding', candidates: [], message: '' })
+        try {
+          const res = await fetchJson(SERVER_PROBE_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'candidates' }),
+          })
+          const found = Array.isArray(res?.found) ? res.found : []
+          if (found.length === 0) {
+            setServerFind({ phase: 'done', candidates: [], message: t('srvFindNone') })
+          } else if (found.length === 1) {
+            setField('baseUrl', found[0].baseUrl)
+            setServerProbeResult(null)
+            setServerFind({ phase: 'done', candidates: found, message: template(t('srvFindOne'), { url: found[0].baseUrl }) })
+          } else {
+            setServerFind({ phase: 'done', candidates: found, message: t('srvFindMany') })
+          }
+        } catch (error) {
+          setServerFind({ phase: 'error', candidates: [], message: template(t('srvFindError'), { error: error.message || '?' }) })
+        }
+      }
+
+      const checkServerStep = async (step) => {
+        setServerChecklist((current) => ({ ...current, [step]: { checking: true, result: current[step]?.result ?? null } }))
+        try {
+          const result = await fetchJson(SERVER_SETUP_CHECK_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ step, ...(step === 'server' ? { baseUrl: 'http://127.0.0.1:8888' } : {}) }),
+          })
+          setServerChecklist((current) => ({ ...current, [step]: { checking: false, result } }))
+        } catch (error) {
+          setServerChecklist((current) => ({
+            ...current,
+            [step]: { checking: false, result: { ok: false, step, error: error.message || '?' } },
+          }))
+        }
+      }
+
+      const copyServerCmd = async (id, text) => {
+        try {
+          await navigator.clipboard.writeText(text)
+          setServerCopiedKey(id)
+          setTimeout(() => setServerCopiedKey((current) => (current === id ? '' : current)), 1600)
+        } catch {
+          setServerCopiedKey('')
+        }
+      }
+
       // Switching to the local backend: look first. Set up → switch; missing
       // pieces → say which, and offer the wizard or switching anyway.
       const chooseBackend = async (id) => {
@@ -8287,9 +9153,10 @@ window.__ModuleLoader__.load({
         setTimeout(() => setSaveState((current) => (current === 'saved' ? 'idle' : current)), 2600)
       }
 
-      const save = async () => {
-        if (!draft || !snapshot.writable) return false
-        const next = numericDraft(draft)
+      const save = async (draftOverride = null) => {
+        const source = draftOverride ?? draft
+        if (!source || !snapshot.writable) return false
+        const next = numericDraft(source)
         if (!next) {
           setSaveState('error')
           setSaveMessage(t('invalidNumber'))
@@ -8315,6 +9182,7 @@ window.__ModuleLoader__.load({
           }
           void copySettings(next, initial, ops.map((op) => op.path[0]))
           applySaved(next)
+          setServerPendingNotice('')
           await delay(450)
           await refreshStatus()
           // The backend or user may have changed: read the library again.
@@ -8329,6 +9197,64 @@ window.__ModuleLoader__.load({
       }
 
       const test = async () => {
+        // Self-hosted server: test first (without saving), then backfill detected
+        // authType and save only when the probe passes. Never overwrites saved
+        // settings on failure. Platform / Auto / OSS keep existing behavior.
+        if (draft?.backend === 'server') {
+          setTestState('testing')
+          setServerProbeResult(null)
+          const targetUrl = String(draft.baseUrl ?? '').trim() || 'http://127.0.0.1:8888'
+          try {
+            const probe = await fetchJson(SERVER_PROBE_PATH, {
+              method: 'POST',
+              retry: false,
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                baseUrl: targetUrl,
+                ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+                ...(serverAuthManual ? { authType: draft.authType } : {}),
+                apiKeyEnv: draft.apiKeyEnv,
+                userId: draft.userId,
+              }),
+            })
+            if (!probe?.ok) {
+              setServerProbeResult(probe ?? { ok: false, reason: 'unreachable' })
+              setTestState('error')
+              return
+            }
+            const nextDraft = {
+              ...draft,
+              backend: 'server',
+              baseUrl: probe.baseUrl || targetUrl,
+              authType: probe.authType || draft.authType,
+            }
+            setDraft(nextDraft)
+            setServerAuthManual(false)
+            setServerRecheckNotice('')
+            let saved = false
+            const needsSave = !same(nextDraft, initial) || apiKey.trim().length > 0
+            if (needsSave && snapshot.writable) {
+              saved = await save(nextDraft)
+            } else {
+              setServerPendingNotice('')
+              if (status.data?.pendingServerSetup) {
+                void fetchJson(SETUP_PATH, {
+                  method: 'POST',
+                  retry: false,
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ action: 'clearPendingServer' }),
+                }).catch(() => {})
+              }
+              await refreshStatus({ translate: false })
+            }
+            setServerProbeResult({ ...probe, saved })
+            setTestState('ok')
+          } catch (error) {
+            setServerProbeResult({ ok: false, reason: 'unreachable', detail: error.message || '' })
+            setTestState('error')
+          }
+          return
+        }
         if (dirty) {
           const saved = await save()
           if (!saved) return
@@ -8509,7 +9435,13 @@ window.__ModuleLoader__.load({
       const data = status.data
       const keyConfigured = data ? Boolean(data.apiKeyConfigured) : apiKeySet
       const profileText = typeof data?.profileText === 'string' ? data.profileText.trim() : ''
-      const memoryCount = Number.isFinite(memoryTree?.total) ? memoryTree.total : undefined
+      const memoryCount = data?.backend === 'server' && Number.isInteger(data?.memoryCount)
+        ? data.memoryCount
+        : Number.isFinite(memoryTree?.total)
+          ? memoryTree.total
+          : Number.isInteger(data?.memoryCount)
+            ? data.memoryCount
+            : undefined
       // The header shows what is saved; the switch shows the draft.
       const headerView = headerStatusView(t, { phase: status.phase, data, enabled: initial?.enabled !== false, memoryCount })
       const banners = bannerItems(t, data, { phase: status.phase, message: status.message, enabled: initial?.enabled !== false })
@@ -8585,11 +9517,46 @@ window.__ModuleLoader__.load({
           },
           connection: {
             apiKey,
-            setApiKey,
+            setApiKey: (value) => {
+              setApiKey(value)
+              if (draft.backend === 'server') setServerProbeResult(null)
+            },
             keyConfigured,
             test: () => void test(),
             testState,
             testDisabled: saveState === 'saving' || testState === 'testing',
+            serverProbeResult,
+          },
+          server: {
+            path: serverPath ?? defaultServerPath(draft, data, data?.pendingServerSetup),
+            setPath: (next) => {
+              serverPathTouchedRef.current = true
+              setServerPath(next)
+              setServerProbeResult(null)
+            },
+            onAuthTypeManual: () => setServerAuthManual(true),
+            find: serverFind,
+            onFindLocal: () => void findLocalServers(),
+            onPickCandidate: (url) => {
+              setField('baseUrl', url)
+              setServerProbeResult(null)
+              setServerFind((current) => ({ ...current, message: template(t('srvFindOne'), { url }) }))
+            },
+            platform: detectBrowserPlatform(),
+            checklist: serverChecklist,
+            onCheckStep: (step) => void checkServerStep(step),
+            onMarkEnvDone: () => setServerChecklist((current) => ({ ...current, envDone: true })),
+            onGoConnect: () => {
+              serverPathTouchedRef.current = true
+              if (!String(draft.baseUrl ?? '').trim()) setField('baseUrl', 'http://127.0.0.1:8888')
+              setServerPath('connect')
+            },
+            onUseOss: () => void chooseBackend('oss'),
+            onCopyCmd: (id, cmd) => void copyServerCmd(id, cmd),
+            copiedKey: serverCopiedKey,
+            assist: serverAssist,
+            pendingNotice: serverPendingNotice,
+            recheckNotice: serverRecheckNotice,
           },
           storePlaceholder: storePathPlaceholder(initial, status.data),
           family: status.data?.family ?? null,
@@ -8651,6 +9618,7 @@ window.__ModuleLoader__.load({
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
         h(DeleteDialog, { t, dialog: deleteDialog, onCancel: () => answerDelete(false), onConfirm: () => answerDelete(true) }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
+        h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
       )
     }
 
@@ -8701,6 +9669,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })

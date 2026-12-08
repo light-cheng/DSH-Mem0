@@ -531,3 +531,87 @@ test('the dock points to the Diagnostics tab', () => {
   assert.equal(client.en.dockFailNext, 'All failures: Mem0 settings › Diagnostics.')
   assert.equal(client.zh.dockFailNext, '全部失败记录：Mem0 设置 › 诊断。')
 })
+
+// ---- Self-hosted Server wizard (PR3: S1–S4) ---------------------------------
+
+test('defaultServerPath: unconfigured starts at choose (S1), configured or pending goes straight to connect (S2)', () => {
+  assert.equal(client.defaultServerPath({ backend: 'server', baseUrl: '' }, { backend: 'platform' }, null), 'choose')
+  assert.equal(client.defaultServerPath({ backend: 'server', baseUrl: 'http://127.0.0.1:8888' }, { backend: 'platform' }, null), 'connect')
+  assert.equal(client.defaultServerPath({ backend: 'server', baseUrl: '' }, { backend: 'server' }, null), 'connect')
+  assert.equal(client.defaultServerPath({ backend: 'server', baseUrl: '' }, { backend: 'platform' }, { baseUrl: 'http://127.0.0.1:8888' }), 'connect')
+})
+
+test('S1/S2/S3/S4 server wizard views render expected controls, button labels, and checklist order', () => {
+  const tlZh = (key) => client.zh[key] ?? key
+  const tlEn = (key) => client.en[key] ?? key
+  // Decision #6: local scan button is "在本机找" / "Find on this computer", NOT "自动检测"
+  assert.equal(client.zh.srvFindLocal, '在本机找')
+  assert.equal(client.en.srvFindLocal, 'Find on this computer')
+  assert.notEqual(client.zh.srvFindLocal, client.zh.backendAuto)
+
+  // S1 choose view hides test button and shows two path choices
+  const s1 = render(client.SettingsTab({
+    t: tlZh,
+    draft: { ...client.normalise({}), backend: 'server' },
+    setField() {},
+    backend: { choose() {}, switchPrompt: null, openWizard() {}, switchAnyway() {} },
+    connection: { apiKey: '', setApiKey() {}, keyConfigured: false, test() {}, testState: 'idle', testDisabled: false },
+    server: { path: 'choose', setPath() {} },
+  }))
+  const s1Text = textOf(s1)
+  assert.match(s1Text, /你已经有 Mem0 Server 了吗？/)
+  assert.match(s1Text, /有，我要连上它/)
+  assert.match(s1Text, /没有，想搭一个/)
+  const s1Buttons = []
+  walk(s1, (node) => { if (node.type === 'button') s1Buttons.push(textOf(node)) })
+  assert.equal(s1Buttons.includes('测试连接'), false, 'S1 hides the Test connection button')
+
+  // S2 connect view has "在本机找", API Key, Advanced details with authType & apiKeyEnv, and S3 plain-language probe result
+  const s2 = render(client.SettingsTab({
+    t: tlZh,
+    draft: { ...client.normalise({}), backend: 'server', baseUrl: 'http://127.0.0.1:8888' },
+    setField() {},
+    backend: { choose() {}, switchPrompt: null, openWizard() {}, switchAnyway() {} },
+    connection: {
+      apiKey: '', setApiKey() {}, keyConfigured: false, test() {}, testState: 'ok', testDisabled: false,
+      serverProbeResult: { ok: true, reason: 'ok', authType: 'apiKey', authAutoDetected: true, memoryCount: 42, countCapped: false, saved: true },
+    },
+    server: { path: 'connect', setPath() {}, find: { phase: 'idle', candidates: [], message: '' } },
+  }))
+  const s2Text = textOf(s2)
+  assert.match(s2Text, /在本机找/)
+  assert.match(s2Text, /连上了，已有 42 条记忆/)
+  assert.match(s2Text, /X-API-Key（自动试出）/)
+
+  // S3 five outcomes in both zh and en
+  assert.equal(client.serverProbeResultView(tlZh, { ok: false, reason: 'needs-key' }).tone, 'warn')
+  assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'bad-key' }).text, /key 不对/)
+  assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'forbidden' }).text, /没有权限/)
+  assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'unreachable' }).text, /连不上这个地址/)
+  assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'not-mem0', isDashboard: true }).text, /控制台.*8888/)
+  assert.match(client.serverProbeResultView(tlEn, { ok: true, reason: 'ok', authType: 'apiKey', authAutoDetected: true, memoryCount: 1000, countCapped: true }).text, /1000\+ memories/)
+
+  // S4 setup view: OSS tip + 4 steps in decided order (Docker -> .env with MEM0_TELEMETRY=false -> start & check -> dashboard API key) + "让 DSH 帮我搭"
+  const s4 = render(client.SettingsTab({
+    t: tlZh,
+    draft: { ...client.normalise({}), backend: 'server' },
+    setField() {},
+    backend: { choose() {}, switchPrompt: null, openWizard() {}, switchAnyway() {} },
+    connection: { apiKey: '', setApiKey() {}, keyConfigured: false, test() {}, testState: 'idle', testDisabled: false },
+    server: {
+      path: 'setup',
+      setPath() {},
+      platform: 'darwin',
+      checklist: { docker: { checking: false, result: null }, envDone: false, server: { checking: false, result: null } },
+      assist: { canOpen: true, busy: false, label: '让 DSH 帮我搭', notice: null, open() {} },
+    },
+  }))
+  const s4Text = textOf(s4)
+  assert.match(s4Text, /改用本地 OSS/)
+  assert.match(s4Text, /MEM0_TELEMETRY=false/)
+  assert.match(s4Text, /我填好了/)
+  assert.match(s4Text, /让 DSH 帮我搭/)
+  assert.ok(s4Text.indexOf('装 Docker') < s4Text.indexOf('下载并填好配置'))
+  assert.ok(s4Text.indexOf('下载并填好配置') < s4Text.indexOf('启动并检查'))
+  assert.ok(s4Text.indexOf('启动并检查') < s4Text.indexOf('在控制台建 API Key 并连上它'))
+})

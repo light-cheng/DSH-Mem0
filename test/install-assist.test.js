@@ -543,4 +543,74 @@ test('the install prompt: asks service and model, confirms a plan with "Do it al
   for (const text of [zh, en]) assert.doesNotMatch(text, /\/Users\/|\\\\Users|sk-[A-Za-z0-9]{8}|api_key\s*[:=]/)
   assert.equal(assistPrompt('nope', 'zh'), null)
   assert.ok(ASSIST_KINDS['local-embedder'])
+  assert.ok(ASSIST_KINDS['self-hosted-server'])
+})
+
+test('self-hosted-server prompt (zh and en): no [to be decided], MEM0_TELEMETRY=false, forbids make bootstrap / AUTH_DISABLED, fills HOME_HINT and SETUP_TOKEN', () => {
+  const token = 'mem0setup_server0123456789abcdef'
+  const zhWin = assistPrompt('self-hosted-server', 'zh', { setupToken: token, platform: 'win32' })
+  const zhMac = assistPrompt('self-hosted-server', 'zh', { setupToken: token, platform: 'darwin' })
+  const enWin = assistPrompt('self-hosted-server', 'en', { setupToken: token, platform: 'win32' })
+  const enLinux = assistPrompt('self-hosted-server', 'en', { setupToken: token, platform: 'linux' })
+
+  assert.equal(zhWin.title, 'Mem0：搭建自建 Server')
+  assert.equal(enWin.title, 'Mem0: set up self-hosted Server')
+  assert.ok(zhWin.text.includes('%USERPROFILE%\\mem0-server'))
+  assert.ok(zhMac.text.includes('~/mem0-server'))
+  assert.ok(enWin.text.includes('%USERPROFILE%\\mem0-server'))
+  assert.ok(enLinux.text.includes('~/mem0-server'))
+
+  for (const text of [zhWin.text, zhMac.text, enWin.text, enLinux.text]) {
+    assert.ok(text.includes(token), 'embeds setupToken')
+    assert.equal(text.includes(SETUP_TOKEN_PLACEHOLDER), false)
+    assert.equal(text.includes('{{HOME_HINT}}'), false)
+    assert.ok(text.includes('MEM0_TELEMETRY=false'), 'explicitly disables telemetry')
+    assert.ok(text.includes('POSTGRES_PASSWORD') && text.includes('JWT_SECRET'))
+    assert.ok(text.includes('make bootstrap'), 'explicitly forbids make bootstrap')
+    assert.ok(text.includes('mem0_apply_setup'))
+    assert.doesNotMatch(text, /〔待定〕|\[to be decided\]/i)
+    assert.doesNotMatch(text, /\/Users\/|\\\\Users|sk-[A-Za-z0-9]{8}/)
+  }
+
+  // prepareAssist mints a kind='server' token and defaults to "Mem0 诊断" / "Mem0 diagnosis"
+  setupTokens.clear()
+  const resZh = prepareAssist({ profileDir: PROFILE }, { kind: 'self-hosted-server', lang: 'zh' })
+  assert.equal(resZh.status, 200)
+  assert.equal(resZh.body.workspaceTitle, 'Mem0 诊断')
+  assert.ok(resZh.body.setupToken.startsWith('mem0setup_'))
+  assert.equal(setupTokens.hasActive('server'), true)
+  const resEn = prepareAssist({ profileDir: PROFILE }, { kind: 'self-hosted-server', lang: 'en' })
+  assert.equal(resEn.body.workspaceTitle, 'Mem0 diagnosis')
+  setupTokens.clear()
+})
+
+test('AssistDialog & useAssist reuse self-hosted-server kind: "Start setting up" / fallback "Copy setup prompt"', async () => {
+  const { react, reset } = hookReact()
+  const client = loadClient(react)
+  const services = host()
+  const send = async (body) => {
+    if (body.action === 'prepare-assist') {
+      return { ok: true, ...prepareAssist({ profileDir: PROFILE }, { kind: body.kind, lang: body.lang, issueToken: body.issueToken !== false }).body }
+    }
+    return { ok: true }
+  }
+  const rechecks = client.createRecheckStore({ now: () => 2000 })
+  const render = () => {
+    reset()
+    return client.useAssist(ctxFor(services, 'zh'), t, client.ASSIST_SELF_HOSTED_SERVER, { send, rechecks })
+  }
+  assert.equal(render().label, 'asstServerButton')
+  await render().open([])
+  const view = render()
+  assert.equal(view.dialog.kind, 'self-hosted-server')
+  assert.equal(view.dialog.workspace, 'mem0-diagnosis')
+  const dlgTree = client.AssistDialog({ t, dialog: view.dialog, on: view.on })
+  const words = texts(dlgTree)
+  assert.ok(words.includes('asstServerButton'))
+  assert.ok(words.includes('asstServerStart'))
+  assert.equal(client.zh.asstServerStart, '开始搭建')
+  assert.equal(client.en.asstServerStart, 'Start setting up')
+  assert.equal(client.zh.asstServerCopy, '复制搭建提示词')
+  assert.equal(client.en.asstServerCopy, 'Copy setup prompt')
+  setupTokens.clear()
 })

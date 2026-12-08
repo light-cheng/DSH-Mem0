@@ -268,6 +268,10 @@ config:
 
 `authType` 支持 `apiKey`（`X-API-Key`）、`bearer`、`token` 和 `none`（`AUTH_DISABLED=true` 的本地服务）。
 
+**设置页分步引导。** 在设置页选择「**自建 Server**」后会提供两条路（已经配置过 server 时默认直接进入「连上它」）：
+- **有，我要连上它**：精简表单只显示地址和 API Key，点「**在本机找**」会扫描本机 `8888` 和 `8000` 端口（不扫 `3000` 控制台）识别 Mem0 Server；认证方式与环境变量名收在「高级」折叠区。「**测试连接**」采用**先测后存**：先调用只测不存的 `/dsh-mem0/gui/server-probe`（未手选认证方式时自动依次试 `none` → `X-API-Key` → `Bearer`），给出五种白话结果（连上并显示真实记忆条数、需要 key、key 不对、无权限、连不上、不是 Mem0 服务/误填 3000 控制台），只有测试通过才回填试出的 `authType` 并保存，失败时不覆盖已存设置。
+- **没有，想搭一个**：先提醒单机用户选「本地 OSS」更简单，再给出 4 步 Docker Compose 清单（1 装 Docker → 2 下载并填好 `.env`：随机密码、`MEM0_TELEMETRY=false`、用户自己填 LLM key → 3 启动并检查 → 4 在 `:3000` 控制台建 API Key 并连上它），附各平台可复制命令与只读检查按钮。底部「**让 DSH 帮我搭**」在所选工作区（默认「Mem0 诊断」）新开会话并直接发送携带一次性 `setupToken`（30 分钟有效、仅用一次）的搭建提示词：会话会生成随机 `POSTGRES_PASSWORD`/`JWT_SECRET` 直接写入 `.env`（绝不打印）并写入 `MEM0_TELEMETRY=false`，绝不读写 LLM key 或 Server API Key（禁止 `make bootstrap`），完成后调用 `mem0_apply_setup`（`kind: "server"`）。若服务需要 key，工具不保存配置但会暂存地址，回到设置页自动进入「连上它」并提示补填 API Key；测试通过则自动保存并显示可关闭的确认横条。
+
 自建 `server` 模式现已通过 `metadata` 模拟支持项目分区（`ProjectResolver`、`projectRecallBoost`）、`mem0_pin` 与重要度权重（`importanceWeight`）：写入时在 `metadata` 中记录 `dsh_scope`、`dsh_project_id`、`dsh_session_id`、`dsh_pinned`、`dsh_importance`，读出（`get` / `list` / `search`）时归一化为顶层属性。受限于 Mem0 REST 接口，列表类能力（记忆库、`partitionCounts`、巡检全量扫描）仍受单页 1000 条上限限制，且不包含本地 SQLite 的 `memory_links` 与 FTS5 混合检索。
 
 <a id="local-backend"></a>
@@ -536,7 +540,7 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 | `mem0_delete` | 按 id 删除单条；不提供批量删除/reset |
 | `mem0_pin` | 置顶或取消置顶一条记忆（本地与自建 server 后端）；巡检不会删除或合并置顶的记忆 |
 | `mem0_status` | 检查后端连接和存储状态 |
-| `mem0_apply_setup` | 供 AI 安装会话写入本地 embedding 配置。必须携带点「开始安装」时生成的一次性 `setupToken`（30 分钟有效、仅可使用一次；无有效令牌时对模型不可见）。写入 `oss.json` 前会先跑向导自测，保留已有抽取 LLM（未配置时默认沿用 DSH 当前模型并自测）和存储路径，**拒绝接受任何 API key / 密钥字段**（key 请用户到 Mem0 设置页填写） |
+| `mem0_apply_setup` | 供 AI 安装/搭建会话写入 Mem0 配置：支持 `kind: "embedder"`（本地 embedding 服务）与 `kind: "server"`（自建 Mem0 REST Server）。必须携带发起会话时生成的一次性 `setupToken`（30 分钟有效、仅可使用一次；无有效令牌时对模型不可见）。写入前先跑向导自测（`embedder`）或只测不存的 Server 探测（`server`）；`server` 遇到需要 key 时不保存而暂存非敏感地址供用户回设置页补填；**拒绝接受任何 API key / 密钥 / JWT 字段**（key 请用户到 Mem0 设置页填写） |
 | `mem0_profile_get` | 读取可编辑的记忆摘要 |
 | `mem0_profile_update` | 替换记忆摘要文本；空字符串表示清空 |
 | `mem0_profile_reset` | 按已存事实重建记忆摘要 |
