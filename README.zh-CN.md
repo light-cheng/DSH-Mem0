@@ -445,6 +445,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `hygieneEnabled` | `true` | 是否启用记忆卫生巡检 |
 | `modelHygiene` | `true` | 巡检调用你当前在 DSH 配置的模型（费用记在该 provider 上，不计入 DSH 用量统计）；`false` 时只做脚本巡检 |
 | `importanceWeight` | `0.2` | 巡检评出的重要度对召回排序的影响，0–1（0 表示不用） |
+| `hybridSearch` | `true` | 本地后端：召回时也按原词匹配（函数名、文件名、错误码等，用 SQLite FTS5），命中的记忆排得更靠前；`false` 只用向量相似度。见 [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `projectRecallBoost` | `1.1` | 当前项目和会话记忆的召回分数系数，1–2（本地后端） |
 | `hygieneIntervalDays` | `7` | 巡检间隔天数，1–90 |
 | `translateMemories` | `false` | 用 DSH 默认模型在设置页翻译记忆（会把记忆原文发给该模型） |
