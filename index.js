@@ -245,13 +245,13 @@ export async function apply(ctx, rawConfig) {
     awaitModel: typeof ctx.inject === 'function',
     excludedSessions: () => diagnoseSessions.ids(),
   })
-  // Partitions (global / project / session) are stored by the local
-  // backend; REST backends keep every memory global. The project comes from
-  // the session's current directory (DSH's workingDirectory service, else
-  // the session header), so a cd moves it. The store records each project's name and
-  // aliases (lib/project-scope.js).
+  // Partitions (global / project / session) are stored by the local and
+  // self-hosted server backends; Platform keeps every memory global. The
+  // project comes from the session's current directory (DSH's workingDirectory
+  // service, else the session header), so a cd moves it. The store records
+  // each project's name and aliases (lib/project-scope.js).
   const projects =
-    config.backend === 'oss'
+    config.backend === 'oss' || config.backend === 'server'
       ? new ProjectResolver({
           logger,
           workingDirectory: () => ctx.get?.('workingDirectory'),
