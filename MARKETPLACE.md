@@ -5,7 +5,7 @@ This file is the remaining checklist for publishing the universal build.
 ## Package
 
 - npm name: `dsh-mem0`
-- version: `0.5.2`
+- version: `0.5.3`
 - `private: false`
 - `dsh.bundle.patch` is present in `package.json`.
 - `dsh-plugin` keyword is present.
@@ -82,7 +82,10 @@ marketplace screenshots; the market reads that file from this repository.
 
 - GUI: Plugins → Mem0 Memory → backend tabs, connection fields, Test connection.
 - Platform: `backend: platform` + `apiKey` or `MEM0_API_KEY`.
-- Self-hosted server: `backend: server` + `baseUrl` + `authType` + `apiKey`.
+- Self-hosted server: `backend: server` + `baseUrl` + `authType` + `apiKey`,
+  with a two-path guided setup in the settings page (local port `8888`/`8000`
+  scan, test-before-save probe, 4-step Docker Compose checklist and "Let DSH
+  set it up" via one-time token-gated `mem0_apply_setup`).
 - Local OSS: `backend: oss`; embedder and extraction LLM in the `dsh_mem0`
   block of `~/.dsh/mem0/oss.json` (keys by credential name); memories in
   `~/.dsh/mem0/memory.sqlite`. See `examples/oss-config.example.json`.

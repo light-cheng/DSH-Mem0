@@ -16,6 +16,47 @@ Before tagging a release, besides CI on all three platforms:
 - **Simulated crash recovery (W3).** With the plugin set up and run once, stop DSH, move `cordis.patch.yml` to `cordis.patch.yml.bak-<Date.now()>` and write `[]` in its place (what *Disable third-party plugins, back up the profile patch and restart* does), then start DSH. Expected: the settings page and `mem0_status` name the backup file; memory still works with the same store, user and embedder (filled from `dsh_mem0`); **Restore dsh-mem0 settings from the backup** writes back the dsh-mem0 entry only (diff: no other entry appears) and the notice goes away. Do it twice: once with the plugin switched off and on again before the crash (the backup's entry then has `disabled: false`; after the restore the patch has no `disabled` line for it, which DSH treats the same), and once with `disabled: true` written into the backup's dsh-mem0 entry by hand (after the restore the settings come back and the plugin is switched off: its settings page goes away and the plugin's page shows the component as off). A `name: dsh-mem0` line in the restored entry is DSH's own (its settings editor adds it to a new entry).
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 
+### v0.5.3 — 2026-12-08
+
+A patch release. AI install sessions can now finish wiring up Mem0 for you through a one-time token-gated `mem0_apply_setup` tool (with strict no-secret boundaries and self-test before writing), self-hosted server mode gets a two-path guided setup with test-before-save probing and "Let DSH set it up", and self-hosted server `health()` now reports the real memory count instead of capping at 1.
+
+No breaking changes and nothing to migrate: no SQLite schema change (stays on schema 2), and existing configurations, partitions and memories remain untouched.
+
+#### Upgrading from 0.5.2
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Existing self-hosted server setups:** opening **Settings › Self-hosted server** goes straight to the **Connect to it** view with your saved URL and key, and **Test connection** now probes before saving so a failed test never overwrites working settings.
+
+#### What changes for you
+
+**AI install session configuration (`mem0_apply_setup`)**
+
+- **One-time token-gated setup tool for AI install sessions.** Clicking **Let DSH install it** (local embedding service) or **Let DSH set it up** (self-hosted server) now issues a 30-minute, single-use in-memory `setupToken` and embeds it in the session prompt. When no valid token is active, `mem0_apply_setup` stays hidden from models (`when()`) and rejects calls; tokens are never written to disk and cannot be replayed after use.
+- **Strict no-secret boundary.** `mem0_apply_setup` refuses any API key, secret, credential, password, JWT, or auth-header field (as well as credentials embedded in `baseUrl`) with a plain-language notice telling the model to ask you to enter keys on the Mem0 settings page.
+- **Self-test before write, preserving existing setup.** For local embedders (`kind: "embedder"`), `mem0_apply_setup` reuses the setup wizard's test-and-save path: it updates only the embedder fields, preserves any existing extraction LLM, store path and credentials (or defaults the extraction LLM to DSH's current model and self-tests it too when none is configured), and writes nothing if the self-test fails or hits HTTP 401/403.
+- **Confirmation banner and deduplicated re-checks.** After `mem0_apply_setup` saves, the settings page shows a dismissible confirmation banner, refreshes the wizard draft, and suppresses duplicate auto-redetect notices.
+
+**Self-hosted server guided setup**
+
+- **Two-path guided setup.** Selecting **Self-hosted server** now asks *"Do you already have a Mem0 Server?"* with two paths — **Yes, connect to it** and **No, I want to set one up** (already-configured servers go straight to **Connect to it**).
+- **Find on this computer & simplified form.** **Find on this computer** scans only local ports `8888` and `8000` (never port `3000`) to recognize running Mem0 REST servers. `authType` and `apiKeyEnv` are tucked under **Advanced**.
+- **Test before save with plain-language outcomes.** **Test connection** now calls the read-only `/dsh-mem0/gui/server-probe` route before saving anything (auto-detecting `none` → `X-API-Key` → `Bearer` unless you picked an auth mode manually) and reports plain-language results: connected with the real memory count, API key needed, invalid key, forbidden, unreachable, or not a Mem0 server (including detecting the `:3000` dashboard). Only a passing probe backfills the detected `authType` and saves.
+- **4-step Docker Compose checklist.** **No, I want to set one up** reminds single-machine users that **Local OSS** is simpler, then provides a 4-step checklist (install Docker → download & fill `.env` with random secrets, `MEM0_TELEMETRY=false` and your own LLM key → start & check → create an API key in `:3000` and connect) with platform commands and read-only Docker/Server status checks (fixed-argument `execFile`, no shell, never reads container logs).
+- **"Let DSH set it up" and `mem0_apply_setup` (`kind: "server"`).** Reuses the shared assist dialog (default workspace **Mem0 diagnosis**), re-check loop and one-time `setupToken`. The session generates random `POSTGRES_PASSWORD` and `JWT_SECRET` directly into `.env` without printing them, sets `MEM0_TELEMETRY=false`, never reads or writes your LLM key or Server API key, and forbids `make bootstrap`. If the server requires an API key (`needs-key`), `mem0_apply_setup` saves nothing and stages the non-secret server address so returning to the settings page opens **Connect to it** ready for your API key.
+
+**Fixes**
+
+- **Self-hosted server `health()` reports the real memory count.** `Mem0RestClient.health()` previously queried `GET /memories?top_k=1`, capping the reported `memoryCount` at 1. It now reads the user's `total_memories` from `GET /entities`, falling back to `GET /memories?top_k=1000` (with `countCapped`) on older servers without `/entities`.
+
+#### Other changes
+
+- New settings routes for the server wizard: `POST /dsh-mem0/gui/server-probe` (single-server probe and `{ action: "candidates" }` local discovery), `POST /dsh-mem0/gui/server-setup-check`, plus `dismissApplied` / `clearPendingServer` actions on `POST /dsh-mem0/gui/setup`. `DSH_MEM0_SERVER_PROBE_CANDIDATES` appends loopback test targets after ports `8888`/`8000` without replacing them.
+- Fixed forwarding of the `platform` option to `testEmbedder` in `handleSetupAction`.
+
+#### Included PRs
+
+#77 `mem0_apply_setup` tool for AI install sessions (one-time token, no-secret boundary, self-test before write) · #78 self-hosted Server guided setup, "Let DSH set it up", `mem0_apply_setup` `kind: "server"` and `health()` real `memoryCount` fix
+
 ### v0.5.2 — 2026-12-08
 
 A patch release. Local recall is sharper and smarter: exact-word FTS5 hybrid search, memory links stored from extraction and used in recall and hygiene, per-partition lightweight hygiene, an optional second-stage reranker, and incremental cross-process vector-cache sync. The local setup wizard can now ask DSH to install a local embedding service, self-hosted server mode gains project partitions, pinning and importance via metadata, and Mem0 adds the `mem0Recall` v1 service and origin tracking for dsh-slate, alongside backup-restore and hygiene fixes.
@@ -347,6 +388,47 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **profile patch 回归检查。** 在隔离 profile 里做（临时 `HOME` 和 `DSH_HOME`，默认工作区按测试隔离笔记事先固定，`MEM0_DIR` 指向临时目录，`MEM0_TELEMETRY=false`，测试 user id）。先预置一份 `cordis.patch.yml`，里面要有：一行注释；dsh-mem0 块，含一个未知键和一个退役键（`pythonPath`），带行尾注释；另一个插件的块；宿主设置（`locale`、`ui-theme`）。然后依次做：装、启用、在插件设置页改一项并保存、组件关再开、卸载、重装、重启，每一步之后都 diff 一次 patch。预期：只有设置页保存会改 dsh-mem0 块，而且只删掉 schema 外的键（和块内注释）；其他地方一律不变。保存后 `oss.json` 的 `dsh_mem0` 段有关键设置、没有 key，`oss.json` 其余内容不变。
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
+
+### v0.5.3 — 2026-12-08
+
+小版本更新。AI 安装/搭建会话现可通过一次性令牌保护的 `mem0_apply_setup` 工具直接完成向导自测与写盘（严拒任何密钥字段）；自建 Server 模式新增双路径分步引导、先测后存连接探测与「让 DSH 帮我搭」；同时修复了自建 Server 模式 `health()` 的 `memoryCount` 最多只显示 1 的问题。
+
+无破坏性变更，无需迁移：SQLite 数据库 schema 保持版本 2 不变，原有配置、分区与记忆均不受影响。
+
+#### 从 0.5.2 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **已有自建 Server 配置的用户：** 进入「**设置 › 自建 Server**」后会默认直接打开「**连上它**」表单并带出已保存的地址与配置；「**测试连接**」已改为先测后存，测试失败不会覆盖正在使用的设置。
+
+#### 有什么变化
+
+**AI 安装会话配置入口（`mem0_apply_setup`）**
+
+- **30 分钟一次性 `setupToken` 保护。** 在本地模型页点击「**让 DSH 帮我装**」或在自建 Server 页点击「**让 DSH 帮我搭**」时，会在进程内签发一枚 30 分钟有效、仅可使用一次的 `setupToken` 并嵌入会话提示词。没有有效令牌时，`mem0_apply_setup` 通过 `when()` 对模型隐藏且拒绝执行；令牌永不落盘，消费后重放即被拒。
+- **严拒所有密钥与凭据字段。** `mem0_apply_setup` 会立即拒绝任何 API Key、密钥、凭据、密码、JWT、认证请求头字段（以及嵌在 `baseUrl` 中的凭据），返回白话提示要求用户自行到 Mem0 设置页填写密钥。
+- **先跑向导自测再写盘，保留已有配置。** 本地 embedding 场景（`kind: "embedder"`）复用配置向导的自测与保存链路：仅更新 embedder 字段，保留已有的抽取 LLM、记忆文件路径与凭据（若此前未配置抽取 LLM，则默认沿用 DSH 当前模型并一并自测）；自测未通过或遇到 HTTP 401/403 时不写盘。
+- **可关闭确认横条与回检去重。** `mem0_apply_setup` 写盘成功后，回到设置页会展示可关闭的确认提示条、自动刷新向导草稿，并抑制重复的自动回检提示。
+
+**自建 Server 分步引导**
+
+- **双路径引导入口。** 选择「**自建 Server**」后先询问「你已经有 Mem0 Server 了吗？」，提供「**有，我要连上它**」与「**没有，想搭一个**」两条路（已配置过 Server 时默认直进「连上它」）。
+- **「在本机找」与精简表单。** 「**在本机找**」仅扫描本机 `8888` 与 `8000` 端口（绝不扫描 `3000` 控制台）识别 Mem0 REST 服务；认证方式（`authType`）与环境变量名（`apiKeyEnv`）收起到「高级」折叠区。
+- **「测试连接」改为先测后存，五种白话结果。** 点击「测试连接」会先走只测不存的 `/dsh-mem0/gui/server-probe` 接口（未在高级区手动指定认证方式时自动依次试探 `none` → `X-API-Key` → `Bearer`），以白话区分五类结果：连上并显示真实记忆条数、需要 key、key 不对、无权限、连不上或不是 Mem0 服务（含误填 `:3000` 控制台识别）；仅在测通后才回填试出的 `authType` 并保存。
+- **「想搭一个」4 步 Docker Compose 清单。** 先提醒单机用户选「**本地 OSS**」更简单，再给出 4 步清单（装 Docker → 下载并填写 `.env`，含随机密钥、`MEM0_TELEMETRY=false` 与用户自填 LLM key → 启动并检查 → 在 `:3000` 控制台创建 API Key 并连接），附各平台可复制命令以及只读的 Docker / Server 状态检查按钮（固定参数 `execFile`，不经 shell，绝不读取容器日志）。
+- **「让 DSH 帮我搭」与 `mem0_apply_setup` `kind: "server"`。** 复用同一套确认对话框（默认工作区「Mem0 诊断」）、回检机制与一次性 `setupToken`。会话生成随机 `POSTGRES_PASSWORD`/`JWT_SECRET` 直接写入 `.env` 且不打印、写入 `MEM0_TELEMETRY=false`、绝不读写 LLM key 或 Server API Key、禁止运行 `make bootstrap`。若 Server 需要 API Key（`needs-key`），工具不保存配置但自动暂存非敏感地址，回到设置页后直接进入「连上它」等待用户补填 API Key。
+
+**修复**
+
+- **修复自建 Server 模式 `health()` 的 `memoryCount` 最多显示 1。** `Mem0RestClient.health()` 原先调用 `GET /memories?top_k=1` 导致记忆总数最多只显示 1。现改为优先通过 `GET /entities` 读取当前用户的 `total_memories`，在不支持 `/entities` 的旧版服务上回退至 `GET /memories?top_k=1000`（并标记 `countCapped`）。
+
+#### 其他变化
+
+- 新增自建 Server 引导所需设置页接口：`POST /dsh-mem0/gui/server-probe`（单地址探测与 `{ action: "candidates" }` 本机发现）、`POST /dsh-mem0/gui/server-setup-check`，以及 `POST /dsh-mem0/gui/setup` 的 `dismissApplied` / `clearPendingServer` 动作；`DSH_MEM0_SERVER_PROBE_CANDIDATES` 可在 `8888`/`8000` 之后追加本机回环测试地址（不替换内置端口）。
+- 修复 `handleSetupAction` 未向 `testEmbedder` 透传 `platform` 选项的问题。
+
+#### 包含的 PR
+
+#77 AI 安装会话配置工具 `mem0_apply_setup`（一次性令牌、无密钥边界、先自测再写盘） · #78 自建 Server 分步引导、「让 DSH 帮我搭」、`mem0_apply_setup` `kind: "server"` 与 `health()` 真实 `memoryCount` 修复
 
 ### v0.5.2 — 2026-12-08
 
