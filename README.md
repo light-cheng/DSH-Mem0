@@ -323,7 +323,27 @@ Keys are referenced by name (`embedderApiKeyRef`, `llmApiKeyRef`) and looked up 
 | `llmReasoningEffort` | not sent | e.g. `"none"` to turn thinking off on gateways that support it |
 | `userId`, `agentId`, `translateMemories`, `captureStrataFolds` | | Plugin settings, as in the table below |
 
-**How it works.** Adds follow Mem0 2.2.1's V3 additive pipeline: the last 10 messages of the conversation scope, the 10 most similar memories, one LLM call with Mem0's own extraction prompt (copied verbatim, with "answer in the language of the input" on), then only ADD: new facts whose md5 matches an existing or another new fact are skipped. Adds of one user/agent run one after another. Search embeds the query, compares it with every stored vector (cosine, brute force; a few thousand memories take milliseconds) and drops scores below 0.1. Vectors are cached in memory; another DSH process writing the same file is noticed through SQLite's `data_version`. WAL mode and a 5 s busy timeout let several DSH profiles share the file. See [NOTICE](NOTICE) for what is derived from Mem0.
+**How it works.** Adds follow Mem0 2.2.1's V3 additive pipeline: the last 10 messages of the conversation scope, the 10 most similar memories, one LLM call with Mem0's own extraction prompt (copied verbatim, with "answer in the language of the input" on), then only ADD: new facts whose md5 matches an existing or another new fact are skipped. Adds of one user/agent run one after another. Search embeds the query, compares it with every stored vector (cosine, brute force; a few thousand memories take milliseconds), fuses exact-word FTS5 matches when `hybridSearch` is on, and drops scores below 0.1. Vectors are cached in memory; another DSH process writing the same file is noticed through SQLite's `data_version`. WAL mode and a 5 s busy timeout let several DSH profiles share the file. See [NOTICE](NOTICE) for what is derived from Mem0.
+
+<a id="optional-reranker"></a>
+**Optional reranker (off by default).** When you have thousands of memories and want second-stage cross-encoder precision, add a `reranker` block to `~/.dsh/mem0/oss.json` (or under `reranker` in the profile config; the profile overrides `oss.json` per field):
+
+```json
+{
+  "reranker": {
+    "enabled": true,
+    "provider": "openai",
+    "baseUrl": "http://127.0.0.1:8000/v1",
+    "model": "bge-reranker-v2-m3",
+    "apiKeyRef": "MEM0_RERANKER_API_KEY",
+    "timeoutMs": 5000
+  }
+}
+```
+
+- `provider`: `"openai"` (default; any OpenAI-compatible `/v1/rerank` service such as oMLX or vLLM, plus `"vllm"` / `"omlx"`) or `"cohere"` (Cohere `/v1/rerank`, defaults `baseUrl` to `https://api.cohere.com/v1` when omitted).
+- `apiKeyRef` / `apiKey`: prefer `apiKeyRef` (resolved through DSH credentials / environment via `resolveSecret` on each call). A literal `apiKey` in `oss.json` stays out of logs, errors, `config.reranker`, and `mem0_status`, and is never sent if the profile overrides `baseUrl` or `apiKeyRef`.
+- Behavior: disabled by default (zero extra calls or latency). When `enabled` is `true` and coarse search returns more than 1 candidate, `search()` fetches `Math.max(topK * 4, 20)` coarse candidates, sends them to `/v1/rerank` (`top_n: topK`), updates candidate scores with `relevance_score` before `importanceWeight` / `projectRecallBoost` / `linkedRecall` and token-budget trimming, and records `rerankMs` in `timings`. Any timeout (`timeoutMs`, default `5000` ms, bounded by remaining recall time), network error, non-200 status, or malformed JSON fails open: it logs a redacted warning and returns the coarse ranking without blocking the turn or tripping the circuit breaker.
 
 <a id="near-duplicate-check"></a>
 **Near-duplicate check (deviates from Mem0).** Upstream V3 additive only drops exact md5 duplicates, so one fact could be stored two or three times in one turn: once by `mem0_add`, once reworded by the automatic capture, and once more from the assistant's confirmation. The local backend now:
@@ -402,6 +422,7 @@ last recall: 10 results, 7019 ms (store open 0 ms · credential 0 ms · embeddin
 | credential | look up the embedder key in DSH credentials (none for a local server) | 0–5 ms |
 | embedding | the embedding request for the question | 10–100 ms when the model is loaded (Ollama on CPU: 50–300 ms); 1.5–3 s or more when it was unloaded |
 | search | SQLite vector scan and scoring | under 25 ms at 5000 memories (first search after start: up to about 100 ms) |
+| rerank | optional second-stage `/v1/rerank` call (shown only when enabled and > 1 candidate) | depends on local/cloud reranker; capped by `reranker.timeoutMs` (fail-open) |
 | inject | reorder and build the recall block | 0–2 ms |
 | other | time no step accounts for (DSH busy, the event loop held up) | 0–20 ms |
 
@@ -447,7 +468,8 @@ Then in DSH: restart it, wait a few seconds, ask a question that needs memory, a
 | `hygieneEnabled` | `true` | Enable memory hygiene |
 | `modelHygiene` | `true` | Hygiene asks the model currently set in DSH (billed to that provider, not in DSH usage statistics); `false` runs the script checks only |
 | `importanceWeight` | `0.2` | How much hygiene's importance reorders recall, 0–1 (0 = off) |
-| `hybridSearch` | `true` | Local backend: recall also matches the query's exact words (identifiers, file names, error codes) through SQLite FTS5 and lifts those memories; `false` = vector similarity only. See [docs/hybrid-search.md](docs/hybrid-search.md) |
+| `hybridSearch` | `true` | Local backend: recall also matches the query's exact words (identifiers, file names, error codes) through SQLite FTS5 and lifts those memories; `false` = vector similarity only. `mem0_status` reports its state (`hybrid search: ready` / `unavailable` / `disabled`). See [docs/hybrid-search.md](docs/hybrid-search.md) |
+| `reranker` | `{ enabled: false }` | Local backend: optional second-stage reranker (`enabled`, `provider`: `openai` / `cohere` / `vllm` / `omlx`, `baseUrl`, `model`, `apiKeyRef`, `apiKey`, `timeoutMs`: default `5000`); configurable in `oss.json` or the profile. See [Optional reranker](#optional-reranker) |
 | `linkedRecall` | `true` | Local backend: recall uses `memory_links` to pull in 1-hop linked memories within the token budget and boost the newer memory in semantically close linked pairs; `false` = ignore links during recall |
 | `projectRecallBoost` | `1.1` | Recall score factor for the current project's and session's memories, 1–2 (local backend) |
 | `hygieneIntervalDays` | `7` | Hygiene interval in days, 1–90 |
@@ -551,7 +573,7 @@ python3 -I scripts/mem0-extraction-fixture.py mem0ai-X.Y.Z-py3-none-any.whl
 |---|---|---|
 | Platform | Captured conversation text (user and assistant messages, redacted and truncated; with `captureStrataFolds`, also redacted dsh-strata fold summaries with metadata `via`, `fold`, `tier`), recall queries, `userId`/`agentId`, metadata `source`, `channel`, `session_id` | `https://api.mem0.ai` (or your `baseUrl`) |
 | Server | The same | Your self-hosted Mem0 server |
-| Local (OSS) | Conversation text and recalled queries to the extraction LLM; memory text and queries to the embedder | The endpoints in your `oss.json`; if those are cloud APIs (e.g. DeepSeek, OpenAI), the text goes there. Nothing else leaves the machine |
+| Local (OSS) | Conversation text and recalled queries to the extraction LLM; memory text and queries to the embedder (and candidate texts + query to the reranker when `reranker.enabled` is true) | The endpoints in your `oss.json`; if those are cloud APIs (e.g. DeepSeek, OpenAI, Cohere), the text goes there. Nothing else leaves the machine |
 | Memory translation (`translateMemories`, off by default) | Memory text shown on the settings page, up to the full list when the memory browser opens | DSH's current default model, which may be a cloud model |
 
 The working directory is not sent. With `backend: auto`, an inherited `MEM0_API_KEY` alone selects the Platform; check "backend choice" in `mem0_status` or the settings page.

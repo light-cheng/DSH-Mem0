@@ -304,12 +304,52 @@ test('health: store ok (sqlite), the old qdrant field, embedder dims, llm model'
   assert.equal(health.store.ok, true)
   assert.equal(health.store.kind, 'sqlite')
   assert.equal(health.store.schemaVersion, SCHEMA_VERSION)
+  assert.equal(health.store.ftsState, 'ready')
   assert.match(health.store.sqliteVersion, /^3\./)
   assert.deepEqual(health.qdrant, { ok: true, error: null })
   assert.equal(health.embedder.dimensions, VOCAB.length + 1)
   assert.deepEqual(health.llm, { configured: true, model: 'test-llm', error: null })
   assert.equal(client.status().running, true)
   assert.equal(client.status().store.kind, 'sqlite')
+})
+
+test('health reports store.ftsState for unavailable (no FTS5) and disabled (hybridSearch: false)', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-fts-health-'))
+  const file = path.join(dir, 'memory.sqlite')
+  const noFtsStore = new SqliteStore({ filePath: file, lexicalIndex: false })
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    return new Response(JSON.stringify({ data: body.input.map((text, index) => ({ index, embedding: embedText(text) })) }), { status: 200 })
+  }
+  const settings = {
+    storePath: file,
+    embedder: { provider: 'openai', baseUrl: 'http://127.0.0.1:18000/v1', model: 'test-embed', dims: undefined, apiKeyRef: '', apiKey: '' },
+    llm: { baseUrl: 'http://127.0.0.1:13425/v1', model: 'test-llm', apiKeyRef: '', apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
+    problems: [],
+  }
+  const unavailableClient = new Mem0NativeClient({
+    config: { backend: 'oss', userId: USER, agentId: AGENT },
+    store: noFtsStore,
+    loadSettings: () => settings,
+    fetchImpl,
+    warmUpOnStart: false,
+  })
+  const disabledClient = new Mem0NativeClient({
+    config: { backend: 'oss', userId: USER, agentId: AGENT, hybridSearch: false },
+    loadSettings: () => settings,
+    fetchImpl,
+    warmUpOnStart: false,
+  })
+  t.after(async () => {
+    await unavailableClient.dispose()
+    await disabledClient.dispose()
+    noFtsStore.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const unavailHealth = await unavailableClient.health()
+  assert.equal(unavailHealth.store.ftsState, 'unavailable')
+  const disabledHealth = await disabledClient.health()
+  assert.equal(disabledHealth.store.ftsState, 'disabled')
 })
 
 test('a missing LLM: infer:true is a config error, infer:false still works', async (t) => {
