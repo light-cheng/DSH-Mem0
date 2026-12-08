@@ -334,6 +334,8 @@ Keys are referenced by name (`embedderApiKeyRef`, `llmApiKeyRef`) and looked up 
 
 The activity record says how many facts were left out as near-duplicates and how many reply sentences were not sent. Platform and self-hosted server backends run their own pipeline and are unchanged (the reply filter applies to them too).
 
+**Links between memories (deviates from Mem0).** Mem0 2.2.1's extraction prompt asks the model which existing memories each new fact relates to (`linked_memory_ids`), but Mem0 itself never reads that answer. The local backend keeps it: a link is stored only when it names one of the memories shown to that extraction (by its position, as the prompt lists them, or by its id); anything else is dropped and counted in the activity record. Links live in the store's `memory_links` table (store schema 2; an older store is upgraded when it is opened, and an older plugin version then refuses the file as newer) and disappear with either memory. Nothing uses them yet; recall and memory hygiene will.
+
 **Changing the embedding model.** The store remembers which embedder (model and dimension) wrote its vectors. With another one configured, recall and capture stop with a clear `EMBEDDER_MISMATCH` configuration error instead of mixing vectors. Switch back, or save the new model with the setup wizard, which recomputes the vectors before switching. An empty store simply takes the new embedder.
 
 **Extraction failures.** When an answer is cut off (`finish_reason=length`), the capture is retried once with twice the output budget (up to 65536). An answer that is not JSON or empty is retried once; a refusal is not. A failed extraction records its `finish_reason`, output budget and token counts in the failure history and the Memory activity card (numbers only, never text). Extraction failures do not count toward the circuit breaker: the LLM answered, so pausing memory would not help.
@@ -445,6 +447,7 @@ Then in DSH: restart it, wait a few seconds, ask a question that needs memory, a
 | `hygieneEnabled` | `true` | Enable memory hygiene |
 | `modelHygiene` | `true` | Hygiene asks the model currently set in DSH (billed to that provider, not in DSH usage statistics); `false` runs the script checks only |
 | `importanceWeight` | `0.2` | How much hygiene's importance reorders recall, 0–1 (0 = off) |
+| `hybridSearch` | `true` | Local backend: recall also matches the query's exact words (identifiers, file names, error codes) through SQLite FTS5 and lifts those memories; `false` = vector similarity only. See [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `projectRecallBoost` | `1.1` | Recall score factor for the current project's and session's memories, 1–2 (local backend) |
 | `hygieneIntervalDays` | `7` | Hygiene interval in days, 1–90 |
 | `translateMemories` | `false` | Translate memory text on the settings page with the DSH default model (sends memory text to that model) |

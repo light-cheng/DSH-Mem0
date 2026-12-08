@@ -334,6 +334,8 @@ config:
 
 活动记录会写明有几条事实因为近重复没存、回复里有几句没送去抽取。Platform 和自建 server 后端用它们自己的流程，不受影响（回复过滤对它们同样生效）。
 
+**记忆之间的关联（偏离 Mem0 上游）。** Mem0 2.2.1 的抽取 prompt 会让模型标出每条新事实和哪些已有记忆相关（`linked_memory_ids`），但 Mem0 自己从不读这个回答。本地后端会保存它：只有指向本次抽取看到的已有记忆（按 prompt 里列出的序号，或按记忆 id）的关联才会保存，其余丢弃，并在活动记录里计数。关联存在 `memory_links` 表里（存储 schema 2；旧的存储文件在打开时自动升级，之后旧版插件会把它当作更新版本的文件而拒绝打开），任一条记忆删除时关联随之删除。目前还没有功能用到它们，之后召回和记忆巡检会用。
+
 **更换 embedding 模型。** 存储会记住写入向量的 embedding（模型和维度）。配置了另一个模型时，召回和保存会停下并给出明确的 `EMBEDDER_MISMATCH` 配置错误，而不是把两种向量混在一起。可以换回原模型，或在配置向导里保存新模型，保存时会先重算向量再切换。空存储会直接采用新模型。
 
 **抽取失败。** 回复被截断（`finish_reason=length`）时，这次保存会用加倍的输出上限（最多 65536）重试一次。回复不是 JSON 或为空时重试一次；模型拒答不重试。抽取失败会把 `finish_reason`、输出上限和 token 数记进失败历史和「记忆活动」卡片（只有数字，不含文本）。抽取失败不计入熔断：LLM 已经回答了，暂停记忆也没用。
@@ -445,6 +447,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `hygieneEnabled` | `true` | 是否启用记忆卫生巡检 |
 | `modelHygiene` | `true` | 巡检调用你当前在 DSH 配置的模型（费用记在该 provider 上，不计入 DSH 用量统计）；`false` 时只做脚本巡检 |
 | `importanceWeight` | `0.2` | 巡检评出的重要度对召回排序的影响，0–1（0 表示不用） |
+| `hybridSearch` | `true` | 本地后端：召回时也按原词匹配（函数名、文件名、错误码等，用 SQLite FTS5），命中的记忆排得更靠前；`false` 只用向量相似度。见 [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `projectRecallBoost` | `1.1` | 当前项目和会话记忆的召回分数系数，1–2（本地后端） |
 | `hygieneIntervalDays` | `7` | 巡检间隔天数，1–90 |
 | `translateMemories` | `false` | 用 DSH 默认模型在设置页翻译记忆（会把记忆原文发给该模型） |
