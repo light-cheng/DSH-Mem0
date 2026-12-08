@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { FTS_META_KEY, FTS_TABLE, HYBRID_ALPHA, SqliteStore, ftsPhrase, lexicalScore, lexicalTerms } from '../lib/store-sqlite.js'
+import { FTS_META_KEY, FTS_TABLE, HYBRID_ALPHA, SCHEMA_VERSION, SqliteStore, ftsPhrase, lexicalScore, lexicalTerms } from '../lib/store-sqlite.js'
 import { resolveConfig } from '../lib/config.js'
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
@@ -110,7 +110,7 @@ test('backfill: a store written before the index (no memories_fts) is indexed on
   assert.equal(ftsIds(store, '缓存失').length, 1)
   db = new DatabaseSync(file, { readOnly: true })
   assert.equal(db.prepare('SELECT value FROM meta WHERE key = ?').get(FTS_META_KEY).value, 'ok')
-  assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, '1')
+  assert.equal(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get().value, String(SCHEMA_VERSION))
   db.close()
 })
 
