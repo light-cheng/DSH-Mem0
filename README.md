@@ -527,8 +527,15 @@ node scripts/smoke-native.mjs
 # chat model and embedder, in a temporary HOME; prints calls, tokens and actions.
 node scripts/smoke-hygiene.mjs
 
-# Has mem0ai released a version whose prompts or pipeline differ from 2.2.1?
+# Has mem0ai released a version whose prompts, helpers or add/search pipeline
+# differ from the reference in scripts/mem0-upstream.json? (needs python3;
+# the weekly workflow opens a PR for prompts/helpers, an issue for the pipeline)
 npm run upstream
+
+# Regenerate the upstream layer from a mem0ai wheel (ast only, nothing run):
+# lib/mem0-upstream.generated.js, scripts/mem0-upstream.json, the fixture
+python3 -I scripts/mem0-codegen.py mem0ai-X.Y.Z-py3-none-any.whl
+python3 -I scripts/mem0-extraction-fixture.py mem0ai-X.Y.Z-py3-none-any.whl
 ```
 
 ## Privacy and data
