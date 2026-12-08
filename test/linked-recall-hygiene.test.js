@@ -372,7 +372,8 @@ test('MemoryMaintenance.notePartitionWrites & runPartitionLight: triggers at thr
   const maintenance = new MemoryMaintenance({ client, config, state, llm, awaitModel: false })
   t.after(() => maintenance.dispose())
 
-  // 1. Before any confirmed manual run (lastRunAt is null): light pass respects preview gate (dryRun: true -> deletes nothing).
+  // 1. Before any confirmed manual run (lastRunAt is null): light pass respects preview gate (dryRun: true -> deletes nothing
+  // and must NOT advance the partition's real watermark).
   const previewLight = await maintenance.runPartitionLight(`project:${p1}`)
   assert.equal(previewLight.dryRun, true)
   assert.equal(previewLight.partition, `project:${p1}`)
@@ -380,14 +381,19 @@ test('MemoryMaintenance.notePartitionWrites & runPartitionLight: triggers at thr
   assert.equal(previewLight.deleted, 0)
   assert.ok(store.get('p1-a'), 'preview gate must prevent deletion before first manual run')
 
-  // 2. Seed a confirmed lastRunAt (simulating an earlier confirmed run) with an old global watermark.
   const saved = state.read() ?? {}
   const scopeKey = Object.keys(saved.scopes)[0]
+  const previewPart = saved.scopes[scopeKey].hygiene.partitions[`project:${p1}`]
+  assert.equal(previewPart.watermark, null, 'dryRun light pass must not advance partition watermark')
+  assert.equal(previewPart.lastRunAt, null, 'dryRun light pass must not record real lastRunAt')
+  assert.ok(previewPart.previewAt, 'dryRun light pass records previewAt')
+
+  // 2. Seed a confirmed lastRunAt (simulating an earlier confirmed run) WITHOUT resetting `partitions`:
+  // the previously previewed memories must still be reviewed and cleaned on the next real light pass.
   saved.scopes[scopeKey].hygiene = {
     ...(saved.scopes[scopeKey].hygiene ?? {}),
     lastRunAt: '2026-12-01T12:00:00.000Z',
     reviewWatermark: { version: '2026-12-01T12:00:00.000Z', id: '' },
-    partitions: {},
   }
   state.write(saved)
 
@@ -397,13 +403,16 @@ test('MemoryMaintenance.notePartitionWrites & runPartitionLight: triggers at thr
   assert.equal(maintenance.notePartitionWrites({ scope: 'project', projectId: p1 }, 1), true)
   if (maintenance.running) await maintenance.running
 
-  // p1-a was deleted as superseded by p1-b; p2-a was untouched; global reviewWatermark did NOT move!
+  // p1-a was deleted as superseded by p1-b; p2-a was untouched; global reviewWatermark did NOT move;
+  // partition watermark DID advance on the real pass!
   assert.equal(store.get('p1-a'), null)
   assert.ok(store.get('p1-b'))
   assert.ok(store.get('p2-a'))
   const afterState = state.read().scopes[scopeKey].hygiene
   assert.equal(afterState.reviewWatermark.version, '2026-12-01T12:00:00.000Z')
   assert.equal(afterState.partitions[`project:${p1}`].added, 0)
+  assert.ok(afterState.partitions[`project:${p1}`].watermark?.version, 'real light pass advances partition watermark')
+  assert.ok(afterState.partitions[`project:${p1}`].lastRunAt, 'real light pass records lastRunAt')
 
   // 3. hygienePartitionThreshold: 0 disables triggering.
   const disabled = new MemoryMaintenance({
