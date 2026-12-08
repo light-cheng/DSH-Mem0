@@ -157,6 +157,7 @@
 同时安装 [dsh-slate](https://www.npmjs.com/package/@lightcheng/dsh-slate) 时，DSH-Mem0 给它的看板提供项目背景，并保存你在看板上存入的里程碑：
 
 - **`mem0Context` 服务（版本 1）。** 只读服务，其他插件用 `ctx.get('mem0Context')` 取。只有本地后端且开启按项目分区（并且 Mem0 开着）时，`available()` 才为真；Platform 或服务器后端为假，Slate 会隐藏依赖它的内容。`projectOf({ session | sessionId | cwd })` 只用 DSH-Mem0 已经查过的项目结果回答（不跑 git），返回 `{ projectId, name, kind, aliases }`，名字和输入框旁的项目标签一致；`undefined` 表示还没查过。`projectBackground(projectId, { maxChars })` 返回该项目的记忆摘要（`{ text, items, updatedAt }`），已脱敏，不含路径和远程地址，截到 `maxChars`（默认 600，上限 1200）；没有摘要、摘要已过期或摘要功能关闭时返回 `null`。`accepts()` 说明是否接收里程碑。所有方法都同步执行，不读文件，不抛错。DSH-Mem0 重载或停止时，服务随之撤下。
+- **`mem0Recall` 服务（版本 1）。** 异步只读检索服务（`ctx.get('mem0Recall')`），供 Slate 可选的规则学习流程使用，不改动 `mem0Context` v1 的同步、无 I/O 约定。`capabilities()`（同步、不读文件、不抛错）返回 `{ search, topics: false, maxLimit: 20, maxChars: 6000, origin: true, excludedPurposes: ['dsh-slate/'] }`（仅本地后端且开启按项目分区时 `search` 为真；其他后端或停用时服务依然注册，方便调用方区分「当前不可用」与「插件版本过旧」）。`search({ projectId, query?, limit?, maxChars?, includeGlobal?, signal? })` 永不 reject（返回 `{ available: true, items }` 或 `{ available: false, reason }`），严格限定在该项目及其已记录的别名分区内（仅 `includeGlobal: true` 时加入全局）；传入 `query` 时执行 FTS5 + 向量混合检索，否则按 `updatedAt` 倒序列出；强制 `limit <= 20`、单条 ≤ 500 字符、总计 ≤ 6000 字符和 3 秒超时；并对返回文本做密钥、召回标签与绝对路径脱敏（主目录替换为 `~`、宿主临时目录替换为 `[tmp]`、其他绝对路径替换为 `[path]`，保留项目相对路径和命令）。每条结果附带 `origin`（`user`、`extracted`、`slate`、`slate-learning`、`other`）和可选 `provenance`：`mem0_add` 写入标记 `origin: "user"`，自动保存标记 `origin: "extracted"`，巡检合并会保留 Slate 来源标记。
 - **里程碑（`captureSlateMilestones`，默认开启）。** 你在 Slate 里对通过验证的里程碑点「存入记忆」时，Slate 发出 `slate/milestone-accepted`。DSH-Mem0 再脱敏一次，原样（不经过抽取，`infer: false`）写进该项目的分区，metadata 为 `source: "dsh"`、`via: "dsh-slate"`、`session`，巡检会像对待其他自动保存一样处理它。同一会话、同一时间只存一次。版本不对、字段超长、或者项目不在库里的事件，直接丢弃，不报错。写入成功或失败都会显示在输入框状态和「最近活动」卡片里。需要本地后端并开启按项目分区，和自动保存互不影响。
 
 ### 「联动」卡片
@@ -325,7 +326,7 @@ config:
 | `llmReasoningEffort` | 不发送 | 例如 `"none"`，在支持的网关上关闭思考 |
 | `userId`、`agentId`、`translateMemories`、`captureStrataFolds` | | 插件设置，见下方总表 |
 
-**工作方式。** 写入遵循 Mem0 2.2.1 的 V3 追加式流程：取该对话范围最近 10 条消息和最相似的 10 条记忆，用 Mem0 自己的抽取 prompt（逐字复制，开启「按输入语言回答」）调用一次 LLM，然后只做 ADD：md5 与已有记忆或同批新事实相同的会跳过。同一用户/agent 的写入依次执行。检索时把查询向量化，与所有已存向量逐一比较（余弦，暴力检索；几千条记忆只要几毫秒），在开启 `hybridSearch` 时融合 FTS5 精确词匹配，丢掉低于 0.1 的分数。向量缓存在内存里；另一个 DSH 进程写了同一个文件时，通过 SQLite 的 `data_version` 发现。WAL 模式和 5 秒 busy timeout 让多个 DSH profile 可以共用这个文件。哪些部分来自 Mem0 见 [NOTICE](NOTICE)。
+**工作方式。** 写入遵循 Mem0 2.2.1 的 V3 追加式流程：取该对话范围最近 10 条消息和最相似的 10 条记忆，用 Mem0 自己的抽取 prompt（逐字复制，开启「按输入语言回答」）调用一次 LLM，然后只做 ADD：md5 与已有记忆或同批新事实相同的会跳过。同一用户/agent 的写入依次执行。检索时把查询向量化，与所有已存向量逐一比较（余弦，暴力检索；几千条记忆只要几毫秒），在开启 `hybridSearch` 时融合 FTS5 精确词匹配，丢掉低于 0.1 的分数。向量缓存在内存里；另一个 DSH 进程写了同一个文件时，通过 SQLite 的 `data_version` 发现并经 `memory_changelog` 增量同步（大批量变更或重算向量时回退全量重载）。WAL 模式和 5 秒 busy timeout 让多个 DSH profile 可以共用这个文件。哪些部分来自 Mem0 见 [NOTICE](NOTICE)。
 
 <a id="optional-reranker"></a>
 **可选 Rerank 精排（默认关闭）。** 当记忆达到数千条、希望在粗排之上提升精细语义匹配度时，可以在 `~/.dsh/mem0/oss.json` 增加 `reranker` 配置块（也可写在 profile 配置的 `reranker` 下，profile 字段优先于 `oss.json`）：

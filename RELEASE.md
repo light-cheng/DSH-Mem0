@@ -16,6 +16,54 @@ Before tagging a release, besides CI on all three platforms:
 - **Simulated crash recovery (W3).** With the plugin set up and run once, stop DSH, move `cordis.patch.yml` to `cordis.patch.yml.bak-<Date.now()>` and write `[]` in its place (what *Disable third-party plugins, back up the profile patch and restart* does), then start DSH. Expected: the settings page and `mem0_status` name the backup file; memory still works with the same store, user and embedder (filled from `dsh_mem0`); **Restore dsh-mem0 settings from the backup** writes back the dsh-mem0 entry only (diff: no other entry appears) and the notice goes away. Do it twice: once with the plugin switched off and on again before the crash (the backup's entry then has `disabled: false`; after the restore the patch has no `disabled` line for it, which DSH treats the same), and once with `disabled: true` written into the backup's dsh-mem0 entry by hand (after the restore the settings come back and the plugin is switched off: its settings page goes away and the plugin's page shows the component as off). A `name: dsh-mem0` line in the restored entry is DSH's own (its settings editor adds it to a new entry).
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 
+### v0.5.2 — 2026-12-08
+
+A patch release. Local recall is sharper and smarter: exact-word FTS5 hybrid search, memory links stored from extraction and used in recall and hygiene, per-partition lightweight hygiene, an optional second-stage reranker, and incremental cross-process vector-cache sync. The local setup wizard can now ask DSH to install a local embedding service, self-hosted server mode gains project partitions, pinning and importance via metadata, and Mem0 adds the `mem0Recall` v1 service and origin tracking for dsh-slate, alongside backup-restore and hygiene fixes.
+
+Memories, partitions and saved settings stay as they are. **Local OSS users:** opening `memory.sqlite` upgrades its schema in place from version 1 to version 2 (adding `memory_links`); an older plugin version (0.5.1 or earlier) cannot open a schema-2 file. Platform and self-hosted server users have nothing to migrate.
+
+#### Upgrading from 0.5.1
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Local SQLite store upgrades to schema 2 automatically on first open** (adding `memory_links`, backfilling the `memories_fts` FTS5 index, and creating `memory_changelog` triggers). No memories are altered. If you want to keep a way to roll back to 0.5.1, copy `~/.dsh/mem0/memory.sqlite` before starting 0.5.2, because 0.5.1 refuses schema-2 stores (`schema_newer`).
+3. **New local-backend defaults:** hybrid search (`hybridSearch: true`), link-aware recall (`linkedRecall: true`), and per-partition lightweight hygiene (`hygienePartitionThreshold: 20`, which obeys the same first-run preview gate as weekly hygiene) are on by default. The optional reranker (`reranker.enabled`) is **off** by default.
+
+#### What changes for you
+
+**Local recall and store**
+
+- **Hybrid recall: exact words plus vector similarity** (`hybridSearch`, on by default). Alongside vectors, the local SQLite store now maintains an FTS5 trigram index (`memories_fts`, kept current by triggers) with a `LIKE` path for short terms such as two-character Chinese words or short codes. Identifiers, file paths, error codes, version numbers and PR numbers are lifted onto the cosine scale instead of being blurred by embeddings, while queries with no lexical match keep their exact cosine scores. Fails open to vector-only if FTS5/trigram is unavailable or a query fails. `mem0_status`, `mem0_check` and the settings status route now report `hybrid search: ready` / `unavailable` / `disabled` / `error` (`store.ftsState`).
+- **Memory links in extraction, recall and hygiene** (`linkedRecall`, on by default). Extraction now keeps the `linked_memory_ids` returned by Mem0's prompt in `memory_links` (schema 2; links cascade when either memory is deleted; only links naming memories shown to that extraction are stored). Recall boosts corroborated linked hits, boosts the newer memory in a semantically close linked pair (cosine ≥ 0.72, so recent corrections outrank the older facts they update), and pulls in 1-hop linked context within the remaining token budget. Hygiene groups same-partition linked memories together for review and re-points external links onto the merged memory before deleting its sources.
+- **Per-partition lightweight hygiene** (`hygienePartitionThreshold`, default `20`, `0` = off). When a single partition accumulates 20 newly written memories, a lightweight hygiene pass reviews only that partition's recent entries (up to 24 memories and 3 model calls, no backlog) without waiting for the full weekly interval or advancing the global watermark. Before you confirm one manual hygiene run, it stays in preview mode without advancing the partition's watermark.
+- **Optional second-stage reranker** (`reranker`, off by default). Local backend users can configure an OpenAI-compatible (`/v1/rerank`, including oMLX and vLLM) or Cohere (`/v1/rerank`) reranker in `~/.dsh/mem0/oss.json` or the profile config (preferring `apiKeyRef` in DSH credentials; keys are redacted everywhere). When enabled and coarse search returns more than one candidate, it reranks `max(topK * 4, 20)` coarse candidates before importance/project/link weights and token-budget trimming, records `rerank` latency in recall timings, and fails open to the coarse ranking on timeout or error without tripping the circuit breaker.
+- **Incremental cross-process vector-cache sync.** When another DSH process writes to the shared `memory.sqlite`, the in-memory vector cache now syncs only the changed memory IDs through `memory_changelog` triggers (up to 500 entries; falling back to a full reload on large batches or re-embedding) instead of reloading the entire table on every small write.
+
+**Local setup wizard**
+
+- **"Let DSH install it" on the local model page.** When **Detect local services** finds no local embedding server running, the wizard now offers **Let DSH install it**. A dialog lets you pick a workspace and model, opens a new DSH conversation and sends an install prompt at once (asking which local service and embedding model you want — Ollama + bge-m3 recommended — while keeping DSH's own command approvals; falls back to copying the prompt if DSH cannot open a session). Returning to the settings page automatically re-detects local services (for up to 30 minutes, at most once every 5 seconds) and fills in the found service and model (preferring `bge-m3`); you still press Test and Save.
+
+**Self-hosted server mode**
+
+- **Project partitions, pinning and importance on self-hosted servers.** `backend: server` now supports project partitions (`ProjectResolver`, `projectRecallBoost`), `mem0_pin` and hygiene importance weighting (`importanceWeight`) by storing `dsh_scope`, `dsh_project_id`, `dsh_session_id`, `dsh_pinned` and `dsh_importance` in Mem0 `metadata` and filtering candidates client-side. Mem0 Platform mode is unchanged. Because it relies on the Mem0 REST API, listing operations remain subject to the 1,000-memory single-page cap and do not include local SQLite features (`memory_links` or FTS5 hybrid search).
+
+**Works with dsh-slate**
+
+- **`mem0Recall` v1 service and memory origin tracking.** Mem0 now registers the asynchronous read-only `mem0Recall` (version 1) service for Slate's optional rule-learning workflow, leaving `mem0Context` v1's synchronous no-I/O contract unchanged and never hooking `llm/stream`. `capabilities()` reports supported limits and `excludedPurposes: ['dsh-slate/']`; `search()` isolates strictly to the requested project and its recorded aliases (adding global only when `includeGlobal: true`), runs hybrid search or `updatedAt`-descending listing within strict count (`<= 20`), per-item (`<= 500` chars), total (`<= 6000` chars) and 3 s timeout limits, and sanitizes secrets, recall delimiters and absolute/home/temp paths while keeping project-relative paths and commands. Memories now track `origin` (`user` for `mem0_add`, `extracted` for auto-capture, `slate` / `slate-learning` preserved across hygiene merges), and `via` / `origin` / `purpose` are reserved metadata keys that tools cannot spoof.
+
+**Fixes**
+
+- **Crash-recovery restore keeps the plugin's on/off switch and handles duplicate entries.** Restoring `dsh-mem0` settings from a `cordis.patch.yml.bak-*` backup now also puts the entry's own `disabled` switch back through DSH's plugin manager, and when a backup holds more than one `id: dsh-mem0` entry (for example after a marketplace toggle appended a second row), it composes `config` and `disabled` the way DSH does (last setting wins) instead of reading a stale first entry.
+- **Dry-run lightweight partition hygiene keeps its watermark intact.** Preview runs before the first confirmed manual hygiene pass no longer advance a partition's watermark or `lastRunAt`, preventing unreviewed memories from being skipped once real hygiene passes begin.
+
+#### Other changes
+
+- Upstream `mem0ai` maintenance: `scripts/mem0-codegen.py` generates `lib/mem0-upstream.generated.js` and `scripts/mem0-upstream.json` from a `mem0ai` wheel with AST inspection only (nothing executed); extraction fixtures are now version-neutral (`test/fixtures/mem0-extraction.json`); the weekly upstream check workflow automatically opens a PR for generated prompt/helper updates while keeping issues for pipeline changes.
+- For other plugins and testing: `mem0Recall` v1 is always registered (even when disabled or on non-OSS backends) so callers can check `capabilities().search` instead of guessing plugin age; `SqliteStore.list` adds optional `orderBy: 'updated_at'`; `GET /dsh-mem0/gui/status` adds `store.ftsState`; `DSH_MEM0_PROBE_CANDIDATES` appends localhost probe targets after built-in ports for testing.
+
+#### Included PRs
+
+#65 local model "Let DSH install it", shared assist framework, restore `disabled` switch · #66 store `linked_memory_ids` (`memory_links`, schema 2) · #67 hybrid recall (FTS5 trigram + vector) with fail-open · #68 upstream `mem0ai` codegen and PR workflow · #69 restore backup with duplicate `dsh-mem0` entries · #70 link-aware recall & hygiene, per-partition lightweight hygiene · #71 incremental vector-cache sync via `memory_changelog` · #72 optional rerank stage and `ftsState` status reporting · #73 server mode partitions, pin and importance via metadata · #74 preserve partition watermark on dryRun lightweight hygiene · #75 `mem0Recall` v1 service and origin tracking for DSH-Slate
+
 ### v0.5.1 — 2026-12-04
 
 A patch release. Mem0 now works together with dsh-slate: it keeps the milestones you save on Slate's board and gives the board a project background. A new **Works with** card on the Settings tab shows whether dsh-slate and dsh-strata are linked. The settings page works again on DSH 0.2.3, and a few smaller fixes. Nothing to migrate: memories, partitions and saved settings stay as they are.
@@ -299,6 +347,54 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **profile patch 回归检查。** 在隔离 profile 里做（临时 `HOME` 和 `DSH_HOME`，默认工作区按测试隔离笔记事先固定，`MEM0_DIR` 指向临时目录，`MEM0_TELEMETRY=false`，测试 user id）。先预置一份 `cordis.patch.yml`，里面要有：一行注释；dsh-mem0 块，含一个未知键和一个退役键（`pythonPath`），带行尾注释；另一个插件的块；宿主设置（`locale`、`ui-theme`）。然后依次做：装、启用、在插件设置页改一项并保存、组件关再开、卸载、重装、重启，每一步之后都 diff 一次 patch。预期：只有设置页保存会改 dsh-mem0 块，而且只删掉 schema 外的键（和块内注释）；其他地方一律不变。保存后 `oss.json` 的 `dsh_mem0` 段有关键设置、没有 key，`oss.json` 其余内容不变。
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
+
+### v0.5.2 — 2026-12-08
+
+小版本更新。本地召回更准也更聪明：新增 FTS5 精确词 + 向量混合检索、抽取阶段保存记忆关联并在召回与巡检中利用、按分区触发轻量巡检、可选的二阶段 Rerank 精排，以及多进程增量向量缓存同步。本地配置向导的本地模型页新增「让 DSH 帮我装」；自建 Server 模式通过 `metadata` 支持项目分区、置顶与重要度；面向 dsh-slate 新增 `mem0Recall` v1 服务与记忆来源追踪，另有备份恢复和巡检边界修复。
+
+记忆、分区和已保存的设置都保持不变。**本地 OSS 用户请注意：** 首次打开 `memory.sqlite` 时，数据库 schema 会就地从版本 1 升级到版本 2（新增 `memory_links` 表）；旧版插件（0.5.1 及更早版本）无法打开 schema 2 的文件。Platform 和自建 Server 用户无需迁移。
+
+#### 从 0.5.1 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **本地 SQLite 存储在首次打开时自动升级到 schema 2**（新增 `memory_links` 表、回填 `memories_fts` FTS5 索引并建立 `memory_changelog` 触发器）。已有记忆不会被改动；如果你希望保留回退到 0.5.1 的余地，请在启动 0.5.2 前先备份 `~/.dsh/mem0/memory.sqlite`，因为 0.5.1 会拒绝打开 schema 2 存储（`schema_newer`）。
+3. **本地后端新功能的默认状态：** 混合检索（`hybridSearch: true`）、关联召回（`linkedRecall: true`）和按分区轻量巡检（`hygienePartitionThreshold: 20`，与周巡检共用首次手动确认前的预览保护）均默认开启；可选 Rerank 精排（`reranker.enabled`）默认**关闭**。
+
+#### 有什么变化
+
+**本地召回与存储**
+
+- **混合召回：精确词匹配 + 向量相似度**（`hybridSearch`，默认开启）。本地 SQLite 存储现在除向量外，还通过触发器维护一张 FTS5 trigram 索引（`memories_fts`），并对两字中文词、短代码等短词走 `LIKE` 路径。函数名、文件路径、错误码、版本号和 PR 编号不再被向量模糊掉，命中的记忆会在余弦分数刻度上获得提权；没有字面命中的查询保持原来的余弦分数不变。若运行环境不支持 FTS5/trigram 或查询异常，自动 fail-open 退回纯向量检索。`mem0_status`、`mem0_check` 与设置页状态接口现在会报告其状态（`hybrid search: ready` / `unavailable` / `disabled` / `error`，对应 `store.ftsState`）。
+- **记忆关联贯穿抽取、召回与巡检**（`linkedRecall`，默认开启）。事实抽取现在把 Mem0 prompt 返回的 `linked_memory_ids` 存进 `memory_links` 表（schema 2；仅保存指向本次抽取可见记忆的关联，任一条记忆删除时级联清理）。召回时，互相印证的关联命中会获得加权；语义接近（余弦 ≥ 0.72）的关联记忆对中，较新的记忆会获得加权（让最新更正排在旧事实前面）；剩余 token 预算内还会拉入 1-hop 关联记忆。巡检时，同分区内有关联的记忆会被分到同一组审阅，合并删除源记忆前会把外部关联改指到合并后的新记忆。
+- **按分区轻量巡检**（`hygienePartitionThreshold`，默认 `20`，设为 `0` 关闭）。单个分区累计新增 20 条记忆后，会自动触发一次只看该分区近期条目的轻量巡检（最多审阅 24 条、调用模型 3 次、不扫存量），不必等到每周全量巡检，也不改动全局水位线。在首次手动确认巡检之前，它同样保持只预览、不推进该分区水位线。
+- **可选的二阶段 Rerank 精排**（`reranker`，默认关闭）。本地后端可在 `~/.dsh/mem0/oss.json` 或 profile 配置中开启 OpenAI 兼容（`/v1/rerank`，支持本地 oMLX / vLLM）或 Cohere（`/v1/rerank`）精排服务（优先通过 `apiKeyRef` 从 DSH 凭据读取密钥，全程脱敏）。开启且粗排候选数大于 1 时，会先取 `max(topK * 4, 20)` 条粗排候选做精排，再叠加重要度 / 项目 / 关联权重与 token 预算裁剪；召回耗时明细会显示「精排」耗时；超时或出错时 fail-open 回退粗排结果，不阻塞对话，也不计入熔断。
+- **多进程向量缓存增量同步。** 当另一个 DSH 进程写入共享的 `memory.sqlite` 时，内存向量缓存现在通过 `memory_changelog` 触发器只增量同步发生变化的记忆 ID（最多 500 条变更；大批量改动或重算向量时自动回退全量重载），不再因为少量写入就重读整张表。
+
+**本地配置向导**
+
+- **本地模型页新增「让 DSH 帮我装」。** 点「探测本地服务」发现本机没有运行中的 embedding 服务时，向导现在会给出「让 DSH 帮我装」入口：先弹窗选择工作区和模型，确认后新开 DSH 会话并直接发出安装提示词（由会话先问你想装哪个本地服务和模型，推荐 Ollama + bge-m3，同时完整保留 DSH 自身的命令批准机制；宿主不支持开会话时退回复制提示词）。回到设置页后，向导会自动重新探测（30 分钟内，最多每 5 秒一次）并自动填入找到的服务与模型（优先 `bge-m3`），测试和保存仍由你确认。
+
+**自建 Server 模式**
+
+- **自建 Server 支持项目分区、置顶与重要度。** `backend: server` 现在通过在 Mem0 `metadata` 中保存 `dsh_scope`、`dsh_project_id`、`dsh_session_id`、`dsh_pinned` 和 `dsh_importance` 并在客户端过滤候选集，支持按项目分区（`ProjectResolver`、`projectRecallBoost`）、`mem0_pin` 以及巡检重要度权重（`importanceWeight`）。Mem0 Platform 模式保持不变。受限于 Mem0 REST 接口，列表类操作仍受单页 1000 条上限限制，也不包含本地 SQLite 的 `memory_links` 与 FTS5 混合检索。
+
+**和 dsh-slate 联动**
+
+- **新增 `mem0Recall` v1 服务与记忆来源追踪。** Mem0 现为 Slate 可选的规则学习流程注册异步只读服务 `mem0Recall`（版本 1），不改动 `mem0Context` v1 的同步、无 I/O 约定，也不挂载 `llm/stream`。`capabilities()` 返回能力上限与 `excludedPurposes: ['dsh-slate/']`；`search()` 严格限定在目标项目及其已记录的别名分区内（仅 `includeGlobal: true` 时包含全局），按是否传入 `query` 执行混合检索或按 `updatedAt` 倒序列出，强制条数（≤ 20）、单条字符（≤ 500）、总字符（≤ 6000）与 3 秒超时限制，并对密钥、召回标签及绝对/主目录/临时路径脱敏（保留项目相对路径和命令）。写入记忆现已追踪来源 `origin`（`mem0_add` 为 `user`，自动保存为 `extracted`，巡检合并时保留 `slate` / `slate-learning` 来源），`via` / `origin` / `purpose` 列入保留 metadata 字段以防工具伪造。
+
+**修复**
+
+- **崩溃恢复保留插件启停开关，并正确合并重复条目。** 从 `cordis.patch.yml.bak-*` 恢复 `dsh-mem0` 设置时，现在会同时通过 DSH 插件管理器恢复条目本身的 `disabled` 开关；当备份里存在多条 `id: dsh-mem0` 条目（例如商店开关追加了第二条）时，按 DSH 自身规则逐字段合并（以最后一次设置为准），不再误读过时的第一条。
+- **轻量分区巡检在预览模式下不再推进水位线。** 首次手动确认巡检前的 dryRun 预览不再推进分区的审阅水位线或 `lastRunAt`，避免开启正式巡检后跳过此前未执行的记忆。
+
+#### 其他变化
+
+- 上游 `mem0ai` 同步基础设施：`scripts/mem0-codegen.py` 仅通过 Python AST 解析 `mem0ai` wheel（不执行任何代码）生成 `lib/mem0-upstream.generated.js` 和 `scripts/mem0-upstream.json`；抽取测试夹具改为版本无关的 `test/fixtures/mem0-extraction.json`；每周上游巡检工作流在生成层 prompt/辅助函数变更时自动开 PR，流程变更仍走 issue。
+- 给其他插件与测试：`mem0Recall` v1 在任何后端或停用状态下都会注册，方便调用方通过 `capabilities().search` 区分「不可用」与「插件版本过旧」；`SqliteStore.list` 新增可选 `orderBy: 'updated_at'`；`GET /dsh-mem0/gui/status` 新增 `store.ftsState`；`DSH_MEM0_PROBE_CANDIDATES` 可在内置端口后追加本机测试探测地址。
+
+#### 包含的 PR
+
+#65 本地模型页「让 DSH 帮我装」、共用辅助框架与恢复 `disabled` 开关 · #66 保存抽取返回的 `linked_memory_ids`（`memory_links`，schema 2） · #67 本地混合召回（FTS5 trigram + 向量，fail-open） · #68 上游 `mem0ai` 代码生成与 PR 工作流 · #69 恢复含多条 `dsh-mem0` 条目的备份 · #70 召回与巡检利用记忆关联、按分区轻量巡检 · #71 基于 `memory_changelog` 的向量缓存增量同步 · #72 可选 Rerank 精排与 `ftsState` 状态上报 · #73 自建 Server 模式经 metadata 支持分区、置顶与重要度 · #74 修复 dryRun 轻量分区巡检推进水位线 · #75 面向 DSH-Slate 的 `mem0Recall` v1 服务与来源追踪
 
 ### v0.5.1 — 2026-12-04
 
