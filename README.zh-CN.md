@@ -323,7 +323,27 @@ config:
 | `llmReasoningEffort` | 不发送 | 例如 `"none"`，在支持的网关上关闭思考 |
 | `userId`、`agentId`、`translateMemories`、`captureStrataFolds` | | 插件设置，见下方总表 |
 
-**工作方式。** 写入遵循 Mem0 2.2.1 的 V3 追加式流程：取该对话范围最近 10 条消息和最相似的 10 条记忆，用 Mem0 自己的抽取 prompt（逐字复制，开启「按输入语言回答」）调用一次 LLM，然后只做 ADD：md5 与已有记忆或同批新事实相同的会跳过。同一用户/agent 的写入依次执行。检索时把查询向量化，与所有已存向量逐一比较（余弦，暴力检索；几千条记忆只要几毫秒），丢掉低于 0.1 的分数。向量缓存在内存里；另一个 DSH 进程写了同一个文件时，通过 SQLite 的 `data_version` 发现。WAL 模式和 5 秒 busy timeout 让多个 DSH profile 可以共用这个文件。哪些部分来自 Mem0 见 [NOTICE](NOTICE)。
+**工作方式。** 写入遵循 Mem0 2.2.1 的 V3 追加式流程：取该对话范围最近 10 条消息和最相似的 10 条记忆，用 Mem0 自己的抽取 prompt（逐字复制，开启「按输入语言回答」）调用一次 LLM，然后只做 ADD：md5 与已有记忆或同批新事实相同的会跳过。同一用户/agent 的写入依次执行。检索时把查询向量化，与所有已存向量逐一比较（余弦，暴力检索；几千条记忆只要几毫秒），在开启 `hybridSearch` 时融合 FTS5 精确词匹配，丢掉低于 0.1 的分数。向量缓存在内存里；另一个 DSH 进程写了同一个文件时，通过 SQLite 的 `data_version` 发现。WAL 模式和 5 秒 busy timeout 让多个 DSH profile 可以共用这个文件。哪些部分来自 Mem0 见 [NOTICE](NOTICE)。
+
+<a id="optional-reranker"></a>
+**可选 Rerank 精排（默认关闭）。** 当记忆达到数千条、希望在粗排之上提升精细语义匹配度时，可以在 `~/.dsh/mem0/oss.json` 增加 `reranker` 配置块（也可写在 profile 配置的 `reranker` 下，profile 字段优先于 `oss.json`）：
+
+```json
+{
+  "reranker": {
+    "enabled": true,
+    "provider": "openai",
+    "baseUrl": "http://127.0.0.1:8000/v1",
+    "model": "bge-reranker-v2-m3",
+    "apiKeyRef": "MEM0_RERANKER_API_KEY",
+    "timeoutMs": 5000
+  }
+}
+```
+
+- `provider`：`"openai"`（默认；支持任意 OpenAI 兼容 `/v1/rerank` 接口，含本地 oMLX / vLLM，也可填 `"vllm"` / `"omlx"`）或 `"cohere"`（Cohere `/v1/rerank`，未填 `baseUrl` 时默认 `https://api.cohere.com/v1`）。
+- `apiKeyRef` / `apiKey`：优先使用 `apiKeyRef`（每次请求经 DSH 凭据 / 环境变量的 `resolveSecret` 读取）。`oss.json` 中的明文 `apiKey` 不会进入日志、报错、`config.reranker` 或 `mem0_status`；若 profile 覆盖了 `baseUrl` 或 `apiKeyRef`，`oss.json` 的明文 key 绝不会发往新地址。
+- 行为说明：默认关闭（零额外请求和延迟）。仅当 `enabled` 为 `true` 且粗排候选数大于 1 时，先取 `Math.max(topK * 4, 20)` 条粗排候选，经 `/v1/rerank`（`top_n: topK`）精排并用 `relevance_score` 更新分数，再由调用方叠加 `importanceWeight` / `projectRecallBoost` / `linkedRecall` 与 token 预算裁剪；耗时记入 `timings.rerankMs`。任何超时（`timeoutMs` 默认 `5000` ms，受限于召回剩余预算）、网络错误、非 200 响应或格式异常均 **fail-open**：脱敏记录日志并回退粗排结果，不阻塞对话，也不计入熔断。
 
 <a id="near-duplicate-check"></a>
 **近重复检查（偏离 Mem0 上游）。** 上游 V3 additive 只按 md5 去掉完全相同的事实，所以同一轮里一条事实可能被存两三次：`mem0_add` 存一次，自动保存换个说法再存一次，助手的确认回复又被抽出一次。本地后端现在：
@@ -402,6 +422,7 @@ last recall: 10 results, 7019 ms (store open 0 ms · credential 0 ms · embeddin
 | credential（凭据查询） | 在 DSH 凭据里查 embedding 的 key（本地服务没有） | 0–5 ms |
 | embedding | 把问题向量化的那次请求 | 模型已加载时 10–100 ms（Ollama 走 CPU：50–300 ms）；模型被卸载过则 1.5–3 秒或更久 |
 | search（SQLite 检索和打分） | SQLite 向量扫描和打分 | 5000 条时 25 ms 以内（启动后第一次最多约 100 ms） |
+| rerank（精排） | 可选的 `/v1/rerank` 精排调用（仅启用且候选 > 1 时出现） | 取决于本地或云端 rerank 服务；受 `reranker.timeoutMs` 上限控制（fail-open） |
 | inject（生成注入块） | 重新排序、生成召回块 | 0–2 ms |
 | other（其他） | 各步之外的时间（DSH 忙、事件循环被占） | 0–20 ms |
 
@@ -447,7 +468,8 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `hygieneEnabled` | `true` | 是否启用记忆卫生巡检 |
 | `modelHygiene` | `true` | 巡检调用你当前在 DSH 配置的模型（费用记在该 provider 上，不计入 DSH 用量统计）；`false` 时只做脚本巡检 |
 | `importanceWeight` | `0.2` | 巡检评出的重要度对召回排序的影响，0–1（0 表示不用） |
-| `hybridSearch` | `true` | 本地后端：召回时也按原词匹配（函数名、文件名、错误码等，用 SQLite FTS5），命中的记忆排得更靠前；`false` 只用向量相似度。见 [docs/hybrid-search.md](docs/hybrid-search.md) |
+| `hybridSearch` | `true` | 本地后端：召回时也按原词匹配（函数名、文件名、错误码等，用 SQLite FTS5），命中的记忆排得更靠前；`false` 只用向量相似度。`mem0_status` 会展示状态（`hybrid search: ready` / `unavailable` / `disabled`）。见 [docs/hybrid-search.md](docs/hybrid-search.md) |
+| `reranker` | `{ enabled: false }` | 本地后端：可选的二阶段精排（`enabled`、`provider`：`openai` / `cohere` / `vllm` / `omlx`、`baseUrl`、`model`、`apiKeyRef`、`apiKey`、`timeoutMs` 默认 `5000`），可配在 `oss.json` 或 profile 中。见[可选 Rerank 精排](#optional-reranker) |
 | `linkedRecall` | `true` | 本地后端：召回时利用 `memory_links` 在 token 预算内拉入 1-hop 关联记忆，并对语义接近的关联对里较新的那条加权；`false` 表示召回时忽略关联 |
 | `projectRecallBoost` | `1.1` | 当前项目和会话记忆的召回分数系数，1–2（本地后端） |
 | `hygieneIntervalDays` | `7` | 巡检间隔天数，1–90 |
@@ -549,7 +571,7 @@ python3 -I scripts/mem0-extraction-fixture.py mem0ai-X.Y.Z-py3-none-any.whl
 |---|---|---|
 | Platform | 捕获的对话文本（用户和助手消息，已脱敏并截断；开启 `captureStrataFolds` 时还有脱敏后的 dsh-strata 折叠摘要，元数据带 `via`、`fold`、`tier`）、召回查询、`userId`/`agentId`、元数据 `source`、`channel`、`session_id` | `https://api.mem0.ai`（或你的 `baseUrl`） |
 | Server | 同上 | 你自建的 Mem0 服务器 |
-| 本地（OSS） | 对话文本和召回查询发给抽取 LLM；记忆文本和查询发给 embedding | `oss.json` 里配置的接口；如果它们是云端 API（如 DeepSeek、OpenAI），文本会发到那里。除此之外不离开本机 |
+| 本地（OSS） | 对话文本和召回查询发给抽取 LLM；记忆文本和查询发给 embedding（开启 `reranker.enabled` 时，查询和粗排候选文本发给 reranker） | `oss.json` 里配置的接口；如果它们是云端 API（如 DeepSeek、OpenAI、Cohere），文本会发到那里。除此之外不离开本机 |
 | 记忆翻译（`translateMemories`，默认关闭） | 设置页上显示的记忆原文，打开记忆库时最多是整个列表 | DSH 当前默认模型，可能是云端模型 |
 
 不会发送工作目录。`backend: auto` 下，仅凭继承来的 `MEM0_API_KEY` 就会选择 Platform；可在 `mem0_status` 或设置页查看「后端选择依据」。

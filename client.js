@@ -272,6 +272,7 @@ window.__ModuleLoader__.load({
       timingStep_credentialMs: 'key lookup',
       timingStep_embedMs: 'embedding',
       timingStep_searchMs: 'SQLite search',
+      timingStep_rerankMs: 'rerank',
       timingStep_injectMs: 'build block',
       timingStep_otherMs: 'other',
       recallSlowEmbed: 'Most of the time went to the embedding model. A local model may have been unloaded: see "Slow recall" in the README.',
@@ -1139,6 +1140,7 @@ window.__ModuleLoader__.load({
       timingStep_credentialMs: '凭据查询',
       timingStep_embedMs: 'embedding',
       timingStep_searchMs: 'SQLite 检索和打分',
+      timingStep_rerankMs: '精排',
       timingStep_injectMs: '生成注入块',
       timingStep_otherMs: '其他',
       recallSlowEmbed: '大部分时间花在 embedding 模型上。本地模型可能已被卸载，见 README 的「召回慢」。',
@@ -2418,7 +2420,7 @@ window.__ModuleLoader__.load({
       return lines
     }
 
-    const TIMING_STEPS = ['openMs', 'credentialMs', 'embedMs', 'searchMs', 'injectMs', 'otherMs']
+    const TIMING_STEPS = ['openMs', 'credentialMs', 'embedMs', 'searchMs', 'rerankMs', 'injectMs', 'otherMs']
 
     /** A recall's step times as one line (lib/memory-lifecycle.js recallTimings). */
     function recallTimingLine(t, timings) {
