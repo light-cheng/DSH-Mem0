@@ -364,6 +364,35 @@ test('restore: the entry\'s on/off switch comes back through DSH\'s plugin manag
   assert.equal(client.enablementText(en, 'same', true), '')
 })
 
+// Two `id: dsh-mem0` entries (a marketplace "on" switch appended a bare
+// `disabled: false` row, and DSH's settings page then saved into it): DSH
+// takes `config` whole from the last entry that has one, and the last
+// `disabled`. Restore must read the same, not the stale first entry.
+test('restore: a backup with two dsh-mem0 entries reads them the way DSH composes them', () => {
+  const twoWithConfig = parseYaml([
+    '- id: dsh-mem0',
+    '  name: dsh-mem0',
+    '  config:',
+    '    backend: oss',
+    '    recallTopK: 9',
+    '- id: bot',
+    '  disabled: true',
+    '- id: dsh-mem0',
+    '  disabled: false',
+    '  config:',
+    '    backend: oss',
+    `    userId: ${TEST_USER}`,
+    '    includeSubagents: true',
+    '',
+  ].join('\n'))
+  assert.deepEqual(mem0EntryOf(twoWithConfig), { found: true, config: { backend: 'oss', userId: TEST_USER, includeSubagents: true }, disabled: false, entries: 2 })
+  // Right after the switch, before any settings save: the later row has no config.
+  const bareSwitch = parseYaml('- id: dsh-mem0\n  name: dsh-mem0\n  disabled: true\n  config: {backend: oss}\n- id: dsh-mem0\n  disabled: false\n')
+  assert.deepEqual(mem0EntryOf(bareSwitch), { found: true, config: { backend: 'oss' }, disabled: false, entries: 2 })
+  // One entry: unchanged shape, no `entries`.
+  assert.deepEqual(mem0EntryOf(parseYaml('- id: dsh-mem0\n  config: {backend: oss}\n')), { found: true, config: { backend: 'oss' } })
+})
+
 test('restore: a backup without a dsh-mem0 entry, and one that cannot be parsed', (t) => {
   const dir = tempDir(t)
   fs.writeFileSync(path.join(dir, 'cordis.patch.yml.bak-1764000000000'), '- id: locale\n  config: {preference: en}\n')
