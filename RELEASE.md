@@ -17,6 +17,30 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.5.4 — 2026-12-09
+
+A patch release focused on local embedding model cold starts (such as Ollama `bge-m3` loading on Windows / 4 GB VRAM GPUs). Local cold starts now have a dedicated timeout independent of `timeoutMs`, start-up warm-up retries once on timeout and is visible in diagnostics, and background capture automatically retries once when a first-write cold-start embedding times out so the first memory is not lost.
+
+No breaking changes and nothing to migrate: SQLite schema stays on version 2, and existing configurations, partitions and memories remain untouched.
+
+#### Upgrading from 0.5.3
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Existing local OSS setups:** `embedderColdStartTimeoutMs` defaults to `90000` ms (90 s) automatically; if your local model takes longer than 90 s on first load, raise it under **Settings › Advanced** (or via `mem0_setting_set`) up to `300000` ms without raising `timeoutMs`.
+
+#### What changes for you
+
+**Local embedder cold-start resilience (#80)**
+
+- **Dedicated cold-start timeout (`embedderColdStartTimeoutMs`, default 90 s).** Raised the first-embedding floor from 60 s to 90 s and decoupled it from `timeoutMs` (range `1000–300000` ms). Applies only to start-up `warmUp()` and the first embedding step of a write for local / Ollama embedders; cloud embedders and post-LLM `factsEmbedMs` keep `timeoutMs` (30 s). Configurable under **Settings › Advanced** (`oss: true`) and via `mem0_setting_set`.
+- **Observable & retryable start-up warm-up.** `warmUp()` now uses `embedderColdStartTimeoutMs` and automatically retries once on `ETIMEDOUT`, recording `attempts` in `lastWarmUp`. Both `mem0_check status` and `mem0_status` now display `embedder warm-up at start` (with attempt count when retried).
+- **Safe one-time background capture retry on first-embed cold-start timeout.** When the first embedding step of a local/Ollama write times out—strictly before any LLM call or SQLite write—background capture automatically retries once instead of dropping the turn. When the retry succeeds, the earlier timeout is marked recovered so no open failure remains and the circuit breaker stays closed. Non-first embeddings, LLM timeouts, and cloud/REST timeouts are never retried.
+- **Clear cold-start UI copy & diagnosis advice.** While retrying, the activity card shows *"Embedding model may still be loading; retrying once"* instead of a raw timeout; persistent cold-start timeouts point specifically to `embedderColdStartTimeoutMs` and `embedderKeepAlive`.
+
+#### Included PRs
+
+#81 local embedder cold-start timeout (`embedderColdStartTimeoutMs`), warm-up observability & retry, background capture auto-retry on first-embed timeout, and cold-start UI copy (Fixes #80)
+
 ### v0.5.3 — 2026-12-08
 
 A patch release. AI install sessions can now finish wiring up Mem0 for you through a one-time token-gated `mem0_apply_setup` tool (with strict no-secret boundaries and self-test before writing), self-hosted server mode gets a two-path guided setup with test-before-save probing and "Let DSH set it up", and self-hosted server `health()` now reports the real memory count instead of capping at 1.
@@ -390,6 +414,30 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.5.4 — 2026-12-09
+
+小版本更新，重点解决本地嵌入模型冷启动超时问题（例如 Windows / 4 GB 显存 GPU 上 Ollama 首次加载 `bge-m3` 超过 60 秒导致首条记忆写入失败）。本地冷启动现拥有独立于 `timeoutMs` 的超时配置，启动预热支持超时后自动重试且可在诊断状态中查看，后台自动捕获在首次冷启动嵌入超时后会自动重试一次，避免第一条记忆丢失或残留未恢复失败记录。
+
+无破坏性变更，无需迁移：SQLite 数据库 schema 保持版本 2 不变，原有配置、分区与记忆均不受影响。
+
+#### 从 0.5.3 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **已有本地 OSS 配置的用户：** `embedderColdStartTimeoutMs` 会自动使用默认值 `90000` 毫秒（90 秒）；如果本机模型首次加载超过 90 秒，可在「**设置 › 高级**」中（或通过 `mem0_setting_set`）单独调高至最多 `300000` 毫秒，不影响普通请求超时 `timeoutMs`。
+
+#### 有什么变化
+
+**本地嵌入模型冷启动容错（#80）**
+
+- **独立本地冷启动超时 `embedderColdStartTimeoutMs`（默认 90 秒）。** 将写入首次向量化与启动预热的默认冷启动下限从 60 秒提升至 90 秒，并与 `timeoutMs` 解耦（范围 `1000–300000` 毫秒）。仅对本地 / Ollama embedder 的启动 `warmUp()` 和每次写入第一步嵌入生效；云端 embedder 与 LLM 抽取后的 `factsEmbedMs` 仍严格使用 `timeoutMs`（30 秒）。支持在设置页「高级」折叠区（仅本地 OSS 显示）与 `mem0_setting_set` 中配置。
+- **启动预热 `warmUp()` 可观测且支持超时重试。** `warmUp()` 改用 `embedderColdStartTimeoutMs`，若发生 `ETIMEDOUT` 会在后台自动再试一次并在 `lastWarmUp` 中记录重试次数；`mem0_check status` 与 `mem0_status` 现统一展示 `embedder warm-up at start` 状态（含重试次数）。
+- **后台自动捕获首次冷启动超时自动重试一次。** 当本地 / Ollama 写入的第一步嵌入超时（此时尚未调用 LLM，也未写入 SQLite，不存在重复写入风险）时，后台 `capture` 会自动重试一次；重试成功后前置超时自动标为已恢复，不再留下 open failure，也不会丢掉第一条记忆；若连续两次仍失败则按原规则计入熔断。后段嵌入、LLM 超时以及云端 / Server 超时绝不重试。
+- **冷启动重试文案与诊断建议。** 自动重试期间状态卡片显示「嵌入模型正在加载，正在自动重试一次」，不再直接显示生硬的超时报错；若仍撞上冷启动上限，诊断建议会明确指向 `embedderColdStartTimeoutMs` 与 `embedderKeepAlive`。
+
+#### 包含的 PR
+
+#81 本地嵌入冷启动超时（`embedderColdStartTimeoutMs`）、启动预热可观测与重试、后台 capture 首次冷启动超时自动重试与提示文案（Fixes #80）
 
 ### v0.5.3 — 2026-12-08
 
