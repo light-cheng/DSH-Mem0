@@ -231,6 +231,8 @@ window.__ModuleLoader__.load({
       embedderKeepAliveHint: 'Local backend with Ollama: how long Ollama keeps the embedding model loaded, e.g. 30m, 2h, -1 (always). Empty = Ollama default (5m). Default 30m.',
       addTimeoutMs: 'Write timeout (ms)',
       addTimeoutMsHint: 'Timeout for storing memories, which may run LLM fact extraction, 1000–600000.',
+      embedderColdStartTimeoutMs: 'Local embedder cold-start timeout (ms)',
+      embedderColdStartTimeoutMsHint: 'Local backend: timeout for start-up warm-up and the first embedding of a write while a local model (e.g. Ollama bge-m3) loads, 1000–300000. Default 90000.',
       enabled: 'Enable Mem0 memory',
       enabledHint: 'Turn the whole plugin off without uninstalling it.',
       save: 'Save settings',
@@ -281,6 +283,7 @@ window.__ModuleLoader__.load({
       captureNoFacts: 'No new facts extracted (nothing worth keeping, or already known)',
       captureEvents: 'added {add}, updated {update}, deleted {delete}',
       retryPending: 'Not delivered; retrying once',
+      retryPendingColdStart: 'Embedding model may still be loading; retrying once',
       retryPendingExtraction: 'LLM answer unusable ({reason}); retrying once',
       retryPendingBudget: 'LLM answer cut off at its output limit; retrying once with max_tokens {tokens}',
       extractStatsOutput: 'output {completion}/{max} tokens',
@@ -751,9 +754,11 @@ window.__ModuleLoader__.load({
       adviceTimeout: 'The call timed out. Saves are limited by Write timeout, recall by Recall timeout, other requests by Request timeout; if the service is just slow, raise the one that applies.',
       adviceTimeoutBudget: 'A save gets {budget} s in all (Write timeout, addTimeoutMs). Earlier steps used {prior} s ({slowest} took {slowestSec} s), leaving {step} only {limit} s, and it was cut off when that ran out. Find out why the earlier step was slow; raising the timeout only hides it.',
       adviceTimeoutLimit: '{step} ran for {elapsed} s and hit its {limit} s limit ({settingLabel}, {setting}). If the service is just slow, raise that setting.',
+      adviceTimeoutColdStart: 'Local embedding model cold start ran for {elapsed} s and hit its {limit} s limit ({settingLabel}, {setting}). Raise this setting if first-load takes longer, and keep embedderKeepAlive long enough to avoid repeated reloads.',
       timeoutSetting_addTimeoutMs: 'Write timeout',
       timeoutSetting_timeoutMs: 'Request timeout',
       timeoutSetting_recallTimeoutMs: 'Recall timeout',
+      timeoutSetting_embedderColdStartTimeoutMs: 'Local embedder cold-start timeout',
       writeStep_storeMs: 'reading the store',
       writeStep_embedMs: 'embedding',
       writeStep_llmKeyMs: 'the LLM key lookup',
@@ -1178,6 +1183,8 @@ window.__ModuleLoader__.load({
       embedderKeepAliveHint: '本地后端用 Ollama 时：Ollama 把 embedding 模型留在内存里多久，例如 30m、2h、-1（一直保留）。留空则用 Ollama 默认的 5m。默认 30m。',
       addTimeoutMs: '写入超时（毫秒）',
       addTimeoutMsHint: '保存记忆的超时，写入时可能要调用 LLM 抽取事实，1000–600000。',
+      embedderColdStartTimeoutMs: '本地嵌入冷启动超时（毫秒）',
+      embedderColdStartTimeoutMsHint: '本地后端：启动预热与每次写入首次向量化的冷启动上限（用于加载 Ollama bge-m3 等本地模型），不影响普通请求，1000–300000。默认 90000。',
       enabled: '启用 Mem0 记忆',
       enabledHint: '关闭整个插件但保留安装。',
       save: '保存设置',
@@ -1228,6 +1235,7 @@ window.__ModuleLoader__.load({
       captureNoFacts: '没有抽取到新内容（不值得记，或已经记过）',
       captureEvents: '新增 {add}，更新 {update}，删除 {delete}',
       retryPending: '未送达，正在重试一次',
+      retryPendingColdStart: '嵌入模型正在加载，正在自动重试一次',
       retryPendingExtraction: 'LLM 回复不可用（{reason}），正在重试一次',
       retryPendingBudget: 'LLM 回复达到输出上限被截断，正在以 max_tokens {tokens} 重试一次',
       extractStatsOutput: '输出 {completion}/{max} token',
@@ -1698,9 +1706,11 @@ window.__ModuleLoader__.load({
       adviceTimeout: '调用超时了。保存受「写入超时」控制，召回受「召回超时」控制，其它请求受「请求超时」控制；如果只是服务慢，可以调高对应的那一项。',
       adviceTimeoutBudget: '这次保存总共只能用 {budget} 秒（设置里的「写入超时」addTimeoutMs）。前面的步骤已经用了 {prior} 秒（最慢的是{slowest}，{slowestSec} 秒），留给{step}的只有 {limit} 秒，到点就被中断了。应该先查前面那步为什么慢，调高超时只能掩盖问题。',
       adviceTimeoutLimit: '{step}用了 {elapsed} 秒，达到上限 {limit} 秒（设置里的「{settingLabel}」{setting}）。如果只是服务慢，可以调高这一项。',
+      adviceTimeoutColdStart: '本地嵌入模型冷启动用了 {elapsed} 秒，达到上限 {limit} 秒（设置里的「{settingLabel}」{setting}）。如果首次加载模型较慢，可以调高这一项，并确认 embedderKeepAlive 足够长以减少反复冷启动。',
       timeoutSetting_addTimeoutMs: '写入超时',
       timeoutSetting_timeoutMs: '请求超时',
       timeoutSetting_recallTimeoutMs: '召回超时',
+      timeoutSetting_embedderColdStartTimeoutMs: '本地嵌入冷启动超时',
       writeStep_storeMs: '读取记忆库',
       writeStep_embedMs: '向量化',
       writeStep_llmKeyMs: '读取 LLM 的 key',
@@ -2262,6 +2272,7 @@ window.__ModuleLoader__.load({
       'timeoutMs',
       'recallTimeoutMs',
       'addTimeoutMs',
+      'embedderColdStartTimeoutMs',
       'profileBudgetTokens',
       'memoryBudgetTokens',
       'storeSafetyLimit',
@@ -2301,6 +2312,7 @@ window.__ModuleLoader__.load({
       'timeoutMs',
       'recallTimeoutMs',
       'addTimeoutMs',
+      'embedderColdStartTimeoutMs',
       'captureTurnDedupThreshold',
       'embedderKeepAlive',
       'captureFilter',
@@ -2339,6 +2351,7 @@ window.__ModuleLoader__.load({
         timeoutMs: Number(value?.timeoutMs ?? 30000),
         recallTimeoutMs: Number(value?.recallTimeoutMs ?? 5000),
         addTimeoutMs: Number(value?.addTimeoutMs ?? 120000),
+        embedderColdStartTimeoutMs: Number(value?.embedderColdStartTimeoutMs ?? 90000),
         captureTurnDedupThreshold: Number(value?.captureTurnDedupThreshold ?? 0.93),
         embedderKeepAlive: typeof value?.embedderKeepAlive === 'string' ? value.embedderKeepAlive : '30m',
         captureFilter: value?.captureFilter === 'off' ? 'off' : 'heuristic',
@@ -2615,11 +2628,13 @@ window.__ModuleLoader__.load({
         lines.push(failureCauseLabel(t, { cause: 'extraction', reason: record.extractReason, extract: record.extractStats }))
       }
       if (record.retry === 'pending') {
-        lines.push(record.retryReason !== 'extraction'
-          ? t('retryPending')
-          : Number.isInteger(record.retryMaxTokens)
-            ? template(t('retryPendingBudget'), { tokens: record.retryMaxTokens })
-            : template(t('retryPendingExtraction'), { reason: t(`extractReason_${record.extractReason || 'not_json'}`) }))
+        lines.push(record.retryReason === 'embed-cold-start'
+          ? t('retryPendingColdStart')
+          : record.retryReason !== 'extraction'
+            ? t('retryPending')
+            : Number.isInteger(record.retryMaxTokens)
+              ? template(t('retryPendingBudget'), { tokens: record.retryMaxTokens })
+              : template(t('retryPendingExtraction'), { reason: t(`extractReason_${record.extractReason || 'not_json'}`) }))
       }
       if (record.retry === 'saved') lines.push(t('retrySaved'))
       if (record.retry === 'failed') lines.push(t('retryFailed'))
@@ -4455,7 +4470,7 @@ window.__ModuleLoader__.load({
       return params ? { hint, action, diagnose, params } : { hint, action, diagnose }
     }
 
-    const TIMEOUT_SETTINGS = ['addTimeoutMs', 'timeoutMs', 'recallTimeoutMs']
+    const TIMEOUT_SETTINGS = ['addTimeoutMs', 'timeoutMs', 'recallTimeoutMs', 'embedderColdStartTimeoutMs']
     // The steps inside a write's budget (projectMs and queueMs come before it).
     const WRITE_TIMING_STEPS = ['storeMs', 'embedMs', 'llmKeyMs', 'llmMs', 'factsEmbedMs']
     /** Earlier steps shorter than this did not use the budget up. */
@@ -4486,7 +4501,7 @@ window.__ModuleLoader__.load({
       const prior = WRITE_TIMING_STEPS.filter((key) => Number.isFinite(timings[key]) && timings[key] >= 0).map((key) => [key, timings[key]])
       const priorMs = prior.reduce((sum, [, ms]) => sum + ms, 0)
       const step = failure?.step || 'store'
-      if (setting !== 'timeoutMs' && limit < budget && priorMs >= NOTABLE_PRIOR_MS) {
+      if (setting !== 'timeoutMs' && setting !== 'embedderColdStartTimeoutMs' && limit < budget && priorMs >= NOTABLE_PRIOR_MS) {
         const [slowest, slowestMs] = prior.reduce((best, entry) => (entry[1] > best[1] ? entry : best))
         const embedding = slowest === 'embedMs' || slowest === 'factsEmbedMs'
         return {
@@ -4496,7 +4511,7 @@ window.__ModuleLoader__.load({
         }
       }
       return {
-        hint: 'adviceTimeoutLimit',
+        hint: setting === 'embedderColdStartTimeoutMs' ? 'adviceTimeoutColdStart' : 'adviceTimeoutLimit',
         action: 'settings',
         params: { step, limit: adviceSeconds(limit), elapsed: adviceSeconds(Number.isFinite(failure?.stepElapsedMs) ? failure.stepElapsedMs : limit), setting: setting ?? 'addTimeoutMs' },
       }
@@ -6697,6 +6712,7 @@ window.__ModuleLoader__.load({
       timeoutMs: { kind: 'number', label: 'timeoutMs', hint: 'timeoutMsHint' },
       recallTimeoutMs: { kind: 'number', label: 'recallTimeoutMs', hint: 'recallTimeoutMsHint' },
       addTimeoutMs: { kind: 'number', label: 'addTimeoutMs', hint: 'addTimeoutMsHint' },
+      embedderColdStartTimeoutMs: { kind: 'number', label: 'embedderColdStartTimeoutMs', hint: 'embedderColdStartTimeoutMsHint', oss: true },
       captureTurnDedupThreshold: { kind: 'number', label: 'captureTurnDedupThreshold', hint: 'captureTurnDedupThresholdHint', oss: true },
       embedderKeepAlive: { kind: 'text', label: 'embedderKeepAlive', hint: 'embedderKeepAliveHint', trim: true, oss: true },
       userId: { kind: 'text', label: 'userId' },
@@ -7493,7 +7509,7 @@ window.__ModuleLoader__.load({
       identity: ['userId', 'agentId'],
       recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'captureStrataFolds', 'captureSlateMilestones'],
       recallCaptureFields: ['captureFilter', 'recallTopK', 'memoryBudgetTokens', 'importanceWeight', 'projectRecallBoost', 'captureMaxChars'],
-      advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
+      advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'embedderColdStartTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
       hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled'],
       hygieneFields: ['profileBudgetTokens', 'storeSafetyLimit', 'hygieneIntervalDays'],
     }

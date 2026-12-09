@@ -153,6 +153,8 @@ test('allow-list: no key, credential, backend, store or identity field; values a
   assert.equal(validateSetting('embedderBaseUrl', 'http://127.0.0.1:11434/v1/').value, 'http://127.0.0.1:11434/v1')
   assert.match(validateSetting('embedderModel', 'a b; rm -rf').error, /model name/)
   assert.equal(validateSetting('embedderKeepAlive', '2h').value, '2h')
+  assert.equal(validateSetting('embedderColdStartTimeoutMs', '120000').value, 120000)
+  assert.match(validateSetting('embedderColdStartTimeoutMs', 500).error, /embedderColdStartTimeoutMs/)
   assert.equal(validateSetting('captureFilter', 'OFF').value, 'off')
   for (const spec of Object.values(SETTING_FIELDS)) assert.ok(['profile', 'wizard'].includes(spec.via))
 })
@@ -181,8 +183,11 @@ test('mem0_check on the local backend: a wrong model name is found, the model li
   // The llm target names the LLM's server and model, not the embedder's.
   const llm = await runCheck(ctx, runtime, { target: 'llm' }, { fetchImpl: embedFetch() })
   assert.match(llm, /^mem0_check llm: \{"component":"llm","at":"embed\.example\.test","model":"test-llm"/)
+  runtime.client = { status: () => ({ lastWarmUp: { at: '2026-12-08T15:40:00.000Z', ok: false, ms: 90123, attempts: 2, error: 'request timed out after 90000 ms' } }) }
   const status = await runCheck(ctx, runtime, { target: 'status' })
   assert.match(status, /backend: oss/)
+  assert.match(status, /embedderColdStartTimeoutMs: 90000/)
+  assert.match(status, /embedder warm-up at start: failed after 90123 ms \(2 attempts\): request timed out/)
   assert.match(status, /embedder: openai wrong-embed at embed\.example\.test/)
   assert.equal(status.includes(KEY), false)
 })
