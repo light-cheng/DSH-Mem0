@@ -99,7 +99,7 @@ test('activity details: skip reasons, circuit time left and cause, extraction co
 
 test('a stored extraction failure names its reason (zh and en)', () => {
   const { failureSummary, zh, en } = loadClient().exports.__test__
-  const failure = { kind: 'capture', component: 'llm', provider: 'openai', endpoint: '127.0.0.1:64451', step: 'llm_extract', cause: 'extraction', reason: 'not_json', message: 'm' }
+  const failure = { kind: 'capture', component: 'llm', provider: 'openai', endpoint: '127.0.0.1:18080', step: 'llm_extract', cause: 'extraction', reason: 'not_json', message: 'm' }
   assert.match(failureSummary(tFor(zh), failure), /LLM 抽取失败: 回复不是 JSON/)
   assert.match(failureSummary(tFor(en), failure), /LLM extraction failed: answer was not JSON/)
   for (const reason of ['not_json', 'empty', 'truncated', 'refusal']) {

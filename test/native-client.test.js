@@ -33,7 +33,7 @@ function setup(t, { llm, dims, embedModel = 'test-embed', provider = 'openai', a
   const settings = {
     storePath: file,
     embedder: { provider, baseUrl: provider === 'ollama' ? 'http://127.0.0.1:11434' : 'http://127.0.0.1:18000/v1', model: embedModel, dims: undefined, apiKeyRef, apiKey: '' },
-    llm: { baseUrl: 'http://127.0.0.1:13425/v1', model: 'test-llm', apiKeyRef: llmKeyRef, apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
+    llm: { baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-llm', apiKeyRef: llmKeyRef, apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
     problems: [],
   }
   const fetchImpl = async (url, init) => {
@@ -230,7 +230,7 @@ test('an LLM that answers HTTP 429 is an llm auth failure with its endpoint', as
   const error = await client.add([{ role: 'user', content: 'x' }]).catch((value) => value)
   assert.equal(error.status, 429)
   assert.equal(classifyFailure(error), 'auth')
-  assert.deepEqual(attributeFailure(error, { backend: 'oss' }), { component: 'llm', step: 'llm_extract', provider: 'openai', endpoint: '127.0.0.1:13425' })
+  assert.deepEqual(attributeFailure(error, { backend: 'oss' }), { component: 'llm', step: 'llm_extract', provider: 'openai', endpoint: '127.0.0.1:18080' })
 })
 
 test('keys come from the credential lookup by reference name, never into messages', async (t) => {
@@ -324,7 +324,7 @@ test('health reports store.ftsState for unavailable (no FTS5) and disabled (hybr
   const settings = {
     storePath: file,
     embedder: { provider: 'openai', baseUrl: 'http://127.0.0.1:18000/v1', model: 'test-embed', dims: undefined, apiKeyRef: '', apiKey: '' },
-    llm: { baseUrl: 'http://127.0.0.1:13425/v1', model: 'test-llm', apiKeyRef: '', apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
+    llm: { baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-llm', apiKeyRef: '', apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
     problems: [],
   }
   const unavailableClient = new Mem0NativeClient({

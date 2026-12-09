@@ -435,7 +435,7 @@ test('local backend: SQLite errors are vector_store failures with a short code',
 
 test('OSS hybrid: cloud LLM latency, 429 and 5xx are llm failures', () => {
   const rateLimited = sidecarFailure(
-    { error: "Error code: 429 - {'error': {'message': 'Rate limit reached'}}", component: 'llm', step: 'llm_extract', provider: 'openai', endpoint: '127.0.0.1:3425' },
+    { error: "Error code: 429 - {'error': {'message': 'Rate limit reached'}}", component: 'llm', step: 'llm_extract', provider: 'openai', endpoint: '127.0.0.1:18080' },
     '/add',
   )
   assert.equal(classifyFailure(rateLimited), 'auth')
@@ -449,8 +449,8 @@ test('OSS hybrid: cloud LLM latency, 429 and 5xx are llm failures', () => {
   assert.equal(classifyFailure(slow), 'timeout')
 
   // Our own timeout during extraction.
-  const aborted = new ProviderError('LLM at 127.0.0.1:3425: request timed out after 120000 ms', {
-    component: 'llm', step: 'llm_extract', provider: 'openai', endpoint: '127.0.0.1:3425', code: 'ETIMEDOUT',
+  const aborted = new ProviderError('LLM at 127.0.0.1:18080: request timed out after 120000 ms', {
+    component: 'llm', step: 'llm_extract', provider: 'openai', endpoint: '127.0.0.1:18080', code: 'ETIMEDOUT',
   })
   assert.equal(classifyFailure(aborted), 'timeout')
   assert.equal(attributeFailure(aborted, { backend: 'oss' }).component, 'llm')
@@ -594,7 +594,7 @@ test('an unusable extraction answer is cause "extraction" with a readable reason
       component: 'llm',
       step: 'llm_extract',
       provider: 'openai',
-      endpoint: '127.0.0.1:64451',
+      endpoint: '127.0.0.1:18080',
     }
     const error = Object.assign(sidecarFailure(body, '/add'), { status: 502, code: 'LLM_EXTRACT_FAILED' })
     assert.equal(error.extractReason, reason)

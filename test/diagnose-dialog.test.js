@@ -74,9 +74,9 @@ function find(node, type) {
 }
 
 const CATALOG = {
-  default: { provider: 'magpie', model: 'auto/deepseek-v4.1-flash' },
+  default: { provider: 'local-gateway', model: 'deepseek-chat' },
   groups: [
-    { id: 'magpie', name: 'Magpie', models: [{ id: 'auto/deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash' }, { id: 'auto/other', name: 'Other' }] },
+    { id: 'local-gateway', name: 'Local Gateway', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat (Gateway)' }, { id: 'other-model', name: 'Other' }] },
     { id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] },
   ],
   failures: [],
@@ -137,12 +137,12 @@ test('dialog options: the diagnosis workspace first, the user\'s own by title; D
     { value: 'ws-b', label: 'beta' },
   ])
   const models = await client.diagnoseModelOptions(host)
-  assert.equal(models.defaultKey, 'magpie/auto/deepseek-v4.1-flash')
-  assert.deepEqual(plain(models.options.map((option) => option.value)), ['magpie/auto/deepseek-v4.1-flash', 'magpie/auto/other', 'deepseek/deepseek-chat'])
+  assert.equal(models.defaultKey, 'local-gateway/deepseek-chat')
+  assert.deepEqual(plain(models.options.map((option) => option.value)), ['local-gateway/deepseek-chat', 'local-gateway/other-model', 'deepseek/deepseek-chat'])
   const state = client.diagnoseDialogState({ services: host, prepared: PREPARED, models })
   assert.equal(state.view, 'form')
   assert.equal(state.workspace, client.DIAGNOSE_WORKSPACE)
-  assert.equal(state.model, 'magpie/auto/deepseek-v4.1-flash')
+  assert.equal(state.model, 'local-gateway/deepseek-chat')
   assert.equal(state.skipConfirm, false)
   assert.equal(state.phase, 'idle')
   // No catalog, or no way to put the default back: no model choice.

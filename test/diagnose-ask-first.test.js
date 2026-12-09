@@ -37,7 +37,7 @@ function failure(cause, extra = {}) {
     backend: 'oss',
     cause,
     component: 'llm',
-    endpoint: '127.0.0.1:3425',
+    endpoint: '127.0.0.1:18080',
     message: `failed from /Users/someone/proj with api_key=${SECRET}`,
     detail: 'the gateway echoed: my password is hunter2',
     ...extra,

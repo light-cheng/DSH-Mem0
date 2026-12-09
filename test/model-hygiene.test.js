@@ -420,7 +420,7 @@ test('a cut-off answer is retried once with twice the room', async (t) => {
 
 test('a malformed answer is asked again once, told it was not JSON; both calls and their tokens count', async (t) => {
   const store = memoryStore([memory('a', 'Likes tea'), memory('b', 'Likes green tea')], { neighbors: { a: ['b'] } })
-  // Seen live (deepseek-v4.1-flash): a missing bracket in one action.
+  // Seen live: a missing bracket in one action.
   const answers = ['{"actions":[{"type":"importance","ids":["m1","level":4,"reason":"x"}]}', { actions: [{ type: 'importance', ids: ['m1'], level: 4, reason: 'standing preference' }] }]
   const llm = fakeLlm((records, call) => answers[call - 1])
   const { maintenance } = maintenanceWith(t, store, llm)
