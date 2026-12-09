@@ -1,5 +1,5 @@
 // A gateway that answers "cut at its output budget" with an HTTP error
-// (magpie: HTTP 502 "… — cut at its length, the whole output spent on
+// (e.g. HTTP 502 "… — cut at its length, the whole output spent on
 // reasoning (the request's limit was 2000 tokens: …)") is an extraction
 // cut off at finish_reason=length: retried once with twice max_tokens, not
 // counted by the breaker, stored as extraction/truncated with the gateway's
@@ -26,7 +26,7 @@ import { resolveNativeSettings } from '../lib/oss-config.js'
 const USER = 'dsh-mem0-output-limit-test-user'
 const AGENT = 'dsh-test'
 
-const MAGPIE = 'WorkBuddy: an empty reply (the model answered nothing; try again) — cut at its length, the whole output spent on reasoning ' +
+const GATEWAY_CUTOFF = 'Upstream gateway: an empty reply (the model answered nothing; try again) — cut at its length, the whole output spent on reasoning ' +
   "(the request's limit was 2000 tokens: raise max_tokens in the agent, or ask for less reasoning)"
 const ADVICE_TAIL = 'raise max_tokens in the agent, or ask for less reasoning)'
 
@@ -56,7 +56,7 @@ async function mockServer(t, llm) {
   return { baseUrl: `http://127.0.0.1:${server.address().port}/v1`, requests }
 }
 
-const gateway502 = { status: 502, json: { error: { message: MAGPIE, type: 'upstream_error' } } }
+const gateway502 = { status: 502, json: { error: { message: GATEWAY_CUTOFF, type: 'upstream_error' } } }
 const plain502 = { status: 502, json: { error: { message: 'Bad gateway: upstream unavailable' } } }
 const facts = (...texts) => ({ status: 200, json: { choices: [{ message: { content: JSON.stringify({ memory: texts.map((text) => ({ id: '0', text, attributed_to: 'user' })) }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } } })
 const cutOff200 = { status: 200, json: { choices: [{ message: { content: '{"memory": [{"text": "User li' }, finish_reason: 'length' }], usage: { prompt_tokens: 100, completion_tokens: 2000 } } }
@@ -89,7 +89,7 @@ function nativeClient(t, baseUrl, { maxTokens = 2000 } = {}) {
 
 test('matchOutputLimit: the narrow gateway phrases only', () => {
   assert.ok(OUTPUT_LIMIT_PATTERNS.length >= 4)
-  assert.deepEqual(matchOutputLimit(MAGPIE), { limit: 2000 })
+  assert.deepEqual(matchOutputLimit(GATEWAY_CUTOFF), { limit: 2000 })
   assert.deepEqual(matchOutputLimit('upstream stopped: finish_reason=length'), {})
   assert.deepEqual(matchOutputLimit('{"finish_reason": "length"}'), {})
   assert.deepEqual(matchOutputLimit('the whole output spent on reasoning'), {})
@@ -114,7 +114,7 @@ test('chatCompletion: a gateway 502 that says the budget ran out carries outputL
   assert.equal(cut.code, 'BACKEND_ERROR')
   assert.equal(cut.status, 502)
   assert.deepEqual(cut.outputLimit, { maxTokens: 2000 })
-  assert.equal(cut.detail, MAGPIE)
+  assert.equal(cut.detail, GATEWAY_CUTOFF)
   const plain = await chatCompletion(llmSettings(baseUrl), [{ role: 'user', content: 'x' }]).catch((error) => error)
   assert.equal(plain.outputLimit, undefined)
   assert.match(plain.message, /^LLM OpenAI-compatible server at 127\.0\.0\.1:\d+ answered HTTP 502: Bad gateway: upstream unavailable$/)
@@ -130,7 +130,7 @@ test('native client: the gateway 502 is an extraction cut off at max_tokens; not
   assert.equal(error.component, 'llm')
   assert.equal(error.step, 'llm_extract')
   assert.deepEqual(error.extractStats, { finishReason: 'length', maxTokens: 2000 })
-  assert.equal(error.detail, MAGPIE)
+  assert.equal(error.detail, GATEWAY_CUTOFF)
   assert.match(error.message, /max_tokens 2000, HTTP 502/)
   assert.match(warnings.join('\n'), /raise max_tokens in the agent/)
   assert.equal(requests[0].max_tokens, 2000)
@@ -176,7 +176,7 @@ test('failure history: extraction/truncated with stats, and the gateway advice k
   assert.equal(entry.component, 'llm')
   assert.equal(entry.status, 502)
   assert.deepEqual(entry.extract, { finishReason: 'length', maxTokens: 2000 })
-  assert.equal(entry.detail, MAGPIE)
+  assert.equal(entry.detail, GATEWAY_CUTOFF)
   assert.ok(entry.detail.endsWith(ADVICE_TAIL))
   assert.ok(entry.message.length <= FAILURE_MESSAGE_MAX_CHARS)
   assert.doesNotMatch(entry.message, /…$/, 'Mem0\'s own message is short enough to keep whole')
@@ -249,7 +249,7 @@ test('auto capture: the gateway 502 is retried once with max_tokens 4000; the br
   const entry = failures.latest()
   assert.equal(entry.cause, 'extraction')
   assert.equal(entry.reason, 'truncated')
-  assert.equal(entry.detail, MAGPIE)
+  assert.equal(entry.detail, GATEWAY_CUTOFF)
 })
 
 test('setup wizard testLlm: the gateway 502 gives raise-max-tokens and lower-effort; an ordinary 502 no advice', async (t) => {
@@ -260,7 +260,7 @@ test('setup wizard testLlm: the gateway 502 gives raise-max-tokens and lower-eff
   assert.deepEqual(cut.advice, ['raise-max-tokens', 'lower-effort'])
   assert.equal(cut.stats.maxTokens, 2000)
   assert.equal(cut.stats.finishReason, 'length')
-  assert.equal(cut.detail, MAGPIE)
+  assert.equal(cut.detail, GATEWAY_CUTOFF)
   assert.equal(cut.status, 502)
   const plain = await testLlm(llmSettings(baseUrl), { platform: 'linux' })
   assert.equal(plain.ok, false)
@@ -270,8 +270,8 @@ test('setup wizard testLlm: the gateway 502 gives raise-max-tokens and lower-eff
 })
 
 test('mem0_status: the extraction LLM line shows max_tokens and where it came from', () => {
-  const llm = { provider: 'openai', baseUrl: 'http://127.0.0.1:64451/v1', model: 'm' }
-  const oss = { oss: { llm: { provider: 'openai', config: { openai_base_url: 'http://127.0.0.1:64451/v1', model: 'm', max_tokens: 2000 } } } }
+  const llm = { provider: 'openai', baseUrl: 'http://127.0.0.1:18080/v1', model: 'm' }
+  const oss = { oss: { llm: { provider: 'openai', config: { openai_base_url: 'http://127.0.0.1:18080/v1', model: 'm', max_tokens: 2000 } } } }
   const fromPlugin = resolveNativeSettings({ llmBaseUrl: llm.baseUrl, llmModel: 'm', llmMaxTokens: 12000 }, oss).llm
   const fromFile = resolveNativeSettings({}, oss).llm
   const byDefault = resolveNativeSettings({ llmBaseUrl: llm.baseUrl, llmModel: 'm' }, undefined).llm
@@ -286,7 +286,7 @@ test('mem0_status: the extraction LLM line shows max_tokens and where it came fr
   assert.equal(describeMaxTokens({}), '')
   const lines = diagnosticLines({ config: { backend: 'oss', native: { storePath: path.join(os.tmpdir(), 'x.sqlite'), embedder: { provider: 'openai' }, llm: fromFile, problems: [] } } })
   const line = lines.find((text) => text.startsWith('extraction LLM:'))
-  assert.equal(line, 'extraction LLM: m at 127.0.0.1:64451, max_tokens 2000 (oss.json llm.config.max_tokens)')
+  assert.equal(line, 'extraction LLM: m at 127.0.0.1:18080, max_tokens 2000 (oss.json llm.config.max_tokens)')
 })
 
 // client.js the way the host loads it (as test/client.test.js does).
@@ -305,8 +305,8 @@ test('memory page: the stored gateway cut-off shows the advice (zh and en) and t
   const { failureSummary, zh, en } = clientExports()
   const t = (dict) => (key) => dict[key] ?? key
   const failure = {
-    kind: 'capture', component: 'llm', provider: 'openai', endpoint: '127.0.0.1:64451', step: 'llm_extract', cause: 'extraction', reason: 'truncated', status: 502,
-    extract: { finishReason: 'length', maxTokens: 2000 }, message: 'dsh-mem0: the LLM answer hit its output limit (max_tokens 2000, HTTP 502): …', detail: MAGPIE,
+    kind: 'capture', component: 'llm', provider: 'openai', endpoint: '127.0.0.1:18080', step: 'llm_extract', cause: 'extraction', reason: 'truncated', status: 502,
+    extract: { finishReason: 'length', maxTokens: 2000 }, message: 'dsh-mem0: the LLM answer hit its output limit (max_tokens 2000, HTTP 502): …', detail: GATEWAY_CUTOFF,
   }
   const zhLine = failureSummary(t(zh), failure)
   assert.match(zhLine, /LLM 回复达到输出上限（max_tokens 2000），推理把输出用完了。请调高 Mem0 的 llmMaxTokens（建议 ≥ 8000），或把 llmReasoningEffort 设成 low；这不是 DSH 的模型设置。/)

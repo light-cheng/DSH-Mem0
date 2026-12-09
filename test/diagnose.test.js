@@ -55,7 +55,7 @@ const FAILURE = {
   component: 'llm',
   step: 'llm_extract',
   provider: 'openai',
-  endpoint: '127.0.0.1:3425',
+  endpoint: '127.0.0.1:18080',
   stepElapsedMs: 1200,
   status: 502,
   code: 'HTTP_ERROR',
@@ -80,7 +80,7 @@ test('diagnosis facts keep only the allowed fields, in order, and drop detail, k
   const byKey = Object.fromEntries(facts)
   assert.equal(byKey.type, 'other')
   assert.equal(byKey.operation, 'capture')
-  assert.equal(byKey.endpoint, '127.0.0.1:3425')
+  assert.equal(byKey.endpoint, '127.0.0.1:18080')
   assert.equal(byKey.http_status, 502)
   assert.equal(byKey.count, 7)
   assert.match(byKey.message, /api_key=\[REDACTED\]/)
@@ -376,18 +376,18 @@ test('permissions: each change asks (workspace-write); "no confirmation" uses au
 test('a chosen model is set for the session and DSH\'s default model is put back around it', async () => {
   const { runDiagnosis } = loadClient()
   const host = fakeHost()
-  const model = { provider: 'magpie', model: 'auto/other' }
-  await runDiagnosis({ services: host.services, prepared: PREPARED, choice: { model, defaultModel: { provider: 'magpie', model: 'auto/deepseek' } }, post: host.post, sleep: noSleep })
+  const model = { provider: 'local-gateway', model: 'other-model' }
+  await runDiagnosis({ services: host.services, prepared: PREPARED, choice: { model, defaultModel: { provider: 'local-gateway', model: 'deepseek-chat' } }, post: host.post, sleep: noSleep })
   const order = host.calls.map((call) => (call[0] === 'post' ? call[1] : call[0]))
   const at = order.indexOf('select-model')
   assert.equal(order[at - 1], 'default-model:remember')
   assert.equal(order[at + 1], 'default-model:restore')
   assert.ok(at < order.indexOf('prompt'))
-  assert.deepEqual(host.calls[host.calls.findIndex((call) => call[0] === 'select-model')][1], { sessionId: 'new-1', provider: 'magpie', model: 'auto/other' })
+  assert.deepEqual(host.calls[host.calls.findIndex((call) => call[0] === 'select-model')][1], { sessionId: 'new-1', provider: 'local-gateway', model: 'other-model' })
 
   // The default model itself: nothing to select.
   const same = fakeHost()
-  await runDiagnosis({ services: same.services, prepared: PREPARED, choice: { model: { provider: 'magpie', model: 'auto/deepseek' }, defaultModel: { provider: 'magpie', model: 'auto/deepseek' } }, post: same.post, sleep: noSleep })
+  await runDiagnosis({ services: same.services, prepared: PREPARED, choice: { model: { provider: 'local-gateway', model: 'deepseek-chat' }, defaultModel: { provider: 'local-gateway', model: 'deepseek-chat' } }, post: same.post, sleep: noSleep })
   assert.equal(same.calls.some((call) => call[0] === 'select-model'), false)
 
   // A refused model: the default still goes back, the session is archived.
@@ -509,7 +509,7 @@ test('prepare: both prompts from the stored entry, fingerprint, existing session
 
 test('the default model is remembered and saved back; without DSH\'s model service the page gets no model choice', async () => {
   const saves = []
-  let current = { provider: 'magpie', model: 'auto/deepseek' }
+  let current = { provider: 'local-gateway', model: 'deepseek-chat' }
   const runtime = {
     llmServices: { current: { agentDefaultModel: { currentSelection: () => current, saveSelection: async (selection) => { saves.push(selection); current = selection } } } },
     failures: { list: () => [] },
@@ -517,10 +517,10 @@ test('the default model is remembered and saved back; without DSH\'s model servi
   assert.equal(prepareDiagnosis(runtime, { lang: 'en' }).body.keepsDefaultModel, true)
   assert.equal((await handleDiagnoseAction(runtime, { action: 'default-model', op: 'remember' })).status, 200)
   // DSH saves the session's model as the default...
-  current = { provider: 'magpie', model: 'auto/other' }
+  current = { provider: 'local-gateway', model: 'other-model' }
   // ...and the route puts the remembered one back.
   assert.deepEqual((await handleDiagnoseAction(runtime, { action: 'default-model', op: 'restore' })).body, { ok: true, restored: true })
-  assert.deepEqual(saves, [{ provider: 'magpie', model: 'auto/deepseek' }])
+  assert.deepEqual(saves, [{ provider: 'local-gateway', model: 'deepseek-chat' }])
   assert.deepEqual((await handleDiagnoseAction(runtime, { action: 'default-model', op: 'restore' })).body, { ok: true, restored: false })
   assert.equal((await handleDiagnoseAction({}, { action: 'default-model', op: 'remember' })).status, 503)
 })
@@ -598,7 +598,7 @@ test('whatever was ticked: credential files, the keychain and edits of cordis.pa
   for (const [name, args] of [
     ['read', { file_path: '/Users/me/.dsh/profiles/desktop/cordis.patch.yml' }],
     ['bash', { command: 'grep -n mem0 ~/.dsh/profiles/desktop/cordis.patch.yml 2>/dev/null' }],
-    ['bash', { command: 'lsof -nP -iTCP:3425 -sTCP:LISTEN' }],
+    ['bash', { command: 'lsof -nP -iTCP:18080 -sTCP:LISTEN' }],
     ['read', { file_path: '/Users/me/.dsh/dsh-mem0/failures.json' }],
     ['bash', { command: 'cat .envrc.example' }],
   ]) {

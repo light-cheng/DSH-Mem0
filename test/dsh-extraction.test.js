@@ -19,8 +19,8 @@ import { EXTRACT_PURPOSE } from '../lib/dsh-extraction.js'
 
 const USER = 'dsh-mem0-dsh-model-test-user'
 const AGENT = 'dsh-mem0-test'
-const FLASH = { provider: 'deepseek-official', model: 'deepseek-flash' }
-const PRO = { provider: 'deepseek-official', model: 'deepseek-v4-pro' }
+const FLASH = { provider: 'deepseek', model: 'deepseek-chat' }
+const PRO = { provider: 'deepseek', model: 'deepseek-reasoner' }
 const DSH_KEY = 'sk-dshprovidersecret0123456789'
 const facts = (...texts) => JSON.stringify({ memory: texts.map((text) => ({ id: '0', text, attributed_to: 'user' })) })
 
@@ -159,7 +159,7 @@ test('extraction uses the current model: purpose, lowest effort, redacted text, 
   for (const key of ['apiKey', 'headers', 'baseURL', 'baseUrl']) assert.equal(key in call, false, key)
   const last = client.status().lastExtraction
   assert.equal(last.via, 'dsh')
-  assert.equal(last.model, 'deepseek-official/deepseek-flash')
+  assert.equal(last.model, 'deepseek/deepseek-chat')
   assert.equal(last.promptTokens, 1834)
   assert.equal(last.completionTokens, 96)
   assert.equal(last.facts, 1)
@@ -214,14 +214,14 @@ test('a model changed in DSH during an extraction applies to the next one', asyn
   while (dsh.calls.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
   dsh.select(PRO)
   // The status shows the new model at once; the running call keeps its own.
-  assert.equal(client.status().dshModel, 'deepseek-official/deepseek-v4-pro')
+  assert.equal(client.status().dshModel, 'deepseek/deepseek-reasoner')
   release()
   await first
   assert.equal(dsh.calls[0].model, FLASH.model)
-  assert.equal(client.status().lastExtraction.model, 'deepseek-official/deepseek-flash')
+  assert.equal(client.status().lastExtraction.model, 'deepseek/deepseek-chat')
   await client.add([{ role: 'user', content: 'Please answer in English' }], { userId: 'dsh-mem0-dsh-model-test-user-2', agentId: AGENT })
   assert.equal(dsh.calls[1].model, PRO.model)
-  assert.equal(client.status().lastExtraction.model, 'deepseek-official/deepseek-v4-pro')
+  assert.equal(client.status().lastExtraction.model, 'deepseek/deepseek-reasoner')
 })
 
 test('no model selected, or no model service: nothing sent, retried later, said plainly', async (t) => {
@@ -247,26 +247,26 @@ test('no model selected, or no model service: nothing sent, retried later, said 
 
 test('each DSH failure code has its own text in both languages, naming the model, never the upstream detail', async () => {
   const expected = {
-    MISSING_CREDENTIAL: ['deepseek-official/deepseek-flash 在 DSH 里没有填 API key。请在 DSH 的模型设置里填上，再测试。', 'auth'],
-    AUTH: ['deepseek-official/deepseek-flash 拒绝了 DSH 发送的 API key。请在 DSH 的模型设置里更新 key，再测试。', 'auth'],
-    INVALID_CREDENTIAL: ['deepseek-official/deepseek-flash 在 DSH 里的 API key 格式不对。请在 DSH 的模型设置里改正，再测试。', 'auth'],
-    RATE_LIMIT: ['deepseek-official/deepseek-flash 现在被限流了。请稍等一会儿再测。', 'auth'],
-    QUOTA: ['deepseek-official/deepseek-flash 的额度用完了。请到它的服务商那里充值，或者在 DSH 里换一个模型。', 'auth'],
-    NO_ADAPTER: ['DSH 没有加载 deepseek-official/deepseek-flash 的 provider。请检查 DSH 的模型设置，或者换一个模型。', 'other'],
-    CONTEXT_WINDOW_EXCEEDED: ['抽取用的提示词超出了 deepseek-official/deepseek-flash 的上下文长度。请在 DSH 里换一个上下文更长的模型。', 'other'],
-    TRANSPORT: ['deepseek-official/deepseek-flash 调用失败（TRANSPORT）。请检查 DSH 里的这个模型，再测试。', 'other'],
+    MISSING_CREDENTIAL: ['deepseek/deepseek-chat 在 DSH 里没有填 API key。请在 DSH 的模型设置里填上，再测试。', 'auth'],
+    AUTH: ['deepseek/deepseek-chat 拒绝了 DSH 发送的 API key。请在 DSH 的模型设置里更新 key，再测试。', 'auth'],
+    INVALID_CREDENTIAL: ['deepseek/deepseek-chat 在 DSH 里的 API key 格式不对。请在 DSH 的模型设置里改正，再测试。', 'auth'],
+    RATE_LIMIT: ['deepseek/deepseek-chat 现在被限流了。请稍等一会儿再测。', 'auth'],
+    QUOTA: ['deepseek/deepseek-chat 的额度用完了。请到它的服务商那里充值，或者在 DSH 里换一个模型。', 'auth'],
+    NO_ADAPTER: ['DSH 没有加载 deepseek/deepseek-chat 的 provider。请检查 DSH 的模型设置，或者换一个模型。', 'other'],
+    CONTEXT_WINDOW_EXCEEDED: ['抽取用的提示词超出了 deepseek/deepseek-chat 的上下文长度。请在 DSH 里换一个上下文更长的模型。', 'other'],
+    TRANSPORT: ['deepseek/deepseek-chat 调用失败（TRANSPORT）。请检查 DSH 里的这个模型，再测试。', 'other'],
   }
   for (const [code, [text, cause]] of Object.entries(expected)) {
     const dsh = fakeDsh({ answer: failWith(code) })
     const result = await testLlm({ provider: 'dsh', maxTokens: 8000 }, { llmServices: dsh.services })
     assert.equal(result.ok, false, code)
-    assert.deepEqual(result.failure, { reason: 'dsh', code, model: 'deepseek-official/deepseek-flash' })
+    assert.deepEqual(result.failure, { reason: 'dsh', code, model: 'deepseek/deepseek-chat' })
     assert.equal(page.failureText(zh, result.failure), text, code)
-    assert.match(page.failureText(en, result.failure), /deepseek-official\/deepseek-flash/, code)
+    assert.match(page.failureText(en, result.failure), /deepseek\/deepseek-chat/, code)
     assert.ok(!JSON.stringify(result).includes(DSH_KEY), `${code}: no upstream detail`)
     const view = page.llmTestView(zh, result)
     assert.equal(view.ok, false)
-    assert.match(view.reason, /deepseek-flash/)
+    assert.match(view.reason, /deepseek-chat/)
     // The capture path: the same code, classified for the failure history.
     const t = { after() {} }
     const { client } = setup(t, dsh)
@@ -280,7 +280,7 @@ test('each DSH failure code has its own text in both languages, naming the model
   const slow = fakeDsh({ answer: (options) => new Promise((resolve, reject) => options.signal?.addEventListener('abort', () => resolve([{ type: 'finish', reason: { kind: 'aborted' } }]), { once: true })) })
   const timedOut = await testLlm({ provider: 'dsh' }, { llmServices: slow.services, timeoutMs: 50 })
   assert.equal(timedOut.failure.code, 'TIMEOUT')
-  assert.equal(page.failureText(zh, timedOut.failure), 'deepseek-official/deepseek-flash 没有及时回答。请再测一次，或者在 DSH 里换一个更快的模型。')
+  assert.equal(page.failureText(zh, timedOut.failure), 'deepseek/deepseek-chat 没有及时回答。请再测一次，或者在 DSH 里换一个更快的模型。')
 })
 
 test('DSH texts exist in both languages with the same placeholders', () => {
@@ -338,24 +338,24 @@ test('wizard: the live model name, the test and the self-test use the current mo
   const call = (body) => handleSetupAction(ctx, runtime, body, { fetchImpl: embedFetch })
 
   const live = await call({ action: 'dshModel' })
-  assert.deepEqual(live.dshModel, { available: true, provider: 'deepseek-official', model: 'deepseek-flash', name: 'deepseek-official/deepseek-flash' })
+  assert.deepEqual(live.dshModel, { available: true, provider: 'deepseek', model: 'deepseek-chat', name: 'deepseek/deepseek-chat' })
   dsh.select(PRO)
-  assert.equal((await call({ action: 'dshModel' })).dshModel.name, 'deepseek-official/deepseek-v4-pro')
+  assert.equal((await call({ action: 'dshModel' })).dshModel.name, 'deepseek/deepseek-reasoner')
 
   const draft = wizardDraft(dir)
   // A key typed into the (hidden) LLM key field is ignored: DSH holds it.
   const keys = { llm: 'typed-llm-key-should-not-be-stored' }
   const tested = await call({ action: 'testLlm', draft, keys })
   assert.equal(tested.ok, true, JSON.stringify(tested))
-  assert.equal(tested.model, 'deepseek-official/deepseek-v4-pro')
+  assert.equal(tested.model, 'deepseek/deepseek-reasoner')
   assert.equal(tested.facts, 2)
   assert.equal(dsh.calls.at(-1).model, PRO.model)
   const view = page.llmTestView(zh, tested)
-  assert.ok(view.details.includes('模型 deepseek-official/deepseek-v4-pro'))
+  assert.ok(view.details.includes('模型 deepseek/deepseek-reasoner'))
 
   const self = await call({ action: 'selfTest', draft, keys })
   assert.equal(self.ok, true, JSON.stringify(self))
-  assert.deepEqual(self.steps[0], { step: 'model', ok: true, model: 'deepseek-official/deepseek-v4-pro' })
+  assert.deepEqual(self.steps[0], { step: 'model', ok: true, model: 'deepseek/deepseek-reasoner' })
 
   const saved = await call({ action: 'save', draft, keys })
   assert.equal(saved.ok, true, JSON.stringify(saved))
@@ -397,14 +397,14 @@ test('mem0_status lines: the configuration and the last extraction, with tokens'
   const { client, settings } = setup(t, dsh)
   const config = { backend: 'oss', native: settings }
   const before = diagnosticLines({ client, config })
-  assert.ok(before.includes("extraction LLM (configured): follows DSH's current model, now deepseek-official/deepseek-flash"), before.join('\n'))
+  assert.ok(before.includes("extraction LLM (configured): follows DSH's current model, now deepseek/deepseek-chat"), before.join('\n'))
   assert.ok(!before.some((line) => line.startsWith('last extraction')))
   await client.add([{ role: 'user', content: 'I like tea' }], { userId: USER, agentId: AGENT })
   dsh.select(PRO)
   const lines = diagnosticLines({ client, config })
-  assert.ok(lines.includes("extraction LLM (configured): follows DSH's current model, now deepseek-official/deepseek-v4-pro"), lines.join('\n'))
+  assert.ok(lines.includes("extraction LLM (configured): follows DSH's current model, now deepseek/deepseek-reasoner"), lines.join('\n'))
   const last = lines.find((line) => line.startsWith('last extraction: '))
-  assert.match(last, /DSH model deepseek-official\/deepseek-flash, 1 facts, 1834 prompt \+ 96 output tokens \(40 reasoning\)$/)
+  assert.match(last, /DSH model deepseek\/deepseek-chat, 1 facts, 1834 prompt \+ 96 output tokens \(40 reasoning\)$/)
   assert.equal(describeLastExtraction({ at: 'x', via: 'dsh', model: 'p/m', ok: false, code: 'AUTH' }), 'last extraction: x, DSH model p/m, failed (AUTH)')
   assert.equal(describeLastExtraction(null), '')
 })

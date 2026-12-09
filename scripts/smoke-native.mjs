@@ -9,7 +9,7 @@
  *   DSH_MEM0_SMOKE_EMBED_MODEL=bge-m3                    (required)
  *   DSH_MEM0_SMOKE_EMBED_PROVIDER=openai|ollama          (default openai)
  *   DSH_MEM0_SMOKE_EMBED_KEY=...                         (optional)
- *   DSH_MEM0_SMOKE_LLM_URL=http://127.0.0.1:3425/v1      (optional: skips inference without)
+ *   DSH_MEM0_SMOKE_LLM_URL=http://127.0.0.1:8080/v1      (optional: skips inference without)
  *   DSH_MEM0_SMOKE_LLM_MODEL=...                         (with LLM_URL)
  *   DSH_MEM0_SMOKE_LLM_KEY=...                           (optional)
  *   DSH_MEM0_SMOKE_REASONING_EFFORT=none                 (optional)

@@ -257,7 +257,7 @@ test('native client: search sends the query text to the store; hybridSearch fals
   const settings = {
     storePath: path.join(dir, 'memory.sqlite'),
     embedder: { provider: 'openai', baseUrl: 'http://127.0.0.1:18000/v1', model: 'test-embed', dims: undefined, apiKeyRef: '', apiKey: '' },
-    llm: { baseUrl: 'http://127.0.0.1:13425/v1', model: 'test-llm', apiKeyRef: '', apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
+    llm: { baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-llm', apiKeyRef: '', apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
     problems: [],
   }
   const make = (config) => new Mem0NativeClient({ config: { backend: 'oss', userId: USER, agentId: 'dsh-test', ...config }, loadSettings: () => settings, resolveSecret: async () => undefined, fetchImpl, logger: collectingLogger(), warmUpOnStart: false })
