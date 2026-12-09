@@ -126,11 +126,15 @@ test('Ollama embeddings carry keep_alive (default 30m, configurable, empty = Oll
   assert.equal(ollamaKeepAlive(''), undefined)
 })
 
-test('config: captureTurnDedupThreshold and embedderKeepAlive are validated', () => {
+test('config: captureTurnDedupThreshold, embedderKeepAlive and embedderColdStartTimeoutMs are validated', () => {
   const file = path.join(os.tmpdir(), 'dsh-mem0-timing-missing-oss.json')
   const base = { backend: 'oss' }
   assert.equal(resolveConfig(base, { ossConfigPath: file }).captureTurnDedupThreshold, 0.93)
   assert.equal(resolveConfig(base, { ossConfigPath: file }).embedderKeepAlive, '30m')
+  assert.equal(resolveConfig(base, { ossConfigPath: file }).embedderColdStartTimeoutMs, 90000)
+  assert.equal(resolveConfig({ ...base, embedderColdStartTimeoutMs: 120000 }, { ossConfigPath: file }).embedderColdStartTimeoutMs, 120000)
+  assert.throws(() => resolveConfig({ ...base, embedderColdStartTimeoutMs: 500 }, { ossConfigPath: file }), /embedderColdStartTimeoutMs/)
+  assert.throws(() => resolveConfig({ ...base, embedderColdStartTimeoutMs: 999999 }, { ossConfigPath: file }), /embedderColdStartTimeoutMs/)
   assert.equal(resolveConfig({ ...base, captureTurnDedupThreshold: 0 }, { ossConfigPath: file }).captureTurnDedupThreshold, 0)
   assert.throws(() => resolveConfig({ ...base, captureTurnDedupThreshold: 0.3 }, { ossConfigPath: file }), /captureTurnDedupThreshold/)
   assert.equal(resolveConfig({ ...base, embedderKeepAlive: '2h' }, { ossConfigPath: file }).embedderKeepAlive, '2h')
@@ -138,12 +142,73 @@ test('config: captureTurnDedupThreshold and embedderKeepAlive are validated', ()
   assert.throws(() => resolveConfig({ ...base, embedderKeepAlive: 'forever' }, { ossConfigPath: file }), /embedderKeepAlive/)
 })
 
-test('warm-up loads a local embedder once; a cloud embedder is never called', async (t) => {
+test('warm-up loads a local embedder once, retries once on timeout, and never calls a cloud embedder', async (t) => {
   const local = setup(t)
   const result = await local.client.warmUp()
   assert.equal(result.warmed, true)
+  assert.equal(result.attempts, 1)
   assert.equal(local.calls.length, 1)
   assert.equal(local.client.status().lastWarmUp.ok, true)
+  assert.equal(local.client.status().lastWarmUp.attempts, 1)
+
+  // First warm-up times out; retry succeeds and records 2 attempts.
+  let retryAttempt = 0
+  const retryClient = new Mem0NativeClient({
+    config: { backend: 'oss', userId: USER, agentId: 'dsh-test', embedderColdStartTimeoutMs: 50 },
+    loadSettings: () => ({
+      storePath: path.join(os.tmpdir(), 'dsh-mem0-warmup-retry-unused.sqlite'),
+      embedder: { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', dims: undefined, apiKeyRef: '', apiKey: '' },
+      llm: { provider: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', model: 'm', apiKeyRef: '', apiKey: '', maxTokens: 4000, temperature: 0, topP: 0.1, reasoningEffort: '' },
+      problems: [],
+    }),
+    resolveSecret: async () => undefined,
+    fetchImpl: async (_url, init) => {
+      retryAttempt += 1
+      if (retryAttempt === 1) {
+        return await new Promise((_, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal.reason ?? new Error('aborted')), { once: true })
+        })
+      }
+      return new Response(JSON.stringify({ embeddings: [[1, 0, 0]] }), { status: 200 })
+    },
+    warmUpOnStart: false,
+  })
+  t.after(() => retryClient.dispose())
+  const retried = await retryClient.warmUp({ timeoutMs: 30 })
+  assert.equal(retried.warmed, true)
+  assert.equal(retried.attempts, 2)
+  assert.equal(retryAttempt, 2)
+  assert.equal(retryClient.status().lastWarmUp.ok, true)
+  assert.equal(retryClient.status().lastWarmUp.attempts, 2)
+
+  // Persistent timeout stops after 2 attempts and records the error without throwing.
+  let failAttempts = 0
+  const failClient = new Mem0NativeClient({
+    config: { backend: 'oss', userId: USER, agentId: 'dsh-test' },
+    loadSettings: () => ({
+      storePath: path.join(os.tmpdir(), 'dsh-mem0-warmup-fail-unused.sqlite'),
+      embedder: { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', dims: undefined, apiKeyRef: '', apiKey: '' },
+      llm: { provider: 'openai', baseUrl: 'http://127.0.0.1:11434/v1', model: 'm', apiKeyRef: '', apiKey: '', maxTokens: 4000, temperature: 0, topP: 0.1, reasoningEffort: '' },
+      problems: [],
+    }),
+    resolveSecret: async () => undefined,
+    fetchImpl: async (_url, init) => {
+      failAttempts += 1
+      return await new Promise((_, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal.reason ?? new Error('aborted')), { once: true })
+      })
+    },
+    warmUpOnStart: false,
+  })
+  t.after(() => failClient.dispose())
+  const failed = await failClient.warmUp({ timeoutMs: 25 })
+  assert.equal(failed.warmed, false)
+  assert.equal(failed.attempts, 2)
+  assert.equal(failAttempts, 2)
+  assert.equal(failClient.status().lastWarmUp.ok, false)
+  assert.equal(failClient.status().lastWarmUp.attempts, 2)
+  assert.match(failClient.status().lastWarmUp.error, /timed out/)
+
   const cloud = setup(t, { provider: 'openai', baseUrl: 'https://api.openai.com/v1' })
   assert.deepEqual(await cloud.client.warmUp(), { warmed: false, reason: 'cloud' })
   assert.equal(cloud.calls.length, 0)

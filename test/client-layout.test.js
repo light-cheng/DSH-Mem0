@@ -132,6 +132,7 @@ test('REST backends show their connection fields and hide the local and partitio
     assert.equal(found.has('authType'), backend === 'server')
     assert.equal(found.has('storePath'), false)
     assert.equal(found.has('captureTurnDedupThreshold'), false)
+    assert.equal(found.has('embedderColdStartTimeoutMs'), false)
     assert.equal(found.has('embedderKeepAlive'), false)
     assert.equal(found.has('projectPartitions'), backend === 'auto', `${backend}: partitions only where they apply`)
     for (const name of ['autoRecall', 'autoCapture', 'translateMemories', 'userId', 'agentId', 'recallTopK', 'timeoutMs', 'hygieneEnabled', 'profileBudgetTokens']) {

@@ -12,7 +12,7 @@ import { Mem0NativeClient } from '../lib/native-client.js'
 import { AddBudget, cleanTimings, describePrior, seconds } from '../lib/add-budget.js'
 import { FailureHistory } from '../lib/failure-history.js'
 import { CircuitBreaker } from '../lib/http.js'
-import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
+import { captureRetryReason, MemoryLifecycle } from '../lib/memory-lifecycle.js'
 
 const USER = 'dsh-mem0-budget-test-user'
 const AGENT = 'dsh-test'
@@ -235,23 +235,25 @@ test('a write whose budget ran out before a step does not start it, and says wha
  * A native client whose fetch answers after `delay(kind, count)` ms of the
  * mocked clock (Infinity: never, until aborted). `kind` is 'embed' or 'llm'.
  */
-function clockedClient(t, delay, { requestTimeoutMs = 30_000, addTimeoutMs = 120_000 } = {}) {
+function clockedClient(t, delay, { requestTimeoutMs = 30_000, addTimeoutMs = 120_000, coldStartTimeoutMs, embedderProvider = 'ollama', embedderBaseUrl = 'http://127.0.0.1:1' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-budget-clock-'))
   const settings = {
     storePath: path.join(dir, 'memory.sqlite'),
-    embedder: { provider: 'ollama', baseUrl: 'http://127.0.0.1:1', model: 'test-embed', dims: undefined, apiKeyRef: '', apiKey: '' },
+    embedder: { provider: embedderProvider, baseUrl: embedderBaseUrl, model: 'test-embed', dims: undefined, apiKeyRef: '', apiKey: '' },
     llm: { provider: 'openai', baseUrl: 'http://127.0.0.1:2/v1', model: 'test-llm', apiKeyRef: '', apiKey: '', maxTokens: 8000, temperature: 0, topP: 0.1, reasoningEffort: '' },
     problems: [],
   }
   const counts = { embed: 0, llm: 0 }
   const fetchImpl = (url, init) => {
-    const kind = url.endsWith('/api/embed') ? 'embed' : 'llm'
+    const kind = url.endsWith('/api/embed') || url.endsWith('/embeddings') ? 'embed' : 'llm'
     counts[kind] += 1
     const ms = delay(kind, counts[kind])
     const body = JSON.parse(init.body)
     const answer = () =>
       kind === 'embed'
-        ? new Response(JSON.stringify({ embeddings: (Array.isArray(body.input) ? body.input : [body.input]).map(() => [1, 0.5, 0.25]) }), { status: 200 })
+        ? embedderProvider === 'ollama'
+          ? new Response(JSON.stringify({ embeddings: (Array.isArray(body.input) ? body.input : [body.input]).map(() => [1, 0.5, 0.25]) }), { status: 200 })
+          : new Response(JSON.stringify({ data: (Array.isArray(body.input) ? body.input : [body.input]).map((_, index) => ({ index, embedding: [1, 0.5, 0.25] })) }), { status: 200 })
         : new Response(JSON.stringify(FACTS), { status: 200 })
     return new Promise((resolve, reject) => {
       init.signal?.addEventListener('abort', () => reject(init.signal.reason ?? new Error('aborted')), { once: true })
@@ -265,6 +267,7 @@ function clockedClient(t, delay, { requestTimeoutMs = 30_000, addTimeoutMs = 120
     fetchImpl,
     requestTimeoutMs,
     addTimeoutMs,
+    ...(coldStartTimeoutMs !== undefined ? { coldStartTimeoutMs } : {}),
     warmUpOnStart: false,
   })
   t.after(async () => {
@@ -293,16 +296,16 @@ async function settleOnClock(t, promises, { stepMs = 250, maxMs = 400_000 } = {}
   throw new Error('promises did not settle on the mocked clock')
 }
 
-test('cold start: a first embedding of 35 s still succeeds (the first embedding gets at least 60 s)', async (t) => {
+test('cold start: a first embedding of 65.5 s still succeeds (the first embedding gets at least 90 s by default)', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
-  const { client, counts } = clockedClient(t, (kind, count) => (kind === 'embed' && count === 1 ? 35_000 : 0))
+  const { client, counts } = clockedClient(t, (kind, count) => (kind === 'embed' && count === 1 ? 65_500 : 0))
   const [state] = await settleOnClock(t, [client.add(turn, { userId: USER })])
   assert.equal(state.error, undefined, String(state.error?.message))
   assert.equal(state.value.summary.add, 1)
   assert.equal(counts.llm, 1)
 })
 
-test('cold start: a stuck first embedding fails at 60 s, and the message names that limit; the LLM keeps 60 s', async (t) => {
+test('cold start: a stuck first embedding fails at 90 s, names embedderColdStartTimeoutMs and marks coldStartTimeout; the LLM keeps 30 s', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
   const { client, counts } = clockedClient(t, (kind) => (kind === 'embed' ? Infinity : 0))
   const started = Date.now()
@@ -310,14 +313,118 @@ test('cold start: a stuck first embedding fails at 60 s, and the message names t
   const error = state.error
   assert.equal(error.code, 'ETIMEDOUT')
   assert.equal(error.component, 'embedder')
-  assert.equal(error.limitMs, 60_000)
-  assert.equal(error.limitSetting, 'timeoutMs')
-  assert.ok(Date.now() - started >= 60_000 && Date.now() - started < 61_000)
-  assert.match(error.message, /— embedding exceeded its 60 s limit \(the first embedding of a write gets the request timeout, timeoutMs, but at least 60 s\)$/)
+  assert.equal(error.step, 'embed')
+  assert.equal(error.coldStartTimeout, true)
+  assert.equal(captureRetryReason(error), 'embed-cold-start')
+  assert.equal(error.limitMs, 90_000)
+  assert.equal(error.limitSetting, 'embedderColdStartTimeoutMs')
+  assert.ok(Date.now() - started >= 90_000 && Date.now() - started < 91_000)
+  assert.match(error.message, /— embedding exceeded the 90 s cold-start timeout \(embedderColdStartTimeoutMs\)$/)
   assert.equal(counts.llm, 0)
-  // Without the stuck embedding the LLM would have had 120 − 60 = 60 s at least.
-  const budget = new AddBudget({ budgetMs: 120_000, budgetSetting: 'addTimeoutMs', startedAt: 0, stepCapMs: 30_000, now: () => 60_000 })
-  assert.equal(budget.limit().limitMs, 60_000)
+  // Without the stuck embedding the LLM would have had 120 − 90 = 30 s at least.
+  const budget = new AddBudget({ budgetMs: 120_000, budgetSetting: 'addTimeoutMs', startedAt: 0, stepCapMs: 30_000, now: () => 90_000 })
+  assert.equal(budget.limit().limitMs, 30_000)
+})
+
+test('cold start: custom embedderColdStartTimeoutMs is honored for local/Ollama only; cloud embedder keeps timeoutMs and does not retry', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  const custom = clockedClient(t, (kind, count) => (kind === 'embed' && count === 1 ? 105_000 : 0), { coldStartTimeoutMs: 110_000, addTimeoutMs: 150_000 })
+  const [okState] = await settleOnClock(t, [custom.client.add(turn, { userId: USER })])
+  assert.equal(okState.error, undefined, String(okState.error?.message))
+  assert.equal(okState.value.summary.add, 1)
+
+  const cloud = clockedClient(t, (kind) => (kind === 'embed' ? Infinity : 0), {
+    embedderProvider: 'openai',
+    embedderBaseUrl: 'https://api.openai.com/v1',
+    requestTimeoutMs: 30_000,
+    coldStartTimeoutMs: 110_000,
+  })
+  const [cloudState] = await settleOnClock(t, [cloud.client.add(turn, { userId: USER })])
+  assert.equal(cloudState.error.code, 'ETIMEDOUT')
+  assert.equal(cloudState.error.limitMs, 30_000)
+  assert.equal(cloudState.error.limitSetting, 'timeoutMs')
+  assert.equal(cloudState.error.coldStartTimeout, undefined)
+  assert.equal(captureRetryReason(cloudState.error), undefined)
+})
+
+test('cold start: background capture retries once after a first-embed timeout and leaves no open failure when retry succeeds', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  // First embed hangs past the 90 s cold-start timeout; second attempt (warm model) succeeds fast.
+  const { client, counts } = clockedClient(t, (kind, count) => (kind === 'embed' && count === 1 ? Infinity : 10))
+  const failures = new FailureHistory({ backend: 'oss' })
+  const breaker = new CircuitBreaker()
+  const activity = { recall: null, _capture: null }
+  const events = []
+  Object.defineProperty(activity, 'capture', {
+    get() { return this._capture },
+    set(value) { this._capture = value; events.push(value ? { ...value } : null) },
+    enumerable: true,
+    configurable: true,
+  })
+  const engine = new MemoryLifecycle({
+    client,
+    config: { userId: USER, agentId: AGENT, recallTopK: 5, captureMaxChars: 450, autoRecall: true, autoCapture: true, includeSubagents: false, captureFilter: 'heuristic' },
+    logger: { debug() {}, warn() {} },
+    breaker,
+    activity,
+    failures,
+  })
+  t.after(() => engine.dispose())
+  const session = { id: 'session-cold-1', header: { cwd: '/tmp/project' }, deriveMessages: () => [] }
+  const text = (value) => [{ type: 'text', text: value }]
+  engine.onSessionEvent(session, { type: 'turn/start', data: { turn: 1 } })
+  engine.onSessionEvent(session, { type: 'user/message', data: { role: 'user', content: text('Please remember: I always prefer dark theme and concise technical docs.'), source: { kind: 'user' } } })
+  engine.onSessionEvent(session, { type: 'assistant/message', data: { message: { role: 'assistant', content: text('Noted: dark theme and concise technical docs.') } } })
+  engine.onSessionEvent(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+
+  for (let elapsed = 0; elapsed <= 120_000 && activity.capture?.status !== 'saved'; elapsed += 500) {
+    await flush()
+    t.mock.timers.tick(500)
+  }
+  await flush()
+  assert.equal(activity.capture.status, 'saved')
+  assert.equal(activity.capture.retry, 'saved')
+  assert.equal(counts.llm, 1, 'LLM ran only on the retry')
+  assert.equal(counts.embed, 3, '1 timed-out cold embed + 1 warm query embed + 1 fact embed')
+  const pending = events.find((item) => item?.retry === 'pending')
+  assert.ok(pending, 'reported retry pending while retrying')
+  assert.equal(pending.retryReason, 'embed-cold-start')
+  const open = failures.list().filter((entry) => entry.recovered !== true)
+  assert.equal(open.length, 0, 'the initial timeout recovered after retry, leaving no open failure')
+  assert.equal(breaker.isOpen(), false)
+})
+
+test('cold start: background capture stops after one retry when the second embed also times out', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  const { client, counts } = clockedClient(t, (kind) => (kind === 'embed' ? Infinity : 10), { coldStartTimeoutMs: 5_000, requestTimeoutMs: 5_000, addTimeoutMs: 10_000 })
+  const failures = new FailureHistory({ backend: 'oss' })
+  const activity = { recall: null, capture: null }
+  const engine = new MemoryLifecycle({
+    client,
+    config: { userId: USER, agentId: AGENT, recallTopK: 5, captureMaxChars: 450, autoRecall: true, autoCapture: true, includeSubagents: false, captureFilter: 'heuristic' },
+    logger: { debug() {}, warn() {} },
+    breaker: new CircuitBreaker(),
+    activity,
+    failures,
+  })
+  t.after(() => engine.dispose())
+  const session = { id: 'session-cold-2', header: { cwd: '/tmp/project' }, deriveMessages: () => [] }
+  const text = (value) => [{ type: 'text', text: value }]
+  engine.onSessionEvent(session, { type: 'turn/start', data: { turn: 1 } })
+  engine.onSessionEvent(session, { type: 'user/message', data: { role: 'user', content: text('Please remember: I use Windows 11 with a local Ollama bge-m3 setup.'), source: { kind: 'user' } } })
+  engine.onSessionEvent(session, { type: 'assistant/message', data: { message: { role: 'assistant', content: text('Noted.') } } })
+  engine.onSessionEvent(session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+
+  for (let elapsed = 0; elapsed <= 30_000 && activity.capture?.status !== 'error'; elapsed += 250) {
+    await flush()
+    t.mock.timers.tick(250)
+  }
+  await flush()
+  assert.equal(activity.capture.status, 'error')
+  assert.equal(activity.capture.retry, 'failed')
+  assert.equal(counts.embed, 2, 'initial attempt + one retry only')
+  const open = failures.list().filter((entry) => entry.recovered !== true)
+  assert.ok(open.length >= 1, 'persistent failure stays open')
 })
 
 test('the facts embedding (after the LLM, model loaded) keeps the 30 s request timeout', async (t) => {
@@ -328,6 +435,8 @@ test('the facts embedding (after the LLM, model loaded) keeps the 30 s request t
   assert.equal(error.code, 'ETIMEDOUT')
   assert.equal(error.limitMs, 30_000)
   assert.equal(error.limitSetting, 'timeoutMs')
+  assert.equal(error.coldStartTimeout, undefined)
+  assert.equal(captureRetryReason(error), undefined, 'second embed after LLM is never retried')
   assert.match(error.message, /— embedding the facts exceeded the 30 s request timeout \(timeoutMs\)$/)
 })
 
@@ -479,6 +588,15 @@ test('timeout advice: earlier steps used the write timeout (points at the embedd
   // One step used the whole write timeout.
   const whole = diagnoseAdvice({ ...CAP_FAILURE, limitMs: 120000, stepElapsedMs: 120001, limitSetting: 'addTimeoutMs' })
   assert.equal(adviceText(tZh, whole), '向量化用了 120.0 秒，达到上限 120 秒（设置里的「写入超时」addTimeoutMs）。如果只是服务慢，可以调高这一项。')
+  // Local embedder cold-start timeout gets tailored advice and retry pending text.
+  const cold = diagnoseAdvice({ ...CAP_FAILURE, limitMs: 90000, stepElapsedMs: 90100, limitSetting: 'embedderColdStartTimeoutMs' })
+  assert.equal(cold.hint, 'adviceTimeoutColdStart')
+  assert.equal(cold.action, 'settings')
+  assert.match(adviceText(tZh, cold), /本地嵌入模型冷启动用了 90\.1 秒，达到上限 90 秒.*embedderColdStartTimeoutMs.*embedderKeepAlive/)
+  assert.match(adviceText(tEn, cold), /Local embedding model cold start ran for 90\.1 s and hit its 90 s limit.*embedderColdStartTimeoutMs.*embedderKeepAlive/)
+  const { activityDetails } = loadClient()
+  assert.deepEqual(plain(activityDetails(tZh, { status: 'saving', retry: 'pending', retryReason: 'embed-cold-start' })), ['嵌入模型正在加载，正在自动重试一次'])
+  assert.deepEqual(plain(activityDetails(tEn, { status: 'saving', retry: 'pending', retryReason: 'embed-cold-start' })), ['Embedding model may still be loading; retrying once'])
   // An entry without the new fields (older versions, recall): the general advice, unchanged shape.
   const old = { at: BUDGET_FAILURE.at, kind: 'capture', backend: 'oss', cause: 'timeout', component: 'llm', step: 'llm_extract', message: 'LLM …: request timed out after 11051 ms', count: 1 }
   assert.deepEqual(plain(diagnoseAdvice(old)), { hint: 'adviceTimeout', action: 'settings', diagnose: false })
@@ -488,7 +606,7 @@ test('timeout advice: earlier steps used the write timeout (points at the embedd
   assert.equal(diagnoseAdvice({ ...old, limitMs: 'x', budgetMs: 120000 }).hint, 'adviceTimeout')
   assert.equal(diagnoseAdvice({ ...old, limitMs: 5, budgetMs: 0 }).hint, 'adviceTimeout')
   // Every new key exists in both languages.
-  for (const key of ['adviceTimeoutBudget', 'adviceTimeoutLimit', 'timeoutSetting_addTimeoutMs', 'timeoutSetting_timeoutMs', 'timeoutSetting_recallTimeoutMs', 'writeStep_embedMs', 'writeStep_llmMs']) {
+  for (const key of ['adviceTimeoutBudget', 'adviceTimeoutLimit', 'adviceTimeoutColdStart', 'retryPendingColdStart', 'timeoutSetting_addTimeoutMs', 'timeoutSetting_timeoutMs', 'timeoutSetting_recallTimeoutMs', 'timeoutSetting_embedderColdStartTimeoutMs', 'writeStep_embedMs', 'writeStep_llmMs']) {
     assert.ok(en[key] && zh[key], key)
   }
 })
