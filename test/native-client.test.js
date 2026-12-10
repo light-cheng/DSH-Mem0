@@ -277,11 +277,16 @@ test('another embedder than the one in the store is a clear config error; an emp
   assert.equal(classifyFailure(error), 'config')
   const health = await switched.client.health()
   assert.equal(health.ok, false)
+  assert.equal(health.embedder.code, 'EMBEDDER_MISMATCH')
+  assert.deepEqual(health.embedder.storedEmbedder, { model: 'test-embed', dims: VOCAB.length + 1 })
   assert.match(health.embedder.error, /EMBEDDER|holds vectors of embedder test-embed/)
 
-  // Re-embedding makes the store follow the new embedder.
+  // Re-embedding makes the store follow the new embedder and creates a snapshot backup.
   const result = await switched.client.reembed()
-  assert.deepEqual(result, { updated: 1, model: 'other-embed', dims: 8 })
+  assert.equal(result.updated, 1)
+  assert.equal(result.model, 'other-embed')
+  assert.equal(result.dims, 8)
+  assert.match(result.backupPath, /memory\.sqlite\.bak-/)
   assert.equal((await switched.client.search('tea', { user_id: USER })).results.length, 1)
   // switched uses first's file: close it before first's folder is removed.
   await switched.client.dispose()
