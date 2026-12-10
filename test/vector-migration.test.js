@@ -48,8 +48,12 @@ function collectText(node) {
 
 function mkTmp(t, prefix = 'dsh-mem0-vmig-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  return dir
+  return {
+    dir,
+    cleanup() {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+    },
+  }
 }
 
 function jsonResponse(body, { status = 200, headers = {} } = {}) {
@@ -82,12 +86,15 @@ function fakeEmbedFetch({ dims = 4, handler } = {}) {
 }
 
 test('SqliteStore.backupSnapshot uses VACUUM INTO in WAL mode, escapes single quotes, sets mode 0600, and avoids collisions', (t) => {
-  const root = mkTmp(t)
-  const quotedDir = path.join(root, "user's store")
+  const tmp = mkTmp(t)
+  const quotedDir = path.join(tmp.dir, "user's store")
   fs.mkdirSync(quotedDir, { recursive: true })
   const filePath = path.join(quotedDir, 'memory.sqlite')
   const store = new SqliteStore({ filePath }).open()
-  t.after(() => store.close())
+  t.after(() => {
+    store.close()
+    tmp.cleanup()
+  })
 
   store.insert([{ id: 'm1', text: 'prefers dark mode', hash: 'h1', payload: { user_id: 'u1' }, vector: [1, 0, 0, 0], embedModel: 'embed-a' }])
   store.setEmbedderInfo({ model: 'embed-a', dims: 4 })
@@ -149,7 +156,8 @@ test('parseRetryAfterMs and postJson propagate Retry-After to ProviderError.retr
 })
 
 test('reembed retries single batch on 429/503 with Retry-After, reports retry progress, backs up sqlite, and preserves text/metadata', async (t) => {
-  const dir = mkTmp(t)
+  const tmp = mkTmp(t)
+  const dir = tmp.dir
   const filePath = path.join(dir, 'memory.sqlite')
   const store = new SqliteStore({ filePath }).open()
   store.insert([
@@ -188,7 +196,10 @@ test('reembed retries single batch on 429/503 with Retry-After, reports retry pr
       },
     }),
   })
-  t.after(() => client.dispose())
+  t.after(async () => {
+    await client.dispose()
+    tmp.cleanup()
+  })
 
   const progressEvents = []
   const result = await client.reembed({
@@ -237,7 +248,8 @@ test('reembed retries single batch on 429/503 with Retry-After, reports retry pr
 })
 
 test('reembed aborts immediately during retry backoff sleep without writing vectors or creating a backup', async (t) => {
-  const dir = mkTmp(t)
+  const tmp = mkTmp(t)
+  const dir = tmp.dir
   const filePath = path.join(dir, 'memory.sqlite')
   const store = new SqliteStore({ filePath }).open()
   store.insert([{ id: 'm1', text: 'cancel me', hash: 'h1', payload: { user_id: 'u1' }, vector: [1, 0, 0, 0], embedModel: 'old-embed' }])
@@ -255,7 +267,10 @@ test('reembed aborts immediately during retry backoff sleep without writing vect
     }),
     fetchImpl: async () => jsonResponse({ error: 'rate limit' }, { status: 429, headers: { 'Retry-After': '10' } }),
   })
-  t.after(() => client.dispose())
+  t.after(async () => {
+    await client.dispose()
+    tmp.cleanup()
+  })
 
   const started = Date.now()
   const err = await client.reembed({
@@ -280,9 +295,12 @@ test('reembed aborts immediately during retry backoff sleep without writing vect
 
 test('setup-routes reembedPreflight, reembed execution, and anti-reentrancy lock with save', async (t) => {
   resetJobs()
-  t.after(() => resetJobs())
-
-  const dir = mkTmp(t)
+  const tmp = mkTmp(t)
+  const dir = tmp.dir
+  t.after(() => {
+    resetJobs()
+    tmp.cleanup()
+  })
   const ossConfigPath = path.join(dir, 'oss.json')
   const storePath = path.join(dir, 'memory.sqlite')
   const store = new SqliteStore({ filePath: storePath }).open()
