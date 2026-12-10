@@ -597,7 +597,40 @@ window.__ModuleLoader__.load({
       wzErr_REF_NOT_ALLOWED: "The wizard uses only its own credential names or the one in use.",
       wzErr_EMBEDDER_FAILED: "The embedding model does not answer.",
       wzErr_REEMBED_CONFLICT: "Memories kept changing while the vectors were recomputed; try again when DSH is idle.",
+      wzErr_REEMBED_IN_PROGRESS: "Another vector migration or save job is already running.",
       wzErr_STORE_REFUSED: "The memory file cannot be kept there.",
+      wzReembedBackup: "Snapshot backup saved at: {path}",
+      bannerEmbedderMismatch: "The memory file holds vectors from another embedding model ({from}), while the current configuration uses {to}. Rebuild vectors to restore search and capture.",
+      bannerEmbedderMismatchGeneric: "The memory file holds vectors from another embedding model. Rebuild vectors with the current configuration to restore search and capture.",
+      reembedOpen: "Migrate / recompute vectors",
+      reembedOneClick: "Rebuild vectors with current config (auto-backup)",
+      reembedTitle: "Migrate / recompute vectors",
+      reembedChecking: "Probing current embedder and inspecting memory database…",
+      reembedSummaryModels: "Embedding model & dimensions",
+      reembedSummaryUnknown: "Unrecorded / none",
+      reembedSummaryDims: "{model} ({dims} dims)",
+      reembedSummaryCount: "Memories to recompute",
+      reembedSummaryBatches: "Estimated batches",
+      reembedSummaryBatchesValue: "{batches} batch(es) ({batchSize} memories per batch)",
+      reembedSummaryStore: "Memory database",
+      reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. Memory text and metadata will not be modified.",
+      reembedConfirm: "Start rebuilding vectors",
+      reembedCancel: "Cancel",
+      reembedClose: "Close",
+      reembedRetry: "Try again",
+      reembedProgress: "Recomputing vectors: {done} / {total}",
+      reembedRetrying: "Rate limited or transient error — retrying ({attempt}/{max}) in {seconds} s…",
+      reembedCancelling: "Cancelling…",
+      reembedCancelled: "Cancelled; nothing was changed.",
+      reembedDone: "Recomputed {count} vectors with {model} ({dims} dims).",
+      reembedBackupSaved: "Snapshot backup saved at: {path}",
+      reembedFailed: "Vector migration failed: {error}",
+      failureDelete: "Delete",
+      failureClearAll: "Clear all",
+      failureClearConfirm: "Confirm clear",
+      failureClearCancel: "Cancel",
+      failureBackendSwitched: "Backend switched",
+      failureBackendSwitchedAt: "Backend switched · {time}",
       wzSkip: "Skip, start empty",
       wzSkipHint: "Skipping leaves the old memories in Qdrant and recall starts from an empty store. You can still move them later from this wizard.",
       wzSkipped: "Migration skipped.",
@@ -1549,7 +1582,40 @@ window.__ModuleLoader__.load({
       wzErr_REF_NOT_ALLOWED: "向导只使用自己的凭据名，或者当前配置正在用的那个。",
       wzErr_EMBEDDER_FAILED: "embedding 模型没有响应。",
       wzErr_REEMBED_CONFLICT: "重新计算向量期间记忆一直在变，请在 DSH 空闲时再试。",
+      wzErr_REEMBED_IN_PROGRESS: "已有向量迁移或保存任务正在运行。",
       wzErr_STORE_REFUSED: "记忆文件不能放在这里。",
+      wzReembedBackup: "快照备份已保存至：{path}",
+      bannerEmbedderMismatch: "记忆数据库中的向量来自另一个 embedding 模型（{from}），当前配置为 {to}。重建向量即可恢复召回与写入。",
+      bannerEmbedderMismatchGeneric: "记忆数据库中的向量来自另一个 embedding 模型。按当前配置重建向量即可恢复召回与写入。",
+      reembedOpen: "迁移 / 重新计算向量",
+      reembedOneClick: "按当前配置重建向量（自动先备份）",
+      reembedTitle: "迁移 / 重新计算向量",
+      reembedChecking: "正在探测当前 embedding 模型并读取记忆库信息…",
+      reembedSummaryModels: "向量模型与维度",
+      reembedSummaryUnknown: "未记录 / 无",
+      reembedSummaryDims: "{model}（{dims} 维）",
+      reembedSummaryCount: "待重算记忆条数",
+      reembedSummaryBatches: "预计请求批次数",
+      reembedSummaryBatchesValue: "约 {batches} 批（每批 {batchSize} 条）",
+      reembedSummaryStore: "记忆数据库",
+      reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），不会修改记忆正文与元数据。",
+      reembedConfirm: "开始重建向量",
+      reembedCancel: "取消",
+      reembedClose: "关闭",
+      reembedRetry: "重试",
+      reembedProgress: "正在重新计算向量：{done} / {total}",
+      reembedRetrying: "遇到限流或瞬时错误，正在进行第 {attempt}/{max} 次重试（约 {seconds} 秒后）…",
+      reembedCancelling: "正在取消…",
+      reembedCancelled: "已取消，未修改任何向量。",
+      reembedDone: "已完成 {count} 条记忆的向量重建（{model}，{dims} 维）。",
+      reembedBackupSaved: "快照备份已保存至：{path}",
+      reembedFailed: "向量迁移失败：{error}",
+      failureDelete: "删除",
+      failureClearAll: "清空记录",
+      failureClearConfirm: "确认清空",
+      failureClearCancel: "取消",
+      failureBackendSwitched: "已切换后端",
+      failureBackendSwitchedAt: "已切换后端 · {time}",
       wzSkip: "跳过，从空库开始",
       wzSkipHint: "跳过的话旧记忆留在 Qdrant，召回从空库开始。以后仍可以在这个向导里迁移。",
       wzSkipped: "已跳过迁移。",
@@ -4352,12 +4418,52 @@ window.__ModuleLoader__.load({
     }
 
     /** "Recent failures" in the activity card (stored history, newest first). */
-    function FailureList({ t, failures, diagnose }) {
+    function FailureList({ t, failures, diagnose, onDelete, onClear }) {
       const list = Array.isArray(failures) ? failures : []
+      const [confirmClear, setConfirmClear] = useState(false)
+      useEffect(() => {
+        if (list.length === 0 && confirmClear) setConfirmClear(false)
+      }, [list.length, confirmClear])
       return h(
         'div',
         { className: 'mem0-failures-block' },
-        h('div', { className: 'mem0-activity-head', style: { marginTop: '12px' } }, h('span', { className: 'mem0-activity-title' }, t('failuresTitle'))),
+        h(
+          'div',
+          { className: 'mem0-activity-head', style: { marginTop: '12px' } },
+          h('span', { className: 'mem0-activity-title' }, t('failuresTitle')),
+          list.length > 0 && onClear
+            ? h(
+                'div',
+                { className: 'mem0-actions', style: { marginTop: 0, marginLeft: 'auto' } },
+                confirmClear
+                  ? [
+                      h(
+                        'button',
+                        {
+                          key: 'confirm',
+                          type: 'button',
+                          className: 'mem0-danger-btn mem0-sm',
+                          onClick: () => {
+                            setConfirmClear(false)
+                            onClear()
+                          },
+                        },
+                        t('failureClearConfirm'),
+                      ),
+                      h(
+                        'button',
+                        { key: 'cancel', type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setConfirmClear(false) },
+                        t('failureClearCancel'),
+                      ),
+                    ]
+                  : h(
+                      'button',
+                      { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setConfirmClear(true) },
+                      t('failureClearAll'),
+                    ),
+              )
+            : null,
+        ),
         h('p', { className: 'mem0-hint' }, list.length > 0 ? t('failuresHint') : t('failuresEmpty')),
         list.length > 0
           ? h(
@@ -4377,19 +4483,44 @@ window.__ModuleLoader__.load({
                   meta.push(template(t('failureExit'), { how: exitHow(t, failure), uptime: formatDuration(failure.uptimeMs) }))
                 }
                 if (failure.retry === 'failed') meta.push(t('failureRetryFailed'))
-                // Kept in the list after a later success, dimmed and marked.
+                // Kept in the list after a later success or backend switch, dimmed and marked.
                 const recovered = failure.recovered === true
+                const superseded = !recovered && (failure.superseded === true || Boolean(failure.supersededAt))
+                const dimmed = recovered || superseded
+                const statusTag = recovered
+                  ? h('span', { className: 'mem0-failure-recovered-tag' }, template(t('failureRecovered'), { time: activityTime(failure.recoveredAt) }))
+                  : superseded
+                    ? h(
+                        'span',
+                        { className: 'mem0-failure-recovered-tag', 'data-superseded': 'backend-switched' },
+                        failure.supersededAt
+                          ? template(t('failureBackendSwitchedAt'), { time: activityTime(failure.supersededAt) })
+                          : t('failureBackendSwitched'),
+                      )
+                    : null
                 return h(
                   'div',
-                  { className: recovered ? 'mem0-failure mem0-failure-recovered' : 'mem0-failure', key: `${failure.at}-${index}` },
+                  { className: dimmed ? 'mem0-failure mem0-failure-recovered' : 'mem0-failure', key: `${failure.at}-${index}` },
                   h(
                     'div',
                     { className: 'mem0-failure-head' },
-                    h('span', { className: recovered ? 'mem0-chip' : 'mem0-chip mem0-state-error' }, failureCauseLabel(t, failure)),
+                    h('span', { className: dimmed ? 'mem0-chip' : 'mem0-chip mem0-state-error' }, failureCauseLabel(t, failure)),
                     h('strong', null, t(`failureKind_${failure.kind}`)),
                     h('span', { className: 'mem0-chip' }, failureComponentLabel(t, failure)),
                     h('span', { className: 'mem0-activity-meta' }, meta.filter(Boolean).join(' · ')),
-                    recovered ? h('span', { className: 'mem0-failure-recovered-tag' }, template(t('failureRecovered'), { time: activityTime(failure.recoveredAt) })) : null,
+                    statusTag,
+                    onDelete
+                      ? h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'mem0-secondary mem0-sm',
+                            style: statusTag ? undefined : { marginLeft: 'auto' },
+                            onClick: () => onDelete(failure),
+                          },
+                          t('failureDelete'),
+                        )
+                      : null,
                   ),
                   failureMessage(t, failure) ? h('p', { className: 'mem0-failure-msg' }, failureMessage(t, failure)) : null,
                   h(FailureAdvice, { t, failure, rowKey: `${failure.at}-${index}`, diagnose }),
@@ -4466,7 +4597,7 @@ window.__ModuleLoader__.load({
       }
       // A breaker skip names the component of the failure that tripped it.
       if (cause !== 'circuit' && (failure?.component || 'unknown') === 'unknown') diagnose = true
-      if (cause !== 'circuit' && Number(failure?.count) >= DIAGNOSE_REPEAT_COUNT && failure?.recovered !== true) diagnose = true
+      if (cause !== 'circuit' && Number(failure?.count) >= DIAGNOSE_REPEAT_COUNT && failure?.recovered !== true && failure?.superseded !== true && !failure?.supersededAt) diagnose = true
       return params ? { hint, action, diagnose, params } : { hint, action, diagnose }
     }
 
@@ -6511,7 +6642,12 @@ window.__ModuleLoader__.load({
           if (result.ok && result.reembed > 0) body.push(h('p', { key: 'reembed', className: 'mem0-hint' }, template(t('wzReembedOnSave'), { memories: result.reembed })))
           if (result.code === 'EMBEDDER_MISMATCH') body.push(h('p', { key: 'mismatch', className: 'mem0-hint' }, t('wzMismatchGoBack')))
         }
-        if (saved?.running) body.push(h('p', { key: 'saving', className: 'mem0-hint' }, template(t('wzProgress'), { done: saved.progress?.done ?? 0, total: saved.progress?.total ?? '?' })), cancelButton(saved, 'cancel-save'))
+        if (saved?.running) {
+          body.push(h('p', { key: 'saving', className: 'mem0-hint' }, template(t('wzProgress'), { done: saved.progress?.done ?? 0, total: saved.progress?.total ?? '?' })))
+          const retryLine = reembedRetryText(t, saved.progress)
+          if (retryLine) body.push(h('p', { key: 'saving-retry', className: 'mem0-hint' }, retryLine))
+          body.push(cancelButton(saved, 'cancel-save'))
+        }
         if (saved && !saved.running) {
           if (saved.ok) {
             body.push(h(ResultLine, {
@@ -6524,6 +6660,7 @@ window.__ModuleLoader__.load({
               }),
             }))
             if (saved.reembedded > 0) body.push(h(ResultLine, { key: 'reembedded', ok: true, text: template(t('wzReembedDone'), { count: saved.reembedded }) }))
+            if (saved.reembedded > 0 && saved.backupPath) body.push(h('p', { key: 'reembed-backup', className: 'mem0-hint' }, template(t('wzReembedBackup'), { path: saved.backupPath })))
             if (saved.written?.backupHasKeys) body.push(h('p', { key: 'backup-keys', className: 'mem0-hint' }, template(t('wzBackupHasKeys'), { backup: saved.written.backup ?? '' })))
           } else if (saved.code === 'REF_EXISTS') {
             body.push(
@@ -7451,7 +7588,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Connection fields of the chosen backend (key, env, URL, auth / local file and wizard). */
-    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, storePlaceholder, server }) {
+    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, onOpenReembed, storePlaceholder, server }) {
       if (draft.backend === 'server') {
         return h('div', { className: 'mem0-grid' }, h(ServerConnectionView, { t, draft, setField, apiKey, setApiKey, keyConfigured, server }))
       }
@@ -7486,6 +7623,7 @@ window.__ModuleLoader__.load({
           h('p', { key: 'ossConfigHint', className: 'mem0-hint mem0-grid-single' }, t('ossConfigHint')),
           h('div', { key: 'wizard', className: 'mem0-wz-row mem0-grid-single' },
             h('button', { type: 'button', className: 'mem0-secondary', onClick: onOpenWizard }, t('wzOpen')),
+            onOpenReembed ? h('button', { type: 'button', className: 'mem0-secondary', onClick: onOpenReembed }, t('reembedOpen')) : null,
           ),
         )
       }
@@ -7621,9 +7759,37 @@ window.__ModuleLoader__.load({
       return ops
     }
 
+    /** Whether status/health/failures show an EMBEDDER_MISMATCH on the local SQLite store. Pure. */
+    function isEmbedderMismatch(data) {
+      if (!data || data.backend !== 'oss') return false
+      if (data.embedder?.code === 'EMBEDDER_MISMATCH') return true
+      if (openFailures(data).some((failure) => failure?.code === 'EMBEDDER_MISMATCH')) return true
+      return /holds vectors of embedder/i.test(String(data.embedder?.error ?? ''))
+    }
+
+    /** Human-readable model + dims label for the vector migration summary. Pure. */
+    function formatEmbedderLabel(t, info) {
+      const model = typeof info?.model === 'string' && info.model.trim() ? info.model.trim() : ''
+      const dims = Number.isInteger(info?.dims) && info.dims > 0 ? info.dims : Number.isInteger(info?.dimensions) && info.dimensions > 0 ? info.dimensions : null
+      if (!model && !dims) return t('reembedSummaryUnknown')
+      if (model && dims) return template(t('reembedSummaryDims'), { model, dims })
+      return model || `${dims} dims`
+    }
+
+    /** Retry status line when a re-embed batch is backing off after 429/5xx/timeout, or null. Pure. */
+    function reembedRetryText(t, progress) {
+      if (!progress?.retrying) return null
+      const seconds = Math.max(1, Math.ceil((Number(progress.retryInMs) || 1000) / 1000))
+      return template(t('reembedRetrying'), {
+        attempt: Number(progress.retryAttempt) || 1,
+        max: Number(progress.maxRetries) || 3,
+        seconds,
+      })
+    }
+
     /**
      * Problems that need the user, newest-first priority, each with where to
-     * fix it ('wizard', 'diagnostics' or 'settings'). Nothing when all is well. Pure.
+     * fix it ('wizard', 'diagnostics', 'reembed' or 'settings'). Nothing when all is well. Pure.
      */
     function bannerItems(t, data, { phase, message, enabled = true } = {}) {
       const items = []
@@ -7650,7 +7816,15 @@ window.__ModuleLoader__.load({
           items.push({ code: 'noLocalConfig', text: t('upgradeNoLocalConfig'), action: 'wizard' })
         }
       }
-      if (enabled && (phase === 'error' || data?.ok === false) && !items.some((item) => item.action === 'wizard')) {
+      if (enabled && isEmbedderMismatch(data)) {
+        const stored = data?.embedder?.storedEmbedder ?? data?.store?.embedder ?? null
+        const target = data?.embedder ? { model: data.embedder.model, dims: data.embedder.dimensions } : null
+        const text = stored?.model || target?.model
+          ? template(t('bannerEmbedderMismatch'), { from: formatEmbedderLabel(t, stored), to: formatEmbedderLabel(t, target) })
+          : t('bannerEmbedderMismatchGeneric')
+        items.push({ code: 'embedderMismatch', text, action: 'reembed', secondary: 'wizard' })
+      }
+      if (enabled && (phase === 'error' || data?.ok === false) && !items.some((item) => item.action === 'wizard' || item.code === 'embedderMismatch')) {
         items.push({
           code: 'notConnected',
           text: template(t('bannerNotConnected'), { error: data?.error ?? message ?? '' }),
@@ -7684,7 +7858,7 @@ window.__ModuleLoader__.load({
       const acknowledged = Date.parse(data?.failuresAcknowledgedAt ?? '')
       return (Array.isArray(data?.failures) ? data.failures : []).filter((failure) => {
         const at = Date.parse(failure?.at)
-        if (!Number.isFinite(at) || failure.recovered === true) return false
+        if (!Number.isFinite(at) || failure.recovered === true || failure.superseded === true || Boolean(failure.supersededAt)) return false
         return !Number.isFinite(acknowledged) || at > acknowledged
       })
     }
@@ -7704,7 +7878,7 @@ window.__ModuleLoader__.load({
       const ignored = Number.isFinite(acknowledged)
         ? failures.filter((failure) => {
             const at = Date.parse(failure?.at)
-            return failure?.recovered !== true && Number.isFinite(at) && at <= acknowledged
+            return failure?.recovered !== true && failure?.superseded !== true && !failure?.supersededAt && Number.isFinite(at) && at <= acknowledged
           }).length
         : 0
       if (ignored > 0) return { issue: false, text: template(t(ignored === 1 ? 'diagMetaIgnoredOne' : 'diagMetaIgnoredMany'), { count: ignored }) }
@@ -7926,7 +8100,7 @@ window.__ModuleLoader__.load({
 
     function Banners({ t, items, onAction }) {
       if (items.length === 0) return null
-      const label = { wizard: 'bannerWizard', diagnostics: 'bannerDiagnostics', settings: 'bannerSettings', restore: 'bannerRestore', dismiss: 'bannerDismiss', acknowledge: 'bannerAcknowledge' }
+      const label = { wizard: 'bannerWizard', diagnostics: 'bannerDiagnostics', settings: 'bannerSettings', restore: 'bannerRestore', dismiss: 'bannerDismiss', acknowledge: 'bannerAcknowledge', reembed: 'reembedOneClick' }
       return h(
         'div',
         { className: 'mem0-banners' },
@@ -8288,6 +8462,81 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Standalone vector migration (re-embed) confirmation, progress and result modal. */
+    function ReembedDialog({ t, dialog, onConfirm, onCancelJob, onRetry, onClose }) {
+      if (!dialog?.open) return null
+      const phase = dialog.phase ?? 'loading'
+      const pre = dialog.preflight ?? null
+      const progress = dialog.progress ?? null
+      const result = dialog.result ?? null
+      const retryLine = phase === 'running' ? reembedRetryText(t, progress) : null
+      const canDismiss = phase !== 'running'
+      const body = []
+      if (phase === 'loading') {
+        body.push(h('p', { key: 'loading', className: 'mem0-hint' }, t('reembedChecking')))
+      } else if (phase === 'confirm' && pre) {
+        body.push(
+          h(StatusGrid, {
+            key: 'summary',
+            items: [
+              { key: 'models', label: t('reembedSummaryModels'), value: `${formatEmbedderLabel(t, pre.from)} → ${formatEmbedderLabel(t, pre.to)}` },
+              { key: 'count', label: t('reembedSummaryCount'), value: String(pre.memoryCount ?? 0) },
+              { key: 'batches', label: t('reembedSummaryBatches'), value: template(t('reembedSummaryBatchesValue'), { batches: pre.batchCount ?? 0, batchSize: pre.batchSize ?? 32 }) },
+              { key: 'store', label: t('reembedSummaryStore'), value: pre.storePath ?? '—', title: pre.storePath ?? '' },
+            ],
+          }),
+          h('p', { key: 'backup-note', className: 'mem0-section-hint' }, t('reembedBackupNote')),
+        )
+      } else if (phase === 'running') {
+        body.push(
+          h('p', { key: 'progress', className: 'mem0-hint', role: 'status' }, template(t('reembedProgress'), { done: progress?.done ?? 0, total: progress?.total ?? pre?.memoryCount ?? '?' })),
+          retryLine ? h('p', { key: 'retry', className: 'mem0-hint' }, retryLine) : null,
+        )
+      } else if (phase === 'done' && result) {
+        body.push(
+          h('p', { key: 'done', className: 'mem0-saved', role: 'status' }, template(t('reembedDone'), { count: result.updated ?? 0, model: result.model ?? '', dims: result.dims ?? '?' })),
+          result.backupPath ? h('p', { key: 'backup', className: 'mem0-hint' }, template(t('reembedBackupSaved'), { path: result.backupPath })) : null,
+        )
+      } else if (phase === 'cancelled') {
+        body.push(h('p', { key: 'cancelled', className: 'mem0-hint' }, t('reembedCancelled')))
+      } else if (phase === 'error') {
+        body.push(h('p', { key: 'err', className: 'mem0-error', role: 'alert' }, template(t('reembedFailed'), { error: dialog.error || '' })))
+      }
+      const actions = []
+      if (phase === 'confirm') {
+        actions.push(
+          h('button', { key: 'cancel', type: 'button', className: 'mem0-secondary', onClick: onClose }, t('reembedCancel')),
+          h('button', { key: 'confirm', type: 'button', className: 'mem0-primary', onClick: onConfirm, autoFocus: true }, t('reembedConfirm')),
+        )
+      } else if (phase === 'running') {
+        actions.push(
+          h(
+            'button',
+            { key: 'cancel-job', type: 'button', className: 'mem0-secondary', onClick: onCancelJob, disabled: dialog.cancellable === false || dialog.cancelling === true },
+            dialog.cancelling ? t('reembedCancelling') : t('reembedCancel'),
+          ),
+        )
+      } else if (phase === 'error') {
+        actions.push(
+          h('button', { key: 'close', type: 'button', className: 'mem0-secondary', onClick: onClose }, t('reembedClose')),
+          h('button', { key: 'retry', type: 'button', className: 'mem0-primary', onClick: onRetry }, t('reembedRetry')),
+        )
+      } else {
+        actions.push(h('button', { key: 'close', type: 'button', className: 'mem0-primary', onClick: onClose }, t('reembedClose')))
+      }
+      return h(
+        'div',
+        { className: 'mem0-modal-bg', onClick: (event) => { if (event.target === event.currentTarget && canDismiss) onClose() } },
+        h(
+          'div',
+          { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-reembed-title', 'data-testid': 'mem0-reembed-dialog' },
+          h('h3', { id: 'mem0-reembed-title' }, t('reembedTitle')),
+          ...body,
+          h('div', { className: 'mem0-modal-actions' }, ...actions),
+        ),
+      )
+    }
+
     /** The settings tab: common switches, storage backend, identity, recall and capture, advanced. */
     /** Family rows on this page, in family order (Slate, then Strata). */
     const FAMILY_ROWS = [['slate', 'DSH-Slate'], ['strata', 'DSH-Strata']]
@@ -8369,7 +8618,7 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
-          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, storePlaceholder, server }),
+          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, onOpenReembed: backend.openReembed, storePlaceholder, server }),
           showTestActions
             ? h(
                 'div',
@@ -8473,6 +8722,13 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'mem0-actions' },
                 local.wizardOpen ? null : h('button', { type: 'button', className: 'mem0-primary mem0-sm', onClick: local.openWizard }, t('wzOpen')),
+                local.openReembed
+                  ? h(
+                      'button',
+                      { type: 'button', className: isEmbedderMismatch(data) ? 'mem0-primary mem0-sm' : 'mem0-secondary mem0-sm', onClick: local.openReembed },
+                      isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedOpen'),
+                    )
+                  : null,
                 h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => local.copyPath(path) }, local.copied ? t('pathCopied') : t('copyPath')),
               ),
             )
@@ -8489,15 +8745,19 @@ window.__ModuleLoader__.load({
      * (e.g. failures the user acknowledged that did not recover) is one
      * change in diagnosticsMeta.
      */
-    function DiagnosticsTab({ t, data, status, diagnostics, diagnose }) {
+    function DiagnosticsTab({ t, data, status, diagnostics, diagnose, onOpenReembed, onDeleteFailure, onClearFailures }) {
+      const mismatch = isEmbedderMismatch(data)
       return h(
         Card,
         { id: 'mem0-diagnostics', title: t('diagTitle'), meta: diagnostics?.text ?? (diagnostics?.issue ? t('diagMetaIssue') : t('diagMetaOk')), metaWarn: Boolean(diagnostics?.issue), hint: t('diagHint') },
         h(DiagnoseEntry, { t, diagnose }),
         h(StatusGrid, { items: statusItemsFor(t, data) }),
         status?.phase === 'error' || data?.ok === false ? h('p', { className: 'mem0-error' }, data?.error ?? status?.message) : null,
+        mismatch && onOpenReembed
+          ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-primary mem0-sm', onClick: onOpenReembed }, t('reembedOneClick')))
+          : null,
         data?.store ? h(StoreStatus, { t, store: data.store }) : null,
-        h(FailureList, { t, failures: data?.failures, diagnose }),
+        h(FailureList, { t, failures: data?.failures, diagnose, onDelete: onDeleteFailure, onClear: onClearFailures }),
       )
     }
 
@@ -8532,6 +8792,8 @@ window.__ModuleLoader__.load({
       const [saveState, setSaveState] = useState('idle')
       const [saveMessage, setSaveMessage] = useState('')
       const [testState, setTestState] = useState('idle')
+      const [reembedDialog, setReembedDialog] = useState({ open: false, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
+      const reembedRunRef = useRef(0)
       // Self-hosted server wizard UI state (path, probe result, local scan, checklist, recheck).
       const [serverPath, setServerPath] = useState(null)
       const [serverAuthManual, setServerAuthManual] = useState(false)
@@ -8873,6 +9135,120 @@ window.__ModuleLoader__.load({
         setTab('maintenance')
         setScrollTarget('mem0-wizard')
       }
+
+      const pollReembedJob = async (jobId, runToken) => {
+        setReembedDialog((current) => ({ ...current, open: true, phase: 'running', jobId, cancellable: true, cancelling: false, error: '' }))
+        for (;;) {
+          if (reembedRunRef.current !== runToken) return
+          let res
+          try {
+            res = await fetchJson(`${SETUP_PATH}?job=${encodeURIComponent(jobId)}`)
+          } catch (error) {
+            if (reembedRunRef.current !== runToken) return
+            setReembedDialog((current) => ({ ...current, phase: 'error', error: error.message }))
+            return
+          }
+          if (reembedRunRef.current !== runToken) return
+          const job = res?.job
+          if (!job) {
+            setReembedDialog((current) => ({ ...current, phase: 'error', error: res?.error ?? t('wzErr_EMBEDDER_FAILED') }))
+            return
+          }
+          if (job.state === 'running') {
+            setReembedDialog((current) => ({ ...current, phase: 'running', jobId: job.id, progress: job.progress, cancellable: job.cancellable !== false }))
+            await delay(400)
+            continue
+          }
+          if (job.state === 'done') {
+            setReembedDialog((current) => ({ ...current, phase: 'done', result: job.result, cancellable: false, cancelling: false }))
+            if (job.result?.restarting) await delay(800)
+            void refreshStatus({ translate: false })
+            return
+          }
+          if (job.state === 'cancelled') {
+            setReembedDialog((current) => ({ ...current, phase: 'cancelled', cancellable: false, cancelling: false }))
+            return
+          }
+          const errText = job.error?.code && t(`wzErr_${job.error.code}`) !== `wzErr_${job.error.code}`
+            ? t(`wzErr_${job.error.code}`)
+            : job.error?.message || t('wzErr_EMBEDDER_FAILED')
+          setReembedDialog((current) => ({ ...current, phase: 'error', error: errText, cancellable: false, cancelling: false }))
+          return
+        }
+      }
+
+      const openReembed = async () => {
+        const runToken = reembedRunRef.current + 1
+        reembedRunRef.current = runToken
+        setReembedDialog({ open: true, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
+        try {
+          const res = await fetchJson(SETUP_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'reembedPreflight' }),
+          })
+          if (reembedRunRef.current !== runToken) return
+          if (!res?.ok) {
+            setReembedDialog((current) => ({ ...current, phase: 'error', error: wizardError(t, res) || res?.error || '' }))
+            return
+          }
+          if (res.runningJob?.id && res.runningJob.kind === 'reembed') {
+            setReembedDialog((current) => ({ ...current, preflight: res }))
+            void pollReembedJob(res.runningJob.id, runToken)
+            return
+          }
+          setReembedDialog((current) => ({ ...current, phase: 'confirm', preflight: res }))
+        } catch (error) {
+          if (reembedRunRef.current !== runToken) return
+          setReembedDialog((current) => ({ ...current, phase: 'error', error: error.message }))
+        }
+      }
+
+      const startReembed = async () => {
+        const runToken = reembedRunRef.current
+        setReembedDialog((current) => ({ ...current, phase: 'running', progress: { phase: 'reembed', done: 0, total: current.preflight?.memoryCount ?? 0 }, cancellable: true, cancelling: false, error: '' }))
+        try {
+          const res = await fetchJson(SETUP_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'reembed' }),
+          })
+          if (reembedRunRef.current !== runToken) return
+          if (!res?.ok || !res.job?.id) {
+            setReembedDialog((current) => ({ ...current, phase: 'error', error: wizardError(t, res) || res?.error || '' }))
+            return
+          }
+          await pollReembedJob(res.job.id, runToken)
+        } catch (error) {
+          if (reembedRunRef.current !== runToken) return
+          setReembedDialog((current) => ({ ...current, phase: 'error', error: error.message }))
+        }
+      }
+
+      const cancelReembed = async () => {
+        const jobId = reembedDialog.jobId
+        if (!jobId) return
+        setReembedDialog((current) => ({ ...current, cancelling: true }))
+        try {
+          await fetchJson(SETUP_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'cancelJob', job: jobId }),
+          })
+        } catch {
+          // poll loop will report the job's final state
+        }
+      }
+
+      const closeReembed = () => {
+        const shouldRefresh = reembedDialog.phase === 'done'
+        reembedRunRef.current += 1
+        setReembedDialog({ open: false, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
+        if (shouldRefresh) void refreshStatus({ translate: false })
+      }
       // Back from a "Let DSH install it" session: the page mounts again
       // with the wizard closed, so open it (it detects again by itself).
       useEffect(() => {
@@ -9158,6 +9534,41 @@ window.__ModuleLoader__.load({
           // the banner stays; nothing else depends on it
         }
         await refreshStatus()
+      }
+
+      const deleteFailure = async (failure) => {
+        if (!failure?.at) return
+        try {
+          await fetchJson(FAILURES_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              action: 'delete',
+              at: failure.at,
+              kind: failure.kind,
+              backend: failure.backend,
+              message: failure.message,
+            }),
+          })
+        } catch {
+          // refreshStatus will reconcile
+        }
+        await refreshStatus({ translate: false })
+      }
+
+      const clearFailures = async () => {
+        try {
+          await fetchJson(FAILURES_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'clear' }),
+          })
+        } catch {
+          // refreshStatus will reconcile
+        }
+        await refreshStatus({ translate: false })
       }
 
       const applySaved = (next) => {
@@ -9486,6 +9897,7 @@ window.__ModuleLoader__.load({
       }
       const onBannerAction = (action, item) => {
         if (action === 'wizard') return openWizard()
+        if (action === 'reembed') return void openReembed()
         if (action === 'restore') return void restoreFromBackup(item?.file ?? '')
         if (action === 'dismiss') return void dismissBackup(item?.file ?? '')
         if (action === 'acknowledge') return void acknowledgeFailures(item?.at ?? '')
@@ -9526,6 +9938,7 @@ window.__ModuleLoader__.load({
             choose: (id) => void chooseBackend(id),
             switchPrompt,
             openWizard,
+            openReembed: () => void openReembed(),
             switchAnyway: () => {
               setSwitchPrompt(null)
               setField('backend', 'oss')
@@ -9585,10 +9998,10 @@ window.__ModuleLoader__.load({
           data,
           hygiene: { run: () => void runHygiene(), state: hygieneState, message: hygieneMessage },
           reportTexts,
-          local: { openWizard, wizardOpen, wizard, copyPath: (path) => void copyPath(path), copied: pathCopied },
+          local: { openWizard, openReembed: () => void openReembed(), wizardOpen, wizard, copyPath: (path) => void copyPath(path), copied: pathCopied },
         })
       } else if (tab === 'diagnostics') {
-        body = h(DiagnosticsTab, { t, data, status, diagnostics: diagnosticsView, diagnose })
+        body = h(DiagnosticsTab, { t, data, status, diagnostics: diagnosticsView, diagnose, onOpenReembed: () => void openReembed(), onDeleteFailure: (failure) => void deleteFailure(failure), onClearFailures: () => void clearFailures() })
       } else {
         body = h(
           React.Fragment,
@@ -9633,6 +10046,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mem0-tab-body', role: 'tabpanel' }, body),
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
         h(DeleteDialog, { t, dialog: deleteDialog, onCancel: () => answerDelete(false), onConfirm: () => answerDelete(true) }),
+        h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed(), onClose: closeReembed }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
         h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
       )
@@ -9685,6 +10099,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })
