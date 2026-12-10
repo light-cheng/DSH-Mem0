@@ -5,7 +5,7 @@ This file is the remaining checklist for publishing the universal build.
 ## Package
 
 - npm name: `dsh-mem0`
-- version: `0.5.4`
+- version: `0.5.5`
 - `private: false`
 - `dsh.bundle.patch` is present in `package.json`.
 - `dsh-plugin` keyword is present.
@@ -88,7 +88,11 @@ marketplace screenshots; the market reads that file from this repository.
   set it up" via one-time token-gated `mem0_apply_setup`).
 - Local OSS: `backend: oss`; embedder and extraction LLM in the `dsh_mem0`
   block of `~/.dsh/mem0/oss.json` (keys by credential name); memories in
-  `~/.dsh/mem0/memory.sqlite`. See `examples/oss-config.example.json`.
+  `~/.dsh/mem0/memory.sqlite`. Supports standalone vector migration/re-embedding
+  from the Settings and Maintenance tabs (with pre-migration summary
+  confirmation, automatic WAL-safe SQLite `VACUUM INTO` snapshot backup, and
+  bounded batch retries) and one-click rebuild on `EMBEDDER_MISMATCH`. See
+  `examples/oss-config.example.json`.
 
 ## Current verification
 

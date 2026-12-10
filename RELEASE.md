@@ -1,5 +1,7 @@
 # Release notes
 
+English | [简体中文](#zh)
+
 English is the default; the Chinese version follows below.
 
 ## English
@@ -16,6 +18,40 @@ Before tagging a release, besides CI on all three platforms:
 - **Simulated crash recovery (W3).** With the plugin set up and run once, stop DSH, move `cordis.patch.yml` to `cordis.patch.yml.bak-<Date.now()>` and write `[]` in its place (what *Disable third-party plugins, back up the profile patch and restart* does), then start DSH. Expected: the settings page and `mem0_status` name the backup file; memory still works with the same store, user and embedder (filled from `dsh_mem0`); **Restore dsh-mem0 settings from the backup** writes back the dsh-mem0 entry only (diff: no other entry appears) and the notice goes away. Do it twice: once with the plugin switched off and on again before the crash (the backup's entry then has `disabled: false`; after the restore the patch has no `disabled` line for it, which DSH treats the same), and once with `disabled: true` written into the backup's dsh-mem0 entry by hand (after the restore the settings come back and the plugin is switched off: its settings page goes away and the plugin's page shows the component as off). A `name: dsh-mem0` line in the restored entry is DSH's own (its settings editor adds it to a new entry).
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
+
+### v0.5.5 — 2026-12-10
+
+A patch release focused on Local OSS vector migration ergonomics, pre-migration safety, and failure history hygiene. Local OSS users can now trigger standalone vector migration/re-embedding directly from the **Settings** and **Maintenance** tabs (or in one click when `EMBEDDER_MISMATCH` is detected) with a pre-migration summary dialog, an automatic WAL-safe SQLite `VACUUM INTO` snapshot backup, and bounded exponential-backoff retries on transient batch errors. The **Recent failures** card also gains individual delete, confirmed clear-all, and automatic visual de-noising when switching storage backends.
+
+No breaking changes and nothing to migrate: SQLite schema stays on version 2, and existing configurations, partitions and memories remain untouched.
+
+#### Upgrading from 0.5.4
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Existing local OSS setups:** no configuration change is required. If you later change your embedding model or encounter `EMBEDDER_MISMATCH`, use **Migrate / Recompute vectors** directly from **Settings**, **Maintenance**, or the top alert / **Diagnostics** card without re-running the 4-step setup wizard.
+
+#### What changes for you
+
+**Standalone vector migration & re-embedding resiliency (Local OSS)**
+
+- **Standalone migration entry without re-running the wizard.** Added a dedicated **Migrate / Recompute vectors** entry on both the **Settings** and **Maintenance** tabs (backed by `reembedPreflight` / `reembed` actions on `POST /dsh-mem0/gui/setup`), so switching or re-running embeddings no longer requires stepping through the 4-step setup wizard.
+- **One-click rebuild on `EMBEDDER_MISMATCH`.** When the configured embedding model or dimension differs from the vectors stored in SQLite, both the top alert banner and the **Diagnostics** card now provide a direct one-click button to rebuild vectors.
+- **Pre-migration summary confirmation dialog.** Before rewriting vectors, a confirmation dialog summarizes the current and target embedding model and dimensions, memory count, estimated batch count, and explicitly notes that memory text and metadata are never modified.
+- **Automatic WAL-safe snapshot backup before migration.** Before overwriting vectors, SQLite automatically creates a consistent timestamped snapshot beside the database via `VACUUM INTO` (`memory.sqlite.bak-<timestamp>`, mode `0600` on POSIX), safe in WAL mode without copying `-wal`/`-shm` sidecars.
+- **Bounded batch retries in `reembed()`.** Single-batch transient failures (`HTTP 429`, `5xx`, network timeouts, and transient network errors) now retry up to 3 times with exponential backoff, respecting server `Retry-After` headers (capped), supporting immediate cancellation, and displaying live retry status in the progress indicator.
+
+**Recent failures cleanup & backend-switch de-noising**
+
+- **Delete individual entries or clear all.** The **Recent failures** card now supports deleting a single failure entry or clearing the entire list with a lightweight confirmation via authenticated `POST /dsh-mem0/gui/failures` (`action: "delete"` / `"clear"`), persisted to `failures.json`.
+- **Automatic de-noising on backend switch.** Switching the active storage backend automatically marks unrecovered failures from the previous backend as **Backend switched** (`supersededReason: "backend-switched"`) and visually de-emphasizes them so stale alerts stop appearing at the top.
+
+**Repository hygiene**
+
+- Sanitized repository-internal identifiers in documentation and tests with no runtime behavior changes.
+
+#### Included PRs
+
+#84 standalone vector migration entry, `EMBEDDER_MISMATCH` one-click rebuild, pre-migration confirmation & `VACUUM INTO` backup, `reembed()` batch retries, and Recent failures cleanup / backend-switch de-noising · #83 repository identifier sanitization hygiene (no behavior changes)
 
 ### v0.5.4 — 2026-12-09
 
@@ -400,6 +436,7 @@ Highlights:
 
 Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pack` pass.
 
+<a name="zh"></a>
 ## 简体中文
 
 ### 如何发布
@@ -414,6 +451,40 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.5.5 — 2026-12-10
+
+小版本更新，重点完善本地 OSS 向量迁移体验、迁移前自动备份安全保障以及失败记录管理。本地 OSS 用户现可直接从「**设置**」页或「**维护**」页进入独立的「**迁移 / 重新计算向量**」流程（检测到 `EMBEDDER_MISMATCH` 时也可在顶部告警与诊断卡片一键重建），迁移前会展示摘要确认弹窗并通过 SQLite `VACUUM INTO` 自动生成带时间戳的 WAL 安全快照备份，单批瞬时错误支持有限次指数退避重试。「**最近失败**」卡片同时新增单条删除、轻确认一键清空以及切换存储后端时的自动视觉降噪。
+
+无破坏性变更，无需迁移：SQLite 数据库 schema 保持版本 2 不变，原有配置、分区与记忆均不受影响。
+
+#### 从 0.5.4 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **已有本地 OSS 配置的用户：** 无需改动现有配置。后续更换 embedding 模型或遇到 `EMBEDDER_MISMATCH` 时，可直接在「设置」「维护」或顶部告警 / 诊断卡片一键重算向量，无需重走 4 步配置向导。
+
+#### 有什么变化
+
+**本地 OSS 独立向量迁移与重算容错**
+
+- **独立「迁移 / 重新计算向量」入口（无需重走 4 步向导）。** 在「**设置**」页与「**维护**」页新增独立向量迁移入口（基于 `POST /dsh-mem0/gui/setup` 的 `reembedPreflight` / `reembed` 动作），更换或重算向量时不再需要重新走完 4 步配置向导。
+- **`EMBEDDER_MISMATCH` 一键重建向量。** 当检测到当前配置的 embedding 模型或维度与库中已存向量不一致时，顶部告警横幅与「**诊断**」卡片现直接提供一键重建向量按钮。
+- **迁移前摘要确认弹窗。** 正式写入前展示原/目标模型与维度、待处理记忆条数、预计批次数，并明确说明不会修改记忆正文与元数据。
+- **迁移前 `VACUUM INTO` 自动快照备份。** 重算写入前自动通过 SQLite `VACUUM INTO` 在库文件旁生成带时间戳的一致性快照 `memory.sqlite.bak-<timestamp>`（WAL 模式下无需拷贝 `-wal`/`-shm`，POSIX 下权限 `0600`），失败或取消时不影响原库数据。
+- **`reembed()` 单批有限次指数退避重试。** 遇到 `HTTP 429`、`5xx`、网络超时或瞬时网络错误时，单批最多自动指数退避重试 3 次，尊重服务端 `Retry-After` 响应头（带上限），支持随时立即取消，并在进度区实时显示重试状态。
+
+**「最近失败」记录清理与切换后端降噪**
+
+- **单条删除与轻确认一键清空。** 「**最近失败**」卡片支持单条删除与带轻确认的一键清空，通过受鉴权保护的 `POST /dsh-mem0/gui/failures`（`action: "delete"` / `"clear"`）持久化更新 `failures.json`。
+- **切换后端自动标记与视觉降噪。** 切换存储后端时，旧后端遗留的未恢复失败记录会自动标为「**已切换后端**」（`supersededReason: "backend-switched"`）并在界面视觉降噪，不再在顶部持续告警。
+
+**仓库卫生**
+
+- 清理文档与测试中的内部标识符，无运行时行为变化。
+
+#### 包含的 PR
+
+#84 本地 OSS 独立向量迁移入口、`EMBEDDER_MISMATCH` 一键重建、迁移前摘要确认与 `VACUUM INTO` 快照备份、`reembed()` 单批指数退避重试，以及「最近失败」记录清理与切换后端降噪 · #83 仓库标识符脱敏卫生清理（无行为变化）
 
 ### v0.5.4 — 2026-12-09
 
