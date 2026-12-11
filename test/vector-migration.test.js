@@ -550,3 +550,21 @@ test('ReembedDialog confirm summary shows long model names and paths in full, st
     assert.ok(text.includes(String(dict.reembedSummaryBatchesValue).replace('{batches}', '2').replace('{batchSize}', '32')), `${lang} full batch text`)
   }
 })
+
+test('the wizard\'s save question shows in the same dialog as the AI path: old (dims) → new (dims), Cancel and Start', () => {
+  const { en, zh, ReembedDialog } = loadClient()
+  const asked = { code: 'REEMBED_CONFIRM_REQUIRED', from: { model: 'old-embed', dims: 4 }, to: { model: 'new-embed', dims: 8 }, memoryCount: 35, batchSize: 32, batchCount: 2, storePath: '~/store/memory.sqlite' }
+  for (const [lang, dict] of [['en', en], ['zh', zh]]) {
+    const t = (key) => dict[key] ?? key
+    const text = collectText(ReembedDialog({ t, dialog: { open: true, phase: 'confirm', preflight: asked }, onConfirm() {}, onCancelJob() {}, onRetry() {}, onClose() {} }))
+    assert.match(text, /old-embed[^→]*4[^→]*→[^→]*new-embed[^→]*8/, lang)
+    assert.ok(text.includes(dict.reembedConfirm) && text.includes(dict.reembedCancel), lang)
+  }
+  // Closed: nothing is drawn.
+  assert.equal(ReembedDialog({ t: (k) => k, dialog: null }), null)
+})
+
+test('client.js: the wizard save asks first (REEMBED_CONFIRM_REQUIRED), and confirming sends confirmReembed', () => {
+  assert.match(CLIENT_SOURCE, /outcome\?\.code === 'REEMBED_CONFIRM_REQUIRED'/)
+  assert.match(CLIENT_SOURCE, /saveNow\(\{ confirmReembed: true \}\)/)
+})
