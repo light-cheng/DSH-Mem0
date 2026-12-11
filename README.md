@@ -486,7 +486,7 @@ Then in DSH: restart it, wait a few seconds, ask a question that needs memory, a
 | `hybridSearch` | `true` | Local backend: recall also matches the query's exact words (identifiers, file names, error codes) through SQLite FTS5 and lifts those memories; `false` = vector similarity only. `mem0_status` reports its state (`hybrid search: ready` / `unavailable` / `disabled`). See [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `reranker` | `{ enabled: false }` | Local backend: optional second-stage reranker (`enabled`, `provider`: `openai` / `cohere` / `vllm` / `omlx`, `baseUrl`, `model`, `apiKeyRef`, `apiKey`, `timeoutMs`: default `5000`); configurable in `oss.json` or the profile. See [Optional reranker](#optional-reranker) |
 | `linkedRecall` | `true` | Local backend: recall uses `memory_links` to pull in 1-hop linked memories within the token budget and boost the newer memory in semantically close linked pairs; `false` = ignore links during recall |
-| `progressiveTools` | `false` | Also register the experimental `memory_search` / `memory_ls` / `memory_tree` / `memory_read` tools (see [Progressive tools](#progressive-tools-experimental-off-by-default)); config file only |
+| `progressiveTools` | `false` | Also register the experimental `memory_search` / `memory_ls` / `memory_tree` / `memory_read` tools (see [Progressive tools](#progressive-tools-experimental-off-by-default)) |
 | `projectRecallBoost` | `1.1` | Recall score factor for the current project's and session's memories, 1–2 (local and self-hosted server backends) |
 | `hygieneIntervalDays` | `7` | Hygiene interval in days, 1–90 |
 | `hygienePartitionThreshold` | `20` | Trigger a lightweight hygiene pass for one partition after this many newly written memories accumulate in it, 0–500 (`0` = off; only reviews recent entries in that partition and respects the first-run preview gate) |
@@ -556,7 +556,7 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 
 ### Progressive tools (experimental, off by default)
 
-Four extra read-only tools let the agent look at memory step by step instead of getting one list: a short list first, the full text only for the memories it picks. They are **not registered unless you turn them on**, so they cost no tokens by default, and the `mem0_*` tools above are unchanged. Turn them on in the profile's `cordis.patch.yml` (there is no settings-page switch yet), then restart DSH:
+Four extra read-only tools let the agent look at memory step by step instead of getting one list: a short list first, the full text only for the memories it picks. They are **not registered unless you turn them on**, so they cost no tokens by default, and the `mem0_*` tools above are unchanged. Turn them on with **Layered memory lookup** on the settings page (Settings → Recall and capture); it takes effect from the next turn. The switch is the same value as `progressiveTools` in the profile's `cordis.patch.yml`; after editing that file by hand, restart DSH:
 
 ```yaml
 - id: dsh-mem0

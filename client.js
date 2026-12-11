@@ -51,6 +51,8 @@ window.__ModuleLoader__.load({
       backendChoiceAutoDefault: 'Auto: nothing else is configured, so the Mem0 Platform ({endpoint}) is used. It needs an API key.',
       translateMemories: 'Translate memories on this page',
       translateMemoriesHint: 'Off by default. When on, memory text shown here is sent to DSH’s current default model (which may be a cloud model) for translation, and translations are cached in the profile folder.',
+      progressiveTools: 'Layered memory lookup',
+      progressiveToolsHint: 'Off by default. When on, the model can fetch memories in layers: a short list first, then the full text of the ones it picks. Takes effect from the next turn. Same setting as progressiveTools in the config file.',
       captureStrataFolds: 'Save dsh-strata fold summaries',
       captureStrataFoldsHint: 'Off by default. Needs Automatic capture and the dsh-strata plugin. Also saves each first-level fold summary that Strata writes, a cleaner second copy of turns already captured; Mem0 dedupes repeated facts.',
       captureSlateMilestones: 'Save milestones from dsh-slate',
@@ -308,6 +310,9 @@ window.__ModuleLoader__.load({
       activityOk: 'Recalled',
       activityError: 'Failed',
       activityNever: 'Not yet',
+      activityErrorCapture: 'This automatic save failed: {reason}.',
+      activityErrorRecall: 'This automatic recall failed: {reason}.',
+      activityErrorDetails: 'Details',
       activityMessages: 'messages',
       activityWritten: 'written',
       activityReturned: 'returned',
@@ -1037,6 +1042,10 @@ window.__ModuleLoader__.load({
       kindProblem: 'Problem',
       kindLesson: 'Lesson',
       kindNone: 'Uncategorized',
+      sourceLabel: 'Source',
+      sourceAll: 'All sources',
+      sourceDsh: 'Written by DSH',
+      sourceExternal: 'Written elsewhere',
       sessionMissingTag: 'Session not found',
       sessionArchivedTag: 'Archived session',
       missingBanner: '{count} memories belong to sessions that can’t be found. Show them.',
@@ -1085,6 +1094,7 @@ window.__ModuleLoader__.load({
       batchDeleteTitle: 'Delete {count} memories?',
       batchDeleteMore: '{count} more',
       batchDeleteForeign: '{foreign} written by other apps will be skipped, so {actual} will be deleted.',
+      batchDeleteNothing: 'No memories to delete: the selected ones were all written by other apps.',
       batchSkipTag: 'will be skipped',
       batchIrreversible: 'This can’t be undone.',
       batchArchivedWarn: 'Once these sessions are restored, these memories won’t come back either.',
@@ -1172,6 +1182,8 @@ window.__ModuleLoader__.load({
       backendChoiceAutoDefault: '自动：没有其他配置，因此使用 Mem0 Platform（{endpoint}），需要 API Key。',
       translateMemories: '在本页翻译记忆',
       translateMemoriesHint: '默认关闭。开启后，本页显示的记忆原文会发送给 DSH 当前默认模型（可能是云端模型）进行翻译，译文缓存在 profile 目录中。',
+      progressiveTools: '渐进式检索',
+      progressiveToolsHint: '默认关闭。打开后，模型可以分层取回记忆：先看简短列表，再按需读全文。从下一轮开始生效。和配置文件里的 progressiveTools 是同一个值。',
       captureStrataFolds: '保存 dsh-strata 折叠摘要',
       captureStrataFoldsHint: '默认关闭。需要开启自动保存并安装 dsh-strata。额外保存 Strata 写下的每份一级折叠摘要，相当于已保存回合的一份更干净的副本；重复的事实由 Mem0 自己去重。',
       captureSlateMilestones: '保存 dsh-slate 的里程碑',
@@ -1429,6 +1441,9 @@ window.__ModuleLoader__.load({
       activityOk: '已召回',
       activityError: '失败',
       activityNever: '未发生',
+      activityErrorCapture: '这次自动保存失败：{reason}。',
+      activityErrorRecall: '这次自动召回失败：{reason}。',
+      activityErrorDetails: '详情',
       activityMessages: '条消息',
       activityWritten: '条写入',
       activityReturned: '条返回',
@@ -2158,6 +2173,10 @@ window.__ModuleLoader__.load({
       kindProblem: '问题',
       kindLesson: '经验',
       kindNone: '未分类',
+      sourceLabel: '来源',
+      sourceAll: '全部来源',
+      sourceDsh: 'DSH 写入',
+      sourceExternal: '外部写入',
       sessionMissingTag: '找不到会话',
       sessionArchivedTag: '已归档会话',
       missingBanner: '有 {count} 条记忆的会话找不到了，点这里查看。',
@@ -2206,6 +2225,7 @@ window.__ModuleLoader__.load({
       batchDeleteTitle: '删除 {count} 条记忆？',
       batchDeleteMore: '还有 {count} 条',
       batchDeleteForeign: '其中 {foreign} 条由其他应用写入，将跳过，实际删除 {actual} 条。',
+      batchDeleteNothing: '没有可删的记忆：选中的都由其他应用写入。',
       batchSkipTag: '将跳过',
       batchIrreversible: '这个操作不能撤销。',
       batchArchivedWarn: '恢复这些会话后，这些记忆也回不来了。',
@@ -2367,7 +2387,7 @@ window.__ModuleLoader__.load({
       .mem0-tree-row:hover{background:var(--dsw-alias-fill-l1,rgba(127,127,127,.08))}
       .mem0-tree-row[aria-current="true"]{background:var(--dsw-alias-fill-l2,rgba(127,127,127,.16));font-weight:600}
       .mem0-tree-head{font-size:11px;color:var(--dsw-alias-label-tertiary);padding:8px 8px 2px}
-      .mem0-tree-count{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+      .mem0-tree-count{flex:none;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
       .mem0-tree-row .mem0-tag{flex:none;font-size:10px;padding:0 5px}
       @media (max-width:640px){.mem0-explorer{grid-template-columns:1fr}.mem0-tree{border-right:0;border-bottom:1px solid var(--dsw-alias-border-l1);padding:0 0 8px}}
       .mem0-search-row .mem0-input{flex:1;min-width:0}
@@ -2588,6 +2608,7 @@ window.__ModuleLoader__.load({
       .mem0-tag-score{font-variant-numeric:tabular-nums}
       .mem0-timing summary{cursor:pointer;font-size:11px;color:var(--dsw-alias-label-tertiary)}
       .mem0-timing p{margin:4px 0 0}
+      .mem0-error-raw{overflow-wrap:anywhere}
       .mem0-lib-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
       .mem0-lib-search{flex:1 1 220px;width:auto}
       .mem0-lib-select{width:auto;max-width:280px}
@@ -2595,7 +2616,7 @@ window.__ModuleLoader__.load({
       .mem0-filter-chip{border:1px solid var(--dsw-alias-border-l2);background:transparent;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer;color:var(--dsw-alias-label-secondary)}
       .mem0-filter-chip[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font-weight:600}
       .mem0-explorer-main{min-width:0;display:flex;flex-direction:column;gap:10px}
-      .mem0-tree-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+      .mem0-tree-label{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.45}
       .mem0-mem-row{cursor:pointer;padding:10px 8px}
       .mem0-mem-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
       .mem0-mem-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
@@ -2716,6 +2737,7 @@ window.__ModuleLoader__.load({
       'projectRecallBoost',
       'hygieneIntervalDays',
       'translateMemories',
+      'progressiveTools',
       'captureStrataFolds',
       'captureSlateMilestones',
       'dockDetails',
@@ -2755,6 +2777,7 @@ window.__ModuleLoader__.load({
         projectRecallBoost: Number(value?.projectRecallBoost ?? 1.1),
         hygieneIntervalDays: Number(value?.hygieneIntervalDays ?? 7),
         translateMemories: value?.translateMemories === true,
+        progressiveTools: value?.progressiveTools === true,
         captureStrataFolds: value?.captureStrataFolds === true,
         captureSlateMilestones: value?.captureSlateMilestones !== false,
         dockDetails: value?.dockDetails === true,
@@ -7430,6 +7453,7 @@ window.__ModuleLoader__.load({
       dockDetails: { kind: 'toggle', label: 'dockDetails', hint: 'dockDetailsHint' },
       announceToAgent: { kind: 'toggle', label: 'announceToAgent', hint: 'announceToAgentHint' },
       includeSubagents: { kind: 'toggle', label: 'includeSubagents', hint: 'includeSubagentsHint' },
+      progressiveTools: { kind: 'toggle', label: 'progressiveTools', hint: 'progressiveToolsHint' },
       captureStrataFolds: { kind: 'toggle', label: 'captureStrataFolds', hint: 'captureStrataFoldsHint' },
       captureSlateMilestones: { kind: 'toggle', label: 'captureSlateMilestones', hint: 'captureSlateMilestonesHint' },
       captureFilter: {
@@ -8268,7 +8292,7 @@ window.__ModuleLoader__.load({
       common: ['autoRecall', 'autoCapture', 'projectPartitions', 'translateMemories', 'dockDetails'],
       storage: ['backend', 'apiKey', 'apiKeyEnv', 'baseUrl', 'authType', 'storePath'],
       identity: ['userId', 'agentId'],
-      recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'captureStrataFolds', 'captureSlateMilestones'],
+      recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'progressiveTools', 'captureStrataFolds', 'captureSlateMilestones'],
       recallCaptureFields: ['captureFilter', 'recallTopK', 'memoryBudgetTokens', 'importanceWeight', 'projectRecallBoost', 'captureMaxChars'],
       advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'embedderColdStartTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
       hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled'],
@@ -8611,6 +8635,7 @@ window.__ModuleLoader__.load({
     }
 
     const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson']
+    const LIBRARY_SOURCES = ['dsh', 'external']
 
     /** The label of a memory kind; no kind reads as "uncategorized". Pure. */
     function kindLabel(t, kind) {
@@ -8633,6 +8658,7 @@ window.__ModuleLoader__.load({
         ...(facets?.high ? [['min_importance', '4']] : []),
         ...(facets?.never ? [['never_recalled', '1']] : []),
         ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' ? [['kind', facets.kind]] : []),
+        ...(LIBRARY_SOURCES.includes(facets?.source) ? [['source', facets.source]] : []),
         ...(facets?.missing ? [['missing_sessions', '1']] : []),
         ...(facets?.archived && !facets?.missing ? [['archived_sessions', '1']] : []),
       ]
@@ -8837,6 +8863,30 @@ window.__ModuleLoader__.load({
         : h('div', { className: 'mem0-act-item' }, ...content)
     }
 
+    /**
+     * Why an automatic save or recall failed, short and in the page
+     * language ("Configuration error · LLM"); from the record's `cause`
+     * and `component`, never from its English message. Pure.
+     */
+    function activityErrorText(t, record, textKey) {
+      const causeKey = `failureCause_${record?.cause}`
+      const cause = record?.cause && t(causeKey) !== causeKey ? t(causeKey) : t('failureCause_other')
+      const componentKey = `failureComponent_${record?.component}`
+      const component = record?.component && record.component !== 'unknown' && t(componentKey) !== componentKey ? t(componentKey) : ''
+      return template(t(textKey), { reason: [cause, component].filter(Boolean).join(' · ') })
+    }
+
+    /** A failed save or recall: the short text, the original error folded under "Details". */
+    function ActivityErrorNote({ t, record, textKey }) {
+      if (!record?.error) return null
+      return h(
+        'div',
+        null,
+        h('p', { className: 'mem0-error' }, activityErrorText(t, record, textKey)),
+        h('details', { className: 'mem0-timing' }, h('summary', null, t('activityErrorDetails')), h('p', { className: 'mem0-activity-meta mem0-error-raw' }, record.error)),
+      )
+    }
+
     function RecallPanel({ t, recall, onJump }) {
       const timing = recallTimingLine(t, recall?.timings)
       const details = activityDetails(t, recall).filter((line) => line !== timing)
@@ -8847,7 +8897,7 @@ window.__ModuleLoader__.load({
         { className: 'mem0-activity' },
         h('div', { className: 'mem0-activity-head' }, h('span', { className: 'mem0-activity-title' }, t('activityRecall')), recall ? activityChip(t, recall) : null),
         !recall ? h('p', { className: 'mem0-activity-meta' }, t('activityNever')) : null,
-        recall?.error ? h('p', { className: 'mem0-error' }, recall.error) : null,
+        h(ActivityErrorNote, { t, record: recall, textKey: 'activityErrorRecall' }),
         recall?.query ? h('p', { className: 'mem0-activity-meta' }, template(t('recallQuery'), { query: recall.query })) : null,
         meta ? h('p', { className: 'mem0-activity-meta' }, meta) : null,
         ...details.map((line, index) => h('p', { className: 'mem0-activity-meta', key: `rd${index}` }, line)),
@@ -8892,7 +8942,7 @@ window.__ModuleLoader__.load({
         { className: 'mem0-activity' },
         h('div', { className: 'mem0-activity-head' }, h('span', { className: 'mem0-activity-title' }, t('activityCapture')), capture ? activityChip(t, capture) : null),
         !capture ? h('p', { className: 'mem0-activity-meta' }, t('activityNever')) : null,
-        capture?.error ? h('p', { className: 'mem0-error' }, capture.error) : null,
+        h(ActivityErrorNote, { t, record: capture, textKey: 'activityErrorCapture' }),
         ...activityDetails(t, capture).map((line, index) => h('p', { className: 'mem0-activity-meta', key: `cd${index}` }, line)),
         meta ? h('p', { className: 'mem0-activity-meta' }, meta) : null,
         view.items.length > 0 ? h('div', { className: 'mem0-act-list' }, rows(view.items)) : null,
@@ -9228,6 +9278,8 @@ window.__ModuleLoader__.load({
       const foreign = rows.filter((row) => row.deletable === false).length
       const archived = rows.some((row) => row.sessionState === 'archived')
       const del = dialog.kind === 'delete'
+      // Every chosen memory would be skipped: nothing to confirm.
+      const nothing = del && foreign === count
       const projects = Array.isArray(tree?.projects) ? tree.projects : []
       const groups = batchGroups(rows)
       const preview = rows.slice(0, 5)
@@ -9264,17 +9316,18 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
-          del && foreign > 0 ? h('p', { className: 'mem0-section-hint' }, template(t('batchDeleteForeign'), { foreign, actual: count - foreign })) : null,
-          del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t('batchMoveBody')),
-          del && archived ? h('p', { className: 'mem0-warn-text', role: 'alert' }, t('batchArchivedWarn')) : null,
+          nothing ? h('p', { className: 'mem0-section-hint', role: 'status' }, t('batchDeleteNothing')) : null,
+          del && !nothing && foreign > 0 ? h('p', { className: 'mem0-section-hint' }, template(t('batchDeleteForeign'), { foreign, actual: count - foreign })) : null,
+          nothing ? null : del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t('batchMoveBody')),
+          del && !nothing && archived ? h('p', { className: 'mem0-warn-text', role: 'alert' }, t('batchArchivedWarn')) : null,
           h(
             'div',
             { className: 'mem0-modal-actions' },
             h('button', { type: 'button', className: 'mem0-secondary', onClick: onCancel }, t('deleteCancel')),
             h(
               'button',
-              { type: 'button', className: del ? 'mem0-danger-btn' : 'mem0-primary', onClick: onConfirm, disabled: needProject, autoFocus: !needProject },
-              template(t(del ? 'batchDeleteConfirm' : 'batchMoveConfirm'), { count: del ? count - foreign : count }),
+              { type: 'button', className: nothing ? 'mem0-secondary' : del ? 'mem0-danger-btn' : 'mem0-primary', onClick: onConfirm, disabled: needProject || nothing, autoFocus: !needProject && !nothing },
+              nothing ? t('batchDelete') : template(t(del ? 'batchDeleteConfirm' : 'batchMoveConfirm'), { count: del ? count - foreign : count }),
             ),
           ),
         ),
@@ -9290,7 +9343,7 @@ window.__ModuleLoader__.load({
       // The Platform searches by meaning and keeps its own order.
       if (data?.mode === 'semantic') notes.push(t('librarySemantic'))
       const local = backend === 'oss'
-      const anyFacet = Boolean(facets.pinned || facets.high || facets.never || facets.kind || facets.missing || facets.archived)
+      const anyFacet = Boolean(facets.pinned || facets.high || facets.never || facets.kind || facets.source || facets.missing || facets.archived)
       // Select / batch actions: the local store only (the server refuses them elsewhere too).
       const batchable = local && data?.batchable !== false && tree?.batchable !== false
       const filtered = Boolean(query.trim()) || filter !== 'all' || anyFacet
@@ -9329,6 +9382,15 @@ window.__ModuleLoader__.load({
                 { className: 'mem0-select mem0-lib-select', value: facets.kind || '', 'aria-label': t('drawerType'), onChange: (event) => actions.setKind(event.target.value) },
                 h('option', { value: '' }, t('kindAll')),
                 [...LIBRARY_KINDS, 'none'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
+              )
+            : null,
+          local
+            ? h(
+                'select',
+                { className: 'mem0-select mem0-lib-select', value: facets.source || '', 'aria-label': t('sourceLabel'), onChange: (event) => actions.setSource(event.target.value) },
+                h('option', { value: '' }, t('sourceAll')),
+                h('option', { value: 'dsh' }, t('sourceDsh')),
+                h('option', { value: 'external' }, t('sourceExternal')),
               )
             : null,
           batchable && (missingCount > 0 || archivedCount > 0 || sessionFilter)
@@ -9882,7 +9944,7 @@ window.__ModuleLoader__.load({
       const [libraryOrder, setLibraryOrder] = useState('newest')
       // Under a project (or Global): its session memories only.
       const [librarySessions, setLibrarySessions] = useState(false)
-      // Filter buttons, the type, and "session not found": { pinned, high, never, kind, missing }.
+      // Filter buttons, the type, and "session not found": { pinned, high, never, kind, source, missing }.
       const [libraryFacets, setLibraryFacets] = useState({})
       const [missingDismissed, setMissingDismissed] = useState(false)
       // Selection mode: on / off, the chosen rows by id, and the open confirmation.
@@ -9939,10 +10001,14 @@ window.__ModuleLoader__.load({
           setDraft(next)
           return
         }
-        const saved = snapshot.value?.projectPartitions !== false
-        if (saved === initial.projectPartitions || draft.projectPartitions !== initial.projectPartitions) return
-        setInitial((current) => ({ ...current, projectPartitions: saved }))
-        setDraft((current) => ({ ...current, projectPartitions: saved }))
+        // With unsaved edits: take over the switches changed elsewhere that this page has not touched.
+        const moved = {}
+        for (const key of ['projectPartitions', 'progressiveTools']) {
+          if (next[key] !== initial[key] && draft[key] === initial[key]) moved[key] = next[key]
+        }
+        if (Object.keys(moved).length === 0) return
+        setInitial((current) => ({ ...current, ...moved }))
+        setDraft((current) => ({ ...current, ...moved }))
       }, [snapshot, loaded])
 
       useEffect(() => {
@@ -10282,6 +10348,11 @@ window.__ModuleLoader__.load({
         },
         setKind: (kind) => {
           const facets = { ...libraryFacets, kind }
+          setLibraryFacets(facets)
+          reloadWith({ facets })
+        },
+        setSource: (source) => {
+          const facets = { ...libraryFacets, source }
           setLibraryFacets(facets)
           reloadWith({ facets })
         },
@@ -11344,6 +11415,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })
