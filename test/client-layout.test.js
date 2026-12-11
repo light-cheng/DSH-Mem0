@@ -318,6 +318,9 @@ test('library: project filter takes its sessions; one request is one page of 20'
   const sessionId = 'session-faf875b6-5d4c-4735-a520-6aa2eeb4a602'
   assert.equal(client.memoryScopeTag(en, { scope: 'session', sessionId, sessionTitle: 'Time zone question' }, tree), 'Session Time zone question')
   assert.equal(client.memoryScopeTag(en, { scope: 'session', sessionId }, tree), 'Session faf875b6')
+  // The batch dialogs name it too: a chosen row keeps the title.
+  const [group] = client.batchGroups([client.pickedRow({ id: 'm1', scope: 'session', sessionId, sessionTitle: 'Time zone question' })])
+  assert.equal(group.title, 'Time zone question')
 
   const params = (url) => Object.fromEntries(new URL(url, 'http://x/').searchParams)
   assert.deepEqual(params(client.libraryUrl({ query: ' 100% ', key: 'tree:p1', page: 3, order: 'oldest', lang: 'zh' })), { q: '100%', limit: '20', offset: '40', order: 'oldest', lang: 'zh', partition: 'tree:p1' })
