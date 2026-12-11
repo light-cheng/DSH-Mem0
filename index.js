@@ -29,6 +29,7 @@ import { registerGuiRoutes } from './lib/gui-routes.js'
 import { sessionStatusOf } from './lib/session-status.js'
 import { createDiagnoseGate, DIAGNOSE_SESSIONS_FILE, DiagnoseSessions, isDiagnoseSession } from './lib/diagnose-sessions.js'
 import { SESSION_SCOPES_FILE, SessionScopes } from './lib/session-scope.js'
+import { SESSION_TITLES_FILE, SessionTitles } from './lib/session-titles.js'
 import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-routes.js'
 import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
 import { createDiagnoseTools, diagnoseToolOptions, latestRuntime, setLatestRuntime } from './lib/diagnose-tools.js'
@@ -171,9 +172,17 @@ export async function apply(ctx, rawConfig) {
     lookup: lookupSession,
     logger,
   })
+  // Titles DSH gave the sessions memories belong to: the library still
+  // names a session that is gone.
+  const sessionTitles = new SessionTitles({
+    ctx,
+    filePath: dataDir ? path.join(dataDir, SESSION_TITLES_FILE) : undefined,
+    logger,
+  })
   const runtime = {
     config,
     sessionScopes,
+    sessionTitles,
     configGuard,
     // Where cordis.patch.yml and its crash-recovery backups are.
     profileDir,
@@ -316,6 +325,7 @@ export async function apply(ctx, rawConfig) {
     // No automatic recall or capture in diagnosis sessions.
     skipSession: inDiagnosis,
     sessionScopes,
+    sessionTitles,
   })
   runtime.client = client
   runtime.breaker = breaker
