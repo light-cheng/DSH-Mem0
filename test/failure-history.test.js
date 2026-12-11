@@ -312,6 +312,8 @@ test('a later success does not erase the failure history', async () => {
   const { lifecycle, activity } = lifecycleWith(client, failures)
   await lifecycle.onSystemPromptAssemble(assembly(), { agent: { session: session([userMessage('tea?')]) } }, async () => assembly())
   assert.equal(activity.recall.status, 'error')
+  assert.equal(activity.recall.cause, 'auth', 'the page words the failure from its cause')
+  assert.equal(activity.recall.component, failures.list()[0].component)
   fail = false
   await lifecycle.onSystemPromptAssemble(assembly(), { agent: { session: session([userMessage('coffee?')]) } }, async () => assembly())
   assert.equal(activity.recall.status, 'ok')

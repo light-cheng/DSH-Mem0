@@ -17,7 +17,7 @@ import { KIND_REQUIREMENT, MEMORY_KINDS } from '../lib/mem0-prompts.js'
 import { mergedKind } from '../lib/mem0-recall.js'
 import { createMem0Tools } from '../lib/tools.js'
 import { BATCH_LIMIT, GUI_MEMORIES_PATH, registerGuiRoutes } from '../lib/gui-routes.js'
-import { markRecent, readSessionStatus, sessionState, sessionTitles, SESSION_GRACE_MS } from '../lib/session-status.js'
+import { markRecent, readSessionStatus, sessionState, sessionTitle, sessionTitles, SESSION_GRACE_MS } from '../lib/session-status.js'
 
 const USER = 'dsh-mem0-explorer-test-user'
 const quiet = { warn() {}, debug() {}, info() {} }
@@ -274,6 +274,38 @@ test('library filters (pinned, importance, never recalled, kind, sessions) and s
   assert.equal(page.total, 4)
   assert.equal(store.libraryIndexOf(ids.e, { user_id: USER }, { order: 'updated' }), 1)
   assert.equal(store.libraryIndexOf(ids.b, { user_id: USER }, { facets: { neverRecalled: true } }), -1)
+})
+
+test('library filter by source: DSH (metadata.source = dsh) or anything else; count and pages follow', async (t) => {
+  const { store } = tempStore(t)
+  const own = store.insert(Array.from({ length: 3 }, (_, i) => record({ payload: { source: 'dsh', created_at: at(i), updated_at: at(i) } })))
+  const others = store.insert([
+    record({ payload: { source: undefined, created_at: at(10), updated_at: at(10) } }),
+    record({ payload: { source: 'other-app', created_at: at(11), updated_at: at(11) }, kind: 'lesson' }),
+    record({ payload: { source: 'DSH', created_at: at(12), updated_at: at(12) } }),
+  ])
+  const get = harness(runtimeOf(store, { complete: false, existing: new Set(), archived: null }))
+  const ask = (query) => get('GET', `${GUI_MEMORIES_PATH}?${query}`)
+  const all = await ask('')
+  assert.equal(all.total, 6)
+  const dsh = await ask('source=dsh')
+  assert.deepEqual(dsh.memories.map((m) => m.id).sort(), [...own].sort())
+  assert.equal(dsh.total, 3)
+  const external = await ask('source=external')
+  assert.deepEqual(external.memories.map((m) => m.id).sort(), [...others].sort())
+  assert.equal(external.total, 3)
+  for (const memory of [...dsh.memories, ...external.memories]) assert.equal(memory.deletable, own.includes(memory.id), 'the same rule as deleting')
+  // Two pages of the filtered list, and the page holding one memory.
+  const first = await ask('source=dsh&limit=2')
+  assert.deepEqual([first.memories.length, first.total, first.hasMore], [2, 3, true])
+  const second = await ask('source=dsh&limit=2&offset=2')
+  assert.deepEqual([second.memories.length, second.total, second.hasMore], [1, 3, false])
+  assert.equal((await ask(`source=dsh&limit=2&locate=${own[0]}`)).offset, 2)
+  assert.equal((await ask(`source=dsh&locate=${others[0]}`)).located, false)
+  // With another filter, and an unknown value (no filter).
+  assert.deepEqual((await ask('source=external&kind=lesson')).memories.map((m) => m.id), [others[1]])
+  assert.equal((await ask('source=dsh&kind=lesson')).total, 0)
+  assert.equal((await ask('source=bogus')).total, 6)
 })
 
 function harness(runtime) {
@@ -677,6 +709,50 @@ test('routes: a fresh session is not marked, offered for move, or matched by the
   const moved = await get('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'global', ids: [oldId, freshId] })
   assert.deepEqual(moved.moved, [oldId])
   assert.deepEqual(moved.skipped, [{ id: freshId, reason: 'session-exists' }])
+})
+
+test('sessionTitles reads what DSH 0.2.2-rc.5 answers: one settled result per id, the title inside value.title', async () => {
+  const asked = []
+  const read = async (ids, signal) => {
+    asked.push(ids)
+    assert.ok(signal instanceof AbortSignal)
+    return ids.map((sessionId) =>
+      sessionId === 'named'
+        ? { sessionId, status: 'fulfilled', value: { session: { id: sessionId, createdAt: 1 }, title: { title: ' Trip plan ', source: 'model', eventSeq: 4, updatedAt: 2 } } }
+        : sessionId === 'unnamed'
+          ? { sessionId, status: 'fulfilled', value: { session: { id: sessionId, createdAt: 1 } } }
+          : { sessionId, status: 'rejected', reason: new Error('not found') },
+    )
+  }
+  const ctx = { get: (name) => (name === 'sessionQuery' ? { readTitleSnapshots: read } : undefined) }
+  assert.deepEqual(await sessionTitles(ctx, ['named', 'unnamed', 'gone']), { named: 'Trip plan' })
+  assert.equal(await sessionTitle(ctx, 'named'), 'Trip plan')
+  assert.equal(await sessionTitle(ctx, 'gone'), null)
+  assert.equal(asked.length, 1, 'read once within a minute')
+})
+
+test('sessionTitles: small batches under one deadline; what was read is shown and the rest comes next time', async () => {
+  let slow = true
+  const asked = []
+  const read = async (ids, signal) => {
+    asked.push(ids.length)
+    if (slow && asked.length > 1) await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    return ids.map((sessionId) => ({ sessionId, status: 'fulfilled', value: { title: { title: `T ${sessionId}` } } }))
+  }
+  const ctx = { get: (name) => (name === 'sessionQuery' ? { readTitleSnapshots: read } : undefined) }
+  const ids = Array.from({ length: 45 }, (_, i) => `s${i}`)
+  // withTimeout's timer is unref'd: keep the process up meanwhile.
+  const keep = setTimeout(() => {}, 5_000)
+  try {
+    const first = await sessionTitles(ctx, ids, { timeoutMs: 30 })
+    assert.equal(Object.keys(first).length, 20)
+    slow = false
+    const second = await sessionTitles(ctx, ids)
+    assert.equal(Object.keys(second).length, 45)
+    assert.deepEqual(asked, [20, 20, 20, 5], 'the first batch is not read again')
+  } finally {
+    clearTimeout(keep)
+  }
 })
 
 test('sessionTitles: only the titles DSH can name; errors give none', async () => {

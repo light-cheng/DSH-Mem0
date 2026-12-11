@@ -825,3 +825,89 @@ test('library url: the archived filter and the batch page size', () => {
   assert.match(client.libraryUrl({ size: 999 }), /limit=20&/, 'only the two sizes')
   assert.equal(client.libraryView({ ok: true, memories: [], total: 450, offset: 200, limit: 200 }).pages, 3)
 })
+
+// --------------------------------------------------- 0.6.0 live-test fixes
+
+test('library: the source filter is asked for, offered for the local store only, and counts as a filter', () => {
+  assert.match(client.libraryUrl({ facets: { source: 'dsh' } }), /&source=dsh/)
+  assert.match(client.libraryUrl({ facets: { source: 'external' } }), /&source=external/)
+  assert.doesNotMatch(client.libraryUrl({ facets: { source: 'bogus' } }), /source=/)
+  const picked = []
+  const base = { query: '', filter: 'all', project: '', sessions: false, order: 'newest', state: { phase: 'ready', data: { ok: true, memories: [], total: 0, offset: 0, mode: 'sql' } }, flash: null, notice: null, deleting: null, facets: { source: 'dsh' }, drawer: null }
+  const card = (backend) => render(client.MemoryLibrary({ t, backend, tree: { partitioned: false }, library: base, actions: { setSource: (value) => picked.push(value) } }))
+  let select
+  walk(card('oss'), (node) => { if (node.type === 'select' && node.props['aria-label'] === 'sourceLabel') select = node })
+  assert.equal(select.props.value, 'dsh')
+  assert.match(textOf(select), /sourceAll.*sourceDsh.*sourceExternal/)
+  select.props.onChange({ target: { value: 'external' } })
+  assert.deepEqual(picked, ['external'])
+  assert.match(textOf(card('oss')), /memoryEmpty/, 'an empty filtered list does not say "no memories yet"')
+  for (const backend of ['platform', 'server']) assert.doesNotMatch(textOf(card(backend)), /sourceAll/)
+})
+
+test('progressive tools: off by default, a switch on the settings page for the config file value', () => {
+  assert.equal(client.normalise({}).progressiveTools, false)
+  assert.equal(client.normalise({ progressiveTools: true }).progressiveTools, true)
+  assert.ok(client.FIELD_ORDER.includes('progressiveTools'), 'saved as that config field')
+  for (const backend of ['oss', 'server', 'platform']) {
+    const calls = []
+    const { settings } = renderSettings(backend, (name, value) => calls.push([name, value]))
+    const control = controls(settings).get('progressiveTools')
+    assert.equal(control.props['data-on'], 'false')
+    control.props.onClick()
+    assert.deepEqual(calls, [['progressiveTools', true]])
+  }
+})
+
+test('activity card: a failed save or recall says why in the page language, the original error under Details', () => {
+  const error = 'No extraction LLM is configured: set llmBaseUrl and llmModel'
+  for (const [lang, short, details] of [['en', 'This automatic save failed: Configuration error · LLM.', 'Details'], ['zh', '这次自动保存失败：配置错误 · LLM。', '详情']]) {
+    const say = (key) => client[lang][key] ?? key
+    const tree = render(client.CapturePanel({ t: say, capture: { status: 'error', error, cause: 'config', component: 'llm' }, backend: 'oss', onJump() {} }))
+    let fold
+    const shown = []
+    walk(tree, (node) => {
+      if (node.type === 'details') fold = node
+      if (node.props.className === 'mem0-error') shown.push(textOf(node))
+    })
+    assert.deepEqual(shown, [short])
+    assert.ok(textOf(fold).startsWith(details))
+    assert.match(textOf(fold), /No extraction LLM/)
+    assert.notEqual(fold.props.open, true, 'folded')
+  }
+  const zh = (key) => client.zh[key] ?? key
+  assert.equal(client.activityErrorText(zh, { error: 'x', cause: 'timeout', component: 'embedder' }, 'activityErrorRecall'), '这次自动召回失败：超时 · 向量模型。')
+  assert.equal(client.activityErrorText(zh, { error: 'x', cause: 'nope', component: 'unknown' }, 'activityErrorCapture'), '这次自动保存失败：其他错误。')
+  assert.match(textOf(render(client.RecallPanel({ t: zh, recall: { status: 'error', error: 'boom' }, onJump() {} }))), /这次自动召回失败：其他错误。详情boom/)
+  assert.doesNotMatch(textOf(render(client.CapturePanel({ t: zh, capture: { status: 'saved', preview: [] }, backend: 'oss', onJump() {} }))), /详情/)
+})
+
+test('batch dialog: when every memory would be skipped, delete is off and the dialog says so', () => {
+  const rows = [{ id: 'a', memory: 'one', scope: 'global', deletable: false }, { id: 'b', memory: 'two', scope: 'session', sessionId: 's', sessionState: 'archived', deletable: false }]
+  for (const [lang, hint, label] of [['en', /No memories to delete/, 'Delete'], ['zh', /没有可删的记忆/, '删除']]) {
+    const say = (key) => client[lang][key] ?? key
+    const show = (list, kind = 'delete') => {
+      const tree = render(client.BatchDialog({ t: say, dialog: { kind, rows: list, projectId: '' }, tree: null, onCancel() {}, onConfirm() {}, onPickProject() {} }))
+      const buttons = []
+      walk(tree, (node) => { if (node.type === 'button') buttons.push(node) })
+      return { text: textOf(tree), confirm: buttons.at(-1) }
+    }
+    const all = show(rows)
+    assert.match(all.text, hint)
+    assert.equal(all.confirm.props.disabled, true)
+    assert.equal(textOf(all.confirm), label, 'no "Delete 0"')
+    assert.doesNotMatch(all.confirm.props.className, /danger/)
+    const some = show([rows[0], { ...rows[1], deletable: true }])
+    assert.doesNotMatch(some.text, hint)
+    assert.equal(some.confirm.props.disabled, false)
+    assert.match(some.confirm.props.className, /danger/)
+    assert.doesNotMatch(show(rows, 'global').text, hint, 'moving is not deleting')
+  }
+})
+
+test('library navigation: long rows wrap, they are never cut with an ellipsis', () => {
+  const css = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8').match(/\.mem0-tree-label\{[^}]*\}/g)
+  assert.equal(css.length, 1)
+  assert.doesNotMatch(css[0], /ellipsis|nowrap|overflow:hidden/)
+  assert.match(css[0], /overflow-wrap:anywhere/)
+})
