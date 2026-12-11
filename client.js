@@ -2263,7 +2263,7 @@ window.__ModuleLoader__.load({
       .mem0-memory-delete:hover:not(:disabled){color:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary)}
       .mem0-section-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .mem0-search-row{display:flex;align-items:center;gap:8px;margin:10px 0}
-      .mem0-explorer{display:grid;grid-template-columns:minmax(160px,220px) minmax(0,1fr);gap:16px;align-items:start}
+      .mem0-explorer{display:grid;grid-template-columns:minmax(180px,260px) minmax(0,1fr);gap:16px;align-items:start}
       .mem0-explorer-flat{display:block}
       .mem0-tree{display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--dsw-alias-border-l1);padding-right:12px}
       .mem0-tree-row{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:4px 8px;font-size:12px;color:var(--dsw-alias-label-primary);cursor:pointer}
@@ -8654,7 +8654,7 @@ window.__ModuleLoader__.load({
               key: row.id,
               type: 'button',
               className: 'mem0-tree-row',
-              style: row.depth > 0 ? { paddingLeft: `${8 + row.depth * 12}px` } : undefined,
+              style: row.depth > 0 ? { paddingLeft: `${8 + row.depth * 10}px` } : undefined,
               'aria-current': row.active ? 'true' : undefined,
               title: row.label,
               onClick: () => onPick(...row.pick),
