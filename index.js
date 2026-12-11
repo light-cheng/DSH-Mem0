@@ -28,6 +28,7 @@ import { createProgressiveTools } from './lib/progressive-tools.js'
 import { registerGuiRoutes } from './lib/gui-routes.js'
 import { sessionStatusOf } from './lib/session-status.js'
 import { createDiagnoseGate, DIAGNOSE_SESSIONS_FILE, DiagnoseSessions, isDiagnoseSession } from './lib/diagnose-sessions.js'
+import { SESSION_SCOPES_FILE, SessionScopes } from './lib/session-scope.js'
 import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-routes.js'
 import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
 import { createDiagnoseTools, diagnoseToolOptions, latestRuntime, setLatestRuntime } from './lib/diagnose-tools.js'
@@ -164,8 +165,15 @@ export async function apply(ctx, rawConfig) {
   // A subagent of a diagnosis session counts as one: follow its parent.
   const lookupSession = (id) => (ctx.get?.('sessions') ?? ctx.sessions)?.get?.(id)
   const inDiagnosis = (session) => isDiagnoseSession(diagnoseSessions, session, { lookup: lookupSession })
+  // Where each session's new memories go (the composer chip).
+  const sessionScopes = new SessionScopes({
+    filePath: dataDir ? path.join(dataDir, SESSION_SCOPES_FILE) : undefined,
+    lookup: lookupSession,
+    logger,
+  })
   const runtime = {
     config,
+    sessionScopes,
     configGuard,
     // Where cordis.patch.yml and its crash-recovery backups are.
     profileDir,
@@ -307,6 +315,7 @@ export async function apply(ctx, rawConfig) {
     sessions: () => ctx.get?.('sessions') ?? ctx.sessions,
     // No automatic recall or capture in diagnosis sessions.
     skipSession: inDiagnosis,
+    sessionScopes,
   })
   runtime.client = client
   runtime.breaker = breaker
@@ -357,6 +366,7 @@ export async function apply(ctx, rawConfig) {
     activity,
     configGuard,
     projects: toolProjects,
+    sessionScopes,
     onExplicitAdd: (session, rows) => lifecycle.noteExplicitAdd(session, rows),
     applySetup: (args) => executeApplySetup(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
   })
@@ -370,7 +380,7 @@ export async function apply(ctx, rawConfig) {
   }, 'dsh-mem0: tools')
   // Opt-in (config `progressiveTools`): memory_search / memory_ls / memory_tree / memory_read.
   if (config.progressiveTools) {
-    const progressiveTools = createProgressiveTools(client, config, { projects: toolProjects })
+    const progressiveTools = createProgressiveTools(client, config, { projects: toolProjects, sessionScopes })
     ctx.effect(() => {
       const disposers = progressiveTools.map((tool) => ctx.tools.register(tool))
       return () => {
