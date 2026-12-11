@@ -560,9 +560,9 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 |---|---|
 | `mem0_search` | Semantic search; returns `[mem0:<id>]` and relevance |
 | `mem0_add` | Store one persistent fact verbatim (`infer:false`) |
-| `mem0_get` | Read by ID, or list for the configured user; ownership is checked |
-| `mem0_update` | Update text by ID; ownership is checked |
-| `mem0_delete` | Delete one memory by ID; no bulk delete/reset |
+| `mem0_get` | Read by ID, or list for the configured user; ownership is checked. With project partitions it reads global, this project and this session, like `mem0_search`; `scope: "all"` reads other projects too (read only) |
+| `mem0_update` | Update text by ID; ownership is checked; only memories of this project, this session or global |
+| `mem0_delete` | Delete one memory by ID; no bulk delete/reset; only memories of this project, this session or global |
 | `mem0_pin` | Pin or unpin one memory (local and self-hosted server backends); hygiene never deletes or merges a pinned memory |
 | `mem0_status` | Check backend connection and storage status |
 | `mem0_apply_setup` | Apply Mem0 settings prepared by an AI setup session: `kind: "embedder"` (local embedding service) or `kind: "server"` (self-hosted Mem0 REST server). Requires the one-time `setupToken` issued when starting the session (30-minute TTL, single-use; hidden from models when no token is active). Runs the setup wizard self-test (`embedder`) or server probe (`server`) before writing anything, preserves existing extraction LLM/store path (`embedder`), stages the address without saving when a server needs an API key (`server`), and **refuses all API key / secret / JWT fields** (keys must be entered on the Mem0 settings page) |
