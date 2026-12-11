@@ -498,3 +498,52 @@ test('client.js EMBEDDER_MISMATCH one-click banner, DiagnosticsTab button, and R
     assert.ok(doneText.includes('memory.sqlite.bak-20261210T060000Z'), lang)
   }
 })
+
+test('ReembedDialog confirm summary shows long model names and paths in full, stacked, never ellipsised', () => {
+  const client = loadClient()
+  const { en, zh, ReembedDialog } = client
+  const fromModel = 'text-embedding-3-large-experimental-fine-tuned-v2'
+  const toModel = 'demo-embed-service/bge-m3-multilingual-instruct-q8_0'
+  const storePath = '~/.dsh/mem0/workspaces/a-very-long-workspace-name/memory.sqlite'
+
+  const find = (node, pred, out = []) => {
+    if (!node || typeof node !== 'object') return out
+    if (Array.isArray(node)) { node.forEach((n) => find(n, pred, out)); return out }
+    if (typeof node.type === 'function') return find(node.type({ ...(node.props ?? {}), children: node.children }), pred, out)
+    if (pred(node)) out.push(node)
+    find(node.children ?? [], pred, out)
+    return out
+  }
+
+  for (const [lang, dict] of [['en', en], ['zh', zh]]) {
+    const t = (key) => dict[key] ?? key
+    const tree = ReembedDialog({
+      t,
+      dialog: {
+        open: true,
+        phase: 'confirm',
+        preflight: {
+          from: { model: fromModel, dims: 1536 },
+          to: { model: toModel, dims: 1024 },
+          memoryCount: 40,
+          batchSize: 32,
+          batchCount: 2,
+          storePath,
+        },
+      },
+      onConfirm: () => {}, onCancelJob: () => {}, onRetry: () => {}, onClose: () => {},
+    })
+    const grid = find(tree, (n) => String(n.props?.className ?? '').includes('mem0-status-grid'))
+    assert.equal(grid.length, 1, lang)
+    assert.ok(String(grid[0].props.className).includes('mem0-status-grid-stack'), `${lang} dialog grid should be one column`)
+    const values = find(tree, (n) => String(n.props?.className ?? '').includes('mem0-stat-value'))
+    assert.equal(values.length, 4, lang)
+    for (const v of values) assert.ok(String(v.props.className).includes('mem0-stat-wrap'), `${lang} value should wrap, not truncate`)
+    const text = collectText(tree)
+    assert.ok(text.includes(`${fromModel}`) && text.includes(toModel), `${lang} full old and new model names`)
+    assert.ok(text.includes('1536') && text.includes('1024'), `${lang} dims`)
+    assert.ok(text.includes('→'), `${lang} old → new`)
+    assert.ok(text.includes(storePath), `${lang} full store path`)
+    assert.ok(text.includes(String(dict.reembedSummaryBatchesValue).replace('{batches}', '2').replace('{batchSize}', '32')), `${lang} full batch text`)
+  }
+})

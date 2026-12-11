@@ -2218,6 +2218,8 @@ window.__ModuleLoader__.load({
       .mem0-status-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px}
       .mem0-stat{display:flex;flex-direction:column;gap:1px;min-width:0}
       .mem0-stat-label{font-size:10px;line-height:1.4;color:var(--dsw-alias-label-tertiary);letter-spacing:.02em}
+      .mem0-status-grid-stack{grid-template-columns:minmax(0,1fr);gap:8px}
+      .mem0-stat-wrap{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}
       .mem0-stat-value{font-size:12px;line-height:1.5;font-weight:500;color:var(--dsw-alias-label-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .mem0-chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);border-radius:999px;padding:2px 8px;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.5;white-space:nowrap}
       .mem0-chip b{font-weight:600;color:var(--dsw-alias-label-primary)}
@@ -7241,16 +7243,16 @@ window.__ModuleLoader__.load({
       return items
     }
 
-    function StatusGrid({ items }) {
+    function StatusGrid({ items, stacked }) {
       return h(
         'div',
-        { className: 'mem0-status-grid' },
+        { className: stacked ? 'mem0-status-grid mem0-status-grid-stack' : 'mem0-status-grid' },
         items.map((item) =>
           h(
             'div',
             { className: 'mem0-stat', key: item.key },
             h('span', { className: 'mem0-stat-label' }, item.label),
-            h('span', { className: 'mem0-stat-value', title: String(item.title ?? item.value) }, item.value),
+            h('span', { className: stacked ? 'mem0-stat-value mem0-stat-wrap' : 'mem0-stat-value', title: String(item.title ?? item.value) }, item.value),
           ),
         ),
       )
@@ -9221,6 +9223,7 @@ window.__ModuleLoader__.load({
         body.push(
           h(StatusGrid, {
             key: 'summary',
+            stacked: true,
             items: [
               { key: 'models', label: t('reembedSummaryModels'), value: `${formatEmbedderLabel(t, pre.from)} → ${formatEmbedderLabel(t, pre.to)}` },
               { key: 'count', label: t('reembedSummaryCount'), value: String(pre.memoryCount ?? 0) },
