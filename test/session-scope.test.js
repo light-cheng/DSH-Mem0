@@ -20,9 +20,13 @@ const USER = 'dsh-mem0-session-scope-test-user'
 const quiet = { warn() {}, debug() {}, info() {} }
 const GLOBAL = { scope: 'global' }
 
-function tempDir(t) {
+/** A temporary folder, removed after `close` (Windows cannot remove an open file). */
+function tempDir(t, close = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-session-scope-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(async () => {
+    await close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
   return dir
 }
 
@@ -235,7 +239,8 @@ test('recallPartitions: sessionOnly has no project', () => {
 // ------------------------------------------------------------- what another session's extraction sees
 
 function nativeSetup(t) {
-  const dir = tempDir(t)
+  let client
+  const dir = tempDir(t, () => client?.dispose())
   const prompts = []
   const settings = {
     storePath: path.join(dir, 'memory.sqlite'),
@@ -251,8 +256,7 @@ function nativeSetup(t) {
     const memory = answers.shift()
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ memory: memory ? [{ id: '0', text: memory, attributed_to: 'user' }] : [] }) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 })
   }
-  const client = new Mem0NativeClient({ config: { backend: 'oss', userId: USER, agentId: 'dsh' }, loadSettings: () => settings, resolveSecret: async () => undefined, fetchImpl, logger: quiet })
-  t.after(() => client.dispose())
+  client = new Mem0NativeClient({ config: { backend: 'oss', userId: USER, agentId: 'dsh' }, loadSettings: () => settings, resolveSecret: async () => undefined, fetchImpl, logger: quiet })
   return { client, prompts, answer: (...list) => { answers = list } }
 }
 
@@ -282,8 +286,8 @@ test('what was said in a session that keeps to itself never reaches another sess
 // ------------------------------------------------------------- the model's tools
 
 function storeWith(t) {
-  const store = new SqliteStore({ filePath: path.join(tempDir(t), 'memory.sqlite') }).open()
-  t.after(() => store.close())
+  let store = null
+  store = new SqliteStore({ filePath: path.join(tempDir(t, () => store?.close()), 'memory.sqlite') }).open()
   let n = 0
   return {
     store,
