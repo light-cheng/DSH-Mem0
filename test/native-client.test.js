@@ -515,3 +515,54 @@ test('reembed stops on a cancelled signal before writing any vector', async (t) 
   assert.deepEqual(store.embedderInfo(), { model: 'test-embed', dims: VOCAB.length + 1 })
   store.close()
 })
+
+const sentTo = (calls, index) => calls.llm[index].body.messages[1].content
+
+test('recent messages are kept per project: project B never sees what was said in project A', async (t) => {
+  const { client, calls } = setup(t)
+  await client.add([{ role: 'user', content: 'alpha-secret falcon plan' }], { scope: 'project', projectId: 'proj-a' })
+  await client.add([{ role: 'user', content: 'beta question' }], { scope: 'project', projectId: 'proj-b' })
+  assert.doesNotMatch(sentTo(calls, 1), /alpha-secret/)
+  assert.match(sentTo(calls, 1), /## Last k Messages\n\n/)
+  // The same project still sees its own recent messages.
+  await client.add([{ role: 'user', content: 'beta follow-up' }], { scope: 'project', projectId: 'proj-b' })
+  assert.match(sentTo(calls, 2), /user: beta question/)
+  assert.doesNotMatch(sentTo(calls, 2), /alpha-secret/)
+  // Global adds have their own, too.
+  await client.add([{ role: 'user', content: 'global note' }])
+  assert.doesNotMatch(sentTo(calls, 3), /alpha-secret|beta/)
+  await client.add([{ role: 'user', content: 'global again' }])
+  assert.match(sentTo(calls, 4), /user: global note/)
+  assert.doesNotMatch(sentTo(calls, 4), /alpha-secret|beta/)
+})
+
+test('session scope keeps its own recent messages as before', async (t) => {
+  const { client, calls } = setup(t)
+  const opts = (sessionId) => ({ scope: 'session', sessionId, projectId: 'proj-a' })
+  await client.add([{ role: 'user', content: 'one from s1' }], opts('s1'))
+  await client.add([{ role: 'user', content: 'one from s2' }], opts('s2'))
+  assert.doesNotMatch(sentTo(calls, 1), /one from s1/)
+  await client.add([{ role: 'user', content: 'two from s1' }], opts('s1'))
+  assert.match(sentTo(calls, 2), /user: one from s1/)
+  assert.doesNotMatch(sentTo(calls, 2), /one from s2/)
+})
+
+test('upgrade: the old shared recent messages are dropped once and never reach a project', async (t) => {
+  const first = setup(t)
+  await first.client.dispose()
+  // An old store: one plain key holding another project's words.
+  const store = new SqliteStore({ filePath: first.file }).open()
+  store.saveMessages(sessionScope({ user_id: USER }), [{ role: 'user', content: 'legacy alpha-secret' }])
+  store.close()
+  const { client, calls } = setup(t, { storePath: first.file })
+  await client.add([{ role: 'user', content: 'beta question' }], { scope: 'project', projectId: 'proj-b' })
+  await client.add([{ role: 'user', content: 'global note' }])
+  assert.doesNotMatch(sentTo(calls, 0), /alpha-secret/)
+  assert.doesNotMatch(sentTo(calls, 1), /alpha-secret/)
+  // Done once: rows written afterwards are kept across a reopen.
+  await client.dispose()
+  const again = setup(t, { storePath: first.file })
+  await again.client.add([{ role: 'user', content: 'global more' }])
+  assert.match(sentTo(again.calls, 0), /user: global note/)
+  await again.client.dispose()
+})
