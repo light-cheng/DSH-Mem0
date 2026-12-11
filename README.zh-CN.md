@@ -486,7 +486,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `hybridSearch` | `true` | 本地后端：召回时也按原词匹配（函数名、文件名、错误码等，用 SQLite FTS5），命中的记忆排得更靠前；`false` 只用向量相似度。`mem0_status` 会展示状态（`hybrid search: ready` / `unavailable` / `disabled`）。见 [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `reranker` | `{ enabled: false }` | 本地后端：可选的二阶段精排（`enabled`、`provider`：`openai` / `cohere` / `vllm` / `omlx`、`baseUrl`、`model`、`apiKeyRef`、`apiKey`、`timeoutMs` 默认 `5000`），可配在 `oss.json` 或 profile 中。见[可选 Rerank 精排](#optional-reranker) |
 | `linkedRecall` | `true` | 本地后端：召回时利用 `memory_links` 在 token 预算内拉入 1-hop 关联记忆，并对语义接近的关联对里较新的那条加权；`false` 表示召回时忽略关联 |
-| `progressiveTools` | `false` | 额外注册实验性的 `memory_search` / `memory_ls` / `memory_tree` / `memory_read` 工具（见 [渐进式检索工具](#渐进式检索工具实验性默认关闭)）；只能在配置文件里改 |
+| `progressiveTools` | `false` | 额外注册实验性的 `memory_search` / `memory_ls` / `memory_tree` / `memory_read` 工具（见 [渐进式检索工具](#渐进式检索工具实验性默认关闭)） |
 | `projectRecallBoost` | `1.1` | 当前项目和会话记忆的召回分数系数，1–2（本地与自建 server 后端） |
 | `hygieneIntervalDays` | `7` | 巡检间隔天数，1–90 |
 | `hygienePartitionThreshold` | `20` | 某个分区新增记忆累计达到该条数时触发一次只看该分区近期条目的轻量巡检，0–500（`0` 表示关闭；仍受首次手动确认前只预览的保护） |
@@ -556,7 +556,7 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 
 ### 渐进式检索工具（实验性，默认关闭）
 
-多给 agent 四个只读工具，让它一步一步看记忆：先拿一份短列表，再只读它挑中的几条全文。**不打开就不会注册**，默认不占 token，上面的 `mem0_*` 工具完全不变。目前设置页没有开关，要在 profile 的 `cordis.patch.yml` 里写，然后重启 DSH：
+多给 agent 四个只读工具，让它一步一步看记忆：先拿一份短列表，再只读它挑中的几条全文。**不打开就不会注册**，默认不占 token，上面的 `mem0_*` 工具完全不变。在设置页「设置 → 召回和保存」里打开「渐进式检索」，从下一轮开始生效。它和 profile 的 `cordis.patch.yml` 里的 `progressiveTools` 是同一个值；手动改这个文件后要重启 DSH：
 
 ```yaml
 - id: dsh-mem0
