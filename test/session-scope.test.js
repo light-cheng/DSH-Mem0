@@ -354,7 +354,7 @@ test('mem0_add / mem0_search / mem0_get follow the choice', async () => {
   assert.doesNotMatch(listed, /project row|foreign row/)
 })
 
-test('mem0_get / mem0_update / mem0_delete by id reach only what the session may see', async () => {
+test('mem0_get / mem0_update / mem0_delete / mem0_pin by id reach only what the session may see', async () => {
   const rows = new Map([
     ['g', {}],
     ['p', { scope: 'project', project_id: 'pA' }],
@@ -368,13 +368,14 @@ test('mem0_get / mem0_update / mem0_delete by id reach only what the session may
     get: async (id) => rows.get(id) ?? null,
     async update(id) { written.push(['update', id]); return { message: 'ok' } },
     async remove(id) { written.push(['remove', id]); return { message: 'ok' } },
+    async setAttributes(id, { pinned }) { written.push([pinned ? 'pin' : 'unpin', id]); return {} },
     async setScope() {},
   }
   const scopes = new SessionScopes()
   const dropped = []
   const maintenance = { invalidateMemories: (ids) => dropped.push(...ids) }
   const tools = createMem0Tools(client, { userId: USER, agentId: 'dsh', backend: 'oss' }, { projects, sessionScopes: scopes, maintenance })
-  const run = (name, id, session = fakeSession()) => tools.find((tool) => tool.name === name).execute({ memory_id: id, text: 'New text' }, { agent: { session } })
+  const run = (name, id, session = fakeSession(), extra = { text: 'New text' }) => tools.find((tool) => tool.name === name).execute({ memory_id: id, ...extra }, { agent: { session } })
   const reach = async (session) => {
     const seen = []
     for (const id of rows.keys()) {
@@ -382,10 +383,12 @@ test('mem0_get / mem0_update / mem0_delete by id reach only what the session may
       dropped.length = 0
       const got = await run('mem0_get', id, session)
       const updated = await run('mem0_update', id, session)
+      const pinned = await run('mem0_pin', id, session, { pinned: true })
+      const unpinned = await run('mem0_pin', id, session, { pinned: false })
       const deleted = await run('mem0_delete', id, session)
       if (got.includes(`row ${id} text`)) {
         seen.push(id)
-        assert.deepEqual(written, [['update', id], ['remove', id]], id)
+        assert.deepEqual(written, [['update', id], ['pin', id], ['unpin', id], ['remove', id]], id)
         continue
       }
       assert.deepEqual([written, dropped], [[], []], `${id}: nothing was written`)
@@ -393,6 +396,7 @@ test('mem0_get / mem0_update / mem0_delete by id reach only what the session may
       // The same answers as for an id that does not exist.
       assert.equal(got, `Memory not found: ${id}`)
       assert.equal(updated, `mem0_update failed: memory not found: ${id}`)
+      for (const answer of [pinned, unpinned]) assert.equal(answer, `mem0_pin failed: memory not found: ${id}`)
       assert.equal(deleted, `mem0_delete failed: memory not found: ${id}`)
     }
     return seen
