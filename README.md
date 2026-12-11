@@ -486,6 +486,7 @@ Then in DSH: restart it, wait a few seconds, ask a question that needs memory, a
 | `hybridSearch` | `true` | Local backend: recall also matches the query's exact words (identifiers, file names, error codes) through SQLite FTS5 and lifts those memories; `false` = vector similarity only. `mem0_status` reports its state (`hybrid search: ready` / `unavailable` / `disabled`). See [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `reranker` | `{ enabled: false }` | Local backend: optional second-stage reranker (`enabled`, `provider`: `openai` / `cohere` / `vllm` / `omlx`, `baseUrl`, `model`, `apiKeyRef`, `apiKey`, `timeoutMs`: default `5000`); configurable in `oss.json` or the profile. See [Optional reranker](#optional-reranker) |
 | `linkedRecall` | `true` | Local backend: recall uses `memory_links` to pull in 1-hop linked memories within the token budget and boost the newer memory in semantically close linked pairs; `false` = ignore links during recall |
+| `progressiveTools` | `false` | Also register the experimental `memory_search` / `memory_ls` / `memory_tree` / `memory_read` tools (see [Progressive tools](#progressive-tools-experimental-off-by-default)); config file only |
 | `projectRecallBoost` | `1.1` | Recall score factor for the current project's and session's memories, 1–2 (local and self-hosted server backends) |
 | `hygieneIntervalDays` | `7` | Hygiene interval in days, 1–90 |
 | `hygienePartitionThreshold` | `20` | Trigger a lightweight hygiene pass for one partition after this many newly written memories accumulate in it, 0–500 (`0` = off; only reviews recent entries in that partition and respects the first-run preview gate) |
@@ -552,6 +553,25 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 | `mem0_profile_get` | Read the editable memory summary |
 | `mem0_profile_update` | Replace memory summary text; empty clears it |
 | `mem0_profile_reset` | Rebuild memory summary from stored facts |
+
+### Progressive tools (experimental, off by default)
+
+Four extra read-only tools let the agent look at memory step by step instead of getting one list: a short list first, the full text only for the memories it picks. They are **not registered unless you turn them on**, so they cost no tokens by default, and the `mem0_*` tools above are unchanged. Turn them on in the profile's `cordis.patch.yml` (there is no settings-page switch yet), then restart DSH:
+
+```yaml
+- id: dsh-mem0
+  config:
+    progressiveTools: true
+```
+
+| Tool | Purpose |
+|---|---|
+| `memory_search` | Search; one line per hit (L0): reference, date, flags (`pin`, `i<importance>`), summary |
+| `memory_ls` | List one directory (`memory://global`, `memory://projects/<projectId>`, `memory://sessions/<sessionId>`), pinned and important first; without `uri`, the visible directories |
+| `memory_tree` | The visible directories with counts and a few highlights each, picked by rule (pinned, then importance, then newest; no model involved) |
+| `memory_read` | Full text (L2) by reference, up to 10 per call, with dates and flags |
+
+A reference such as `memory://projects/<projectId>/<id>` is a logical address built from the memory's partition and id; it is not a file path and nothing is stored for it. They read exactly what recall and `mem0_search` (default scope) read: global, the session's project and the session itself. Another project's memories are not listed, searched or readable, and a reference to one answers "not found". The synthetic comparison with and without these tools is in `scripts/bench-progressive/` (not part of the npm package).
 
 ## Tests
 
