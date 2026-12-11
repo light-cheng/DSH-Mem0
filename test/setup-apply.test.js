@@ -20,7 +20,7 @@ import {
   setupTokens,
 } from '../lib/setup-apply.js'
 import { apply as applyPlugin } from '../index.js'
-import { handleSetupAction, setupState } from '../lib/setup-routes.js'
+import { handleSetupAction, jobStatus, setupState } from '../lib/setup-routes.js'
 import { resolveNativeSettings } from '../lib/oss-config.js'
 import { redactSecrets } from '../lib/redact.js'
 import { SqliteStore } from '../lib/store-sqlite.js'
@@ -570,7 +570,8 @@ test('mem0_apply_setup: preserves legacy oss.llm block without clobbering litera
       { kind: 'embedder', provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', setupToken: token },
       { ctx, getRuntime: () => runtime, tokens, fetchImpl: makeMockFetch({ dims: 1024 }), restart() {} },
     )
-    assert.match(res, /更换模型需要重算向量/)
+    assert.match(res, /需要重算 1 条向量/)
+    assert.match(res, /开始重建向量/)
     assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'oss.json untouched when re-embed is required')
   }
 })
@@ -1004,4 +1005,149 @@ test('mem0_apply_setup kind="server": succeeds with stored key, mutates settings
   assert.match(enBanner, /^Configured by the AI setup session: Self-hosted server · 127\.0\.0\.1:18888, test passed \(.+\)$/)
   assert.equal(client.isAppliedSince(applied, Date.parse(applied.at) - 500, 'server'), true)
   assert.equal(client.isAppliedSince(applied, Date.parse(applied.at) - 500, 'embedder'), false)
+})
+
+
+// ---- 9. A model switch that needs re-embedding: a pending embedder ------------
+
+/** A store holding one memory of another model, and a runtime on it. */
+function storeOfAnotherModel() {
+  const dir = tempDir()
+  const storeFile = path.join(dir, 'memory.sqlite')
+  const store = new SqliteStore({ filePath: storeFile })
+  store.open()
+  store.setEmbedderInfo({ model: 'text-embedding-3-small', dims: 1536 })
+  store.insert([{ id: 'm-existing', text: 'Existing memory', hash: 'h1', payload: { user_id: 'dsh-apply-test', agent_id: 'dsh', source: 'dsh' }, vector: new Float32Array(1536) }])
+  store.close()
+  const { runtime, ossConfigPath } = makeRuntime(dir, { ossContent: { dsh_mem0: { llmProvider: 'dsh', storePath: storeFile } }, dshLlm: makeFakeDshLlm({ ok: true }).services })
+  return { dir, runtime, ossConfigPath, storeFile }
+}
+
+async function applyNewModel(runtime, { lang = 'zh', fetchImpl = makeMockFetch({ dims: 1024 }) } = {}) {
+  const { ctx } = makeCredentialsCtx()
+  const tokens = new SetupTokenStore()
+  const token = tokens.issue('embedder', { lang }).token
+  const text = await executeApplySetup(
+    { kind: 'embedder', provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', setupToken: token },
+    { ctx, getRuntime: () => runtime, tokens, fetchImpl, restart() {} },
+  )
+  return { text, ctx, tokens, token }
+}
+
+test('REEMBED_REQUIRED: nothing is changed, the tested embedder is kept as a pending one, the answer says what to do', async () => {
+  const { dir, runtime, ossConfigPath } = storeOfAnotherModel()
+  const before = fs.readFileSync(ossConfigPath, 'utf8')
+  const { text } = await applyNewModel(runtime)
+  assert.match(text, /已经帮你测好新的嵌入模型/)
+  assert.match(text, /需要重算 1 条向量/)
+  assert.match(text, /回到 Mem0 设置页/)
+  assert.match(text, /开始重建向量/)
+  assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'oss.json is untouched')
+  assert.equal(runtime.setupApplied.current(), null, 'no "applied" notice: nothing was applied')
+  const pending = runtime.setupApplied.currentPendingEmbedder()
+  assert.deepEqual({ provider: pending.provider, baseUrl: pending.baseUrl, model: pending.model, memoryCount: pending.memoryCount }, { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', memoryCount: 1 })
+  // The English answer says the same.
+  const en = await applyNewModel(storeOfAnotherModel().runtime, { lang: 'en' })
+  assert.match(en.text, /needs to recompute 1 vectors/)
+  assert.match(en.text, /Start rebuilding vectors/)
+  // The kept file holds the address, model name and counts: no key, no credential name.
+  const kept = fs.readFileSync(path.join(dir, SETUP_APPLIED_FILE), 'utf8')
+  assert.match(kept, /"pendingEmbedder"/)
+  assert.doesNotMatch(kept, /key|secret|token|authorization|apiKeyRef|sk-/i)
+  assert.deepEqual(Object.keys(JSON.parse(kept).pendingEmbedder).sort(), ['at', 'baseUrl', 'memoryCount', 'model', 'provider'])
+})
+
+test('a failed self-test keeps nothing; an address with credentials is not kept', async () => {
+  const { runtime, ossConfigPath } = storeOfAnotherModel()
+  const before = fs.readFileSync(ossConfigPath, 'utf8')
+  const { text } = await applyNewModel(runtime, { fetchImpl: makeMockFetch({ refused: true }) })
+  assert.match(text, /未保存/)
+  assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
+  assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before)
+  assert.equal(runtime.setupApplied.recordPendingEmbedder({ provider: 'openai', baseUrl: 'http://user:pw@127.0.0.1:1/v1', model: 'm', memoryCount: 1 }), null)
+  assert.equal(runtime.setupApplied.recordPendingEmbedder({ provider: 'openai', baseUrl: 'http://127.0.0.1:1/v1?key=abc', model: 'm', memoryCount: 1 }), null)
+})
+
+test('a pending embedder expires after 30 minutes, also across a reload, and is dropped from the file', () => {
+  const dir = tempDir()
+  const file = path.join(dir, SETUP_APPLIED_FILE)
+  let at = Date.parse('2026-12-11T10:00:00Z')
+  const store = new SetupAppliedStore({ filePath: file, now: () => new Date(at) })
+  store.recordPendingEmbedder({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', memoryCount: 3 })
+  at += 29 * 60 * 1000
+  assert.equal(new SetupAppliedStore({ filePath: file, now: () => new Date(at) }).currentPendingEmbedder().model, 'bge-m3', 'a fresh store (a reload) still sees it')
+  at += 2 * 60 * 1000
+  assert.equal(store.currentPendingEmbedder(), null)
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pendingEmbedder, null)
+  // A newer one replaces the older; an AI "applied" record leaves it alone.
+  store.recordPendingEmbedder({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'one', memoryCount: 1 })
+  store.record({ kind: 'embedder', provider: 'ollama', model: 'other', baseUrl: 'http://127.0.0.1:11434' })
+  assert.equal(store.currentPendingEmbedder().model, 'one')
+  store.clearPendingEmbedder()
+  assert.equal(store.currentPendingEmbedder(), null)
+})
+
+test('the settings page learns of the pending embedder, preflights it, and Cancel changes nothing', async () => {
+  const { runtime, ossConfigPath } = storeOfAnotherModel()
+  const before = fs.readFileSync(ossConfigPath, 'utf8')
+  const { ctx } = await applyNewModel(runtime)
+  const fetchImpl = makeMockFetch({ dims: 1024 })
+  assert.equal((await setupState(ctx, runtime)).pendingEmbedderSetup.model, 'bge-m3')
+  const pre = await handleSetupAction(ctx, runtime, { action: 'pendingEmbedderPreflight' }, { fetchImpl })
+  assert.equal(pre.ok, true, JSON.stringify(pre))
+  assert.deepEqual({ from: pre.from, memoryCount: pre.memoryCount, mismatch: pre.mismatch, model: pre.to.model, dims: pre.to.dims }, { from: { model: 'text-embedding-3-small', dims: 1536 }, memoryCount: 1, mismatch: true, model: 'bge-m3', dims: 1024 })
+  assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'the preflight writes nothing')
+  // Cancel: the page drops it; the settings stay as they were, and it cannot be confirmed any more.
+  assert.deepEqual(await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder' }, { fetchImpl }), { ok: true })
+  assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before)
+  assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
+  for (const action of ['pendingEmbedderPreflight', 'confirmPendingEmbedder']) {
+    const gone = await handleSetupAction(ctx, runtime, { action }, { fetchImpl })
+    assert.equal(gone.code, 'PENDING_EMBEDDER_GONE')
+  }
+  assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before)
+})
+
+test('an expired pending embedder is not offered and cannot be confirmed', async () => {
+  const { runtime, ossConfigPath } = storeOfAnotherModel()
+  let at = Date.now()
+  runtime.setupApplied.now = () => new Date(at)
+  const before = fs.readFileSync(ossConfigPath, 'utf8')
+  const { ctx } = await applyNewModel(runtime)
+  at += 31 * 60 * 1000
+  assert.equal((await setupState(ctx, runtime)).pendingEmbedderSetup, null)
+  assert.equal((await handleSetupAction(ctx, runtime, { action: 'confirmPendingEmbedder' }, { fetchImpl: makeMockFetch({ dims: 1024 }) })).code, 'PENDING_EMBEDDER_GONE')
+  assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before)
+})
+
+test('confirming recomputes the vectors in a job and saves the embedder; the pending one is used up', async () => {
+  const { runtime, ossConfigPath, storeFile } = storeOfAnotherModel()
+  const { ctx } = await applyNewModel(runtime)
+  const fetchImpl = makeMockFetch({ dims: 1024 })
+  const started = await handleSetupAction(ctx, runtime, { action: 'confirmPendingEmbedder' }, { fetchImpl, restart() {} })
+  assert.equal(started.ok, true, JSON.stringify(started))
+  assert.ok(started.job?.id, 'the recompute runs as a job (progress, Cancel)')
+  let job
+  for (let wait = 0; wait < 200; wait += 1) {
+    job = jobStatus(started.job.id)
+    if (job.state !== 'running') break
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.equal(job.state, 'done', JSON.stringify(job))
+  assert.equal(job.result.ok, true)
+  assert.equal(job.result.reembedded, 1)
+  const written = JSON.parse(fs.readFileSync(ossConfigPath, 'utf8'))
+  assert.equal(written.dsh_mem0.embedderModel, 'bge-m3')
+  assert.equal(runtime.setupApplied.currentPendingEmbedder(), null, 'a saved setup uses up the pending one')
+  void storeFile
+})
+
+test('a manual wizard save also drops a pending embedder', async () => {
+  const { runtime } = storeOfAnotherModel()
+  const { ctx } = await applyNewModel(runtime)
+  assert.ok(runtime.setupApplied.currentPendingEmbedder())
+  runtime.setupApplied.clear()
+  assert.ok(runtime.setupApplied.currentPendingEmbedder(), 'clear() is the AI-banner clear: it leaves the pending one')
+  await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder' })
+  assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
 })
