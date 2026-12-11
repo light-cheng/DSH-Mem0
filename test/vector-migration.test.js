@@ -502,6 +502,7 @@ test('client.js EMBEDDER_MISMATCH one-click banner, DiagnosticsTab button, and R
 test('ReembedDialog confirm summary shows long model names and paths in full, stacked, never ellipsised', () => {
   const client = loadClient()
   const { en, zh, ReembedDialog } = client
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const fromModel = 'text-embedding-3-large-experimental-fine-tuned-v2'
   const toModel = 'demo-embed-service/bge-m3-multilingual-instruct-q8_0'
   const storePath = '~/.dsh/mem0/workspaces/a-very-long-workspace-name/memory.sqlite'
@@ -544,6 +545,8 @@ test('ReembedDialog confirm summary shows long model names and paths in full, st
     assert.ok(text.includes('1536') && text.includes('1024'), `${lang} dims`)
     assert.ok(text.includes('→'), `${lang} old → new`)
     assert.ok(text.includes(storePath), `${lang} full store path`)
+    assert.match(source, /\.mem0-stat-value\.mem0-stat-wrap\{[^}]*white-space:normal/, `${lang} the wrap rule must out-rank .mem0-stat-value`)
+    assert.ok(source.indexOf('.mem0-stat-value.mem0-stat-wrap') > source.indexOf('.mem0-stat-value{'), 'wrap rule comes after the nowrap one')
     assert.ok(text.includes(String(dict.reembedSummaryBatchesValue).replace('{batches}', '2').replace('{batchSize}', '32')), `${lang} full batch text`)
   }
 })
