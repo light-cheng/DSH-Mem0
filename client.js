@@ -2388,7 +2388,7 @@ window.__ModuleLoader__.load({
       .mem0-tree-row[aria-current="true"]{background:var(--dsw-alias-fill-l2,rgba(127,127,127,.16));font-weight:600}
       .mem0-tree-head{font-size:11px;color:var(--dsw-alias-label-tertiary);padding:8px 8px 2px}
       .mem0-tree-count{flex:none;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
-      .mem0-tree-row .mem0-tag{flex:none;font-size:10px;padding:0 5px}
+      .mem0-tree-row .mem0-tag{flex:none;align-self:flex-start;font-size:10px;padding:0 5px}
       @media (max-width:640px){.mem0-explorer{grid-template-columns:1fr}.mem0-tree{border-right:0;border-bottom:1px solid var(--dsw-alias-border-l1);padding:0 0 8px}}
       .mem0-search-row .mem0-input{flex:1;min-width:0}
       .mem0-recall-preview{margin-top:9px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
