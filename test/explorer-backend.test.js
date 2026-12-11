@@ -360,7 +360,7 @@ test('session state unknown (failed or partial read): nothing is ever marked not
 
 test('readSessionStatus: errors, empty or partial lists and bad shapes are all "unknown"', async () => {
   const make = (listSessions, archived) => ({ get: (name) => (name === 'sessionQuery' ? { listSessions } : name === 'workspaceRegistry' ? { archivedSessionIds: archived } : undefined) })
-  const ok = await readSessionStatus(make(async () => [{ id: 's1' }, { sessionId: 's2' }], new Set(['s2'])))
+  const ok = await readSessionStatus(make(async () => [{ header: { id: 's1' } }, { sessionId: 's2' }], new Set(['s2'])))
   assert.equal(ok.complete, true)
   assert.equal(sessionState(ok, 's9'), 'missing')
   assert.equal(sessionState(ok, 's2'), 'archived')
