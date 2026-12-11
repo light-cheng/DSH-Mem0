@@ -354,6 +354,62 @@ test('mem0_add / mem0_search / mem0_get follow the choice', async () => {
   assert.doesNotMatch(listed, /project row|foreign row/)
 })
 
+test('mem0_get / mem0_update / mem0_delete by id reach only what the session may see', async () => {
+  const rows = new Map([
+    ['g', {}],
+    ['p', { scope: 'project', project_id: 'pA' }],
+    ['q', { scope: 'project', project_id: 'pB' }],
+    ['s', { scope: 'session', session_id: 's1', project_id: 'pA' }],
+    ['x', { scope: 'session', session_id: 's9', project_id: 'pA' }],
+    ['other-user', { user_id: 'dsh-mem0-someone-else' }],
+  ].map(([id, extra]) => [id, { id, memory: `row ${id} text`, user_id: USER, ...extra }]))
+  const written = []
+  const client = {
+    get: async (id) => rows.get(id) ?? null,
+    async update(id) { written.push(['update', id]); return { message: 'ok' } },
+    async remove(id) { written.push(['remove', id]); return { message: 'ok' } },
+    async setScope() {},
+  }
+  const scopes = new SessionScopes()
+  const dropped = []
+  const maintenance = { invalidateMemories: (ids) => dropped.push(...ids) }
+  const tools = createMem0Tools(client, { userId: USER, agentId: 'dsh', backend: 'oss' }, { projects, sessionScopes: scopes, maintenance })
+  const run = (name, id, session = fakeSession()) => tools.find((tool) => tool.name === name).execute({ memory_id: id, text: 'New text' }, { agent: { session } })
+  const reach = async (session) => {
+    const seen = []
+    for (const id of rows.keys()) {
+      written.length = 0
+      dropped.length = 0
+      const got = await run('mem0_get', id, session)
+      const updated = await run('mem0_update', id, session)
+      const deleted = await run('mem0_delete', id, session)
+      if (got.includes(`row ${id} text`)) {
+        seen.push(id)
+        assert.deepEqual(written, [['update', id], ['remove', id]], id)
+        continue
+      }
+      assert.deepEqual([written, dropped], [[], []], `${id}: nothing was written`)
+      if (id === 'other-user') continue
+      // The same answers as for an id that does not exist.
+      assert.equal(got, `Memory not found: ${id}`)
+      assert.equal(updated, `mem0_update failed: memory not found: ${id}`)
+      assert.equal(deleted, `mem0_delete failed: memory not found: ${id}`)
+    }
+    return seen
+  }
+  assert.deepEqual(await reach(), ['g', 'p', 'q', 's'])
+  scopes.set('s1', 'global')
+  assert.deepEqual(await reach(), ['g', 'p', 'q', 's'])
+  scopes.set('s1', 'session')
+  assert.deepEqual(await reach(), ['g', 's'])
+  // A subagent of the session is bound by the main session's choice; a fork is not.
+  assert.deepEqual(await reach(fakeSession('sub1', { origin: 'subagent', parentSession: 's1' })), ['g', 's'])
+  assert.deepEqual(await reach(fakeSession('fork1', { parentSession: 's1' })), ['g', 'p', 'q'])
+  assert.equal(await run('mem0_get', 'missing'), 'Memory not found: missing')
+  // Without a session no private memory is readable.
+  assert.equal(await tools.find((tool) => tool.name === 'mem0_get').execute({ memory_id: 's' }, {}), 'Memory not found: s')
+})
+
 test('the progressive tools show a session that keeps to itself only itself and global', async (t) => {
   const { store, add } = storeWith(t)
   add('g1')
