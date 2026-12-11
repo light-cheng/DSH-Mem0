@@ -16,7 +16,7 @@ import { buildExtractionMessages, kindOf } from '../lib/extraction.js'
 import { KIND_REQUIREMENT, MEMORY_KINDS } from '../lib/mem0-prompts.js'
 import { mergedKind } from '../lib/mem0-recall.js'
 import { createMem0Tools } from '../lib/tools.js'
-import { GUI_MEMORIES_PATH, registerGuiRoutes } from '../lib/gui-routes.js'
+import { BATCH_LIMIT, GUI_MEMORIES_PATH, registerGuiRoutes } from '../lib/gui-routes.js'
 import { readSessionStatus, sessionState } from '../lib/session-status.js'
 
 const USER = 'dsh-mem0-explorer-test-user'
@@ -427,4 +427,179 @@ test('library partition keys: the sessions of one project, and the sessions of n
   assert.deepEqual(ids('sessions:none'), [looseA, looseB].sort())
   assert.deepEqual(ids('project:pA'), [own])
   assert.deepEqual(ids('tree:pA'), [project, own].sort())
+})
+
+// ------------------------------------------------- batch delete and move
+
+function batchRuntime(store, status = completeStatus, extra = {}) {
+  const runtime = runtimeOf(store, status)
+  const removed = []
+  runtime.client.remove = async (id) => { removed.push(id); return { message: 'deleted', ok: store.delete(id) } }
+  runtime.client.projects = async () => ({ pA: { name: 'Project A' }, pB: { name: 'Project B' } })
+  runtime.logger = quiet
+  runtime.removed = removed
+  return Object.assign(runtime, extra)
+}
+
+function batchStore(t) {
+  const { store, file } = tempStore(t)
+  const [own1, own2, own3, foreign, other, noProject, projectMem, live] = store.insert([
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1' }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1' }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-2' }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: { source: 'other-app' } }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: { user_id: 'someone-else' } }),
+    record({ scope: 'session', sessionId: 'gone-3' }),
+    record({ scope: 'project', projectId: 'pA' }),
+    record({ scope: 'session', projectId: 'pB', sessionId: 'live-session' }),
+  ])
+  return { store, file, ids: { own1, own2, own3, foreign, other, noProject, projectMem, live } }
+}
+
+test('batch delete: explicit ids only, skips with reasons, each id alone, the changelog records each', async (t) => {
+  const { store, file, ids } = batchStore(t)
+  const runtime = batchRuntime(store)
+  const post = harness(runtime)
+  const body = await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: [ids.own1, ids.own1, ids.own2, ids.foreign, ids.other, 'no-such-id', '../x'] })
+  assert.equal(body.ok, true)
+  assert.deepEqual(body.deleted, [ids.own1, ids.own2])
+  assert.deepEqual(body.skipped, [
+    { id: ids.foreign, reason: 'foreign-source' },
+    { id: ids.other, reason: 'other-user' },
+    { id: 'no-such-id', reason: 'not-found' },
+    { id: '../x', reason: 'invalid-id' },
+  ])
+  assert.deepEqual(body.failed, [])
+  assert.deepEqual(runtime.removed, [ids.own1, ids.own2])
+  assert.equal(store.get(ids.foreign) !== null && store.get(ids.other) !== null, true, 'skipped memories are untouched')
+  // The store's triggers record each removal (and each move) by themselves.
+  const db = new DatabaseSync(file)
+  try {
+    const rows = db.prepare("SELECT memory_id FROM memory_changelog WHERE op = 'delete'").all().map((row) => row.memory_id)
+    assert.ok(rows.includes(ids.own1) && rows.includes(ids.own2), 'a changelog row per deleted memory')
+    assert.ok(!rows.includes(ids.foreign))
+  } finally {
+    db.close()
+  }
+})
+
+test('batch delete: limit, empty list, bad shapes, no filter or "all" form, one failure does not stop the rest', async (t) => {
+  const { store, ids } = batchStore(t)
+  const runtime = batchRuntime(store)
+  const post = harness(runtime)
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: [] })).reason, 'empty')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many' })).reason, 'bad-request')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: 'all' })).reason, 'bad-request')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', filter: 'missing_sessions' })).reason, 'bad-request')
+  const many = Array.from({ length: BATCH_LIMIT + 1 }, (_, i) => `x${i}`)
+  const tooMany = await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: many })
+  assert.equal(tooMany.reason, 'too-many')
+  assert.equal(tooMany.limit, 200)
+  assert.deepEqual(runtime.removed, [], 'a refused batch deletes nothing')
+  const exactly = await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: many.slice(0, BATCH_LIMIT) })
+  assert.equal(exactly.ok, true, '200 is allowed')
+  assert.equal(exactly.skipped.length, 200)
+  // The backend throws for one id: reported as failed, the others still go.
+  const flaky = batchRuntime(store)
+  flaky.client.remove = async (id) => { if (id === ids.own1) throw new Error('database is locked'); return store.delete(id) }
+  const out = await harness(flaky)('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: [ids.own1, ids.own2] })
+  assert.deepEqual(out.deleted, [ids.own2])
+  assert.deepEqual(out.failed.map((item) => item.id), [ids.own1])
+})
+
+test('batch actions refuse any backend but the local store, and the filters match nothing there', async (t) => {
+  const { store, ids } = batchStore(t)
+  const server = batchRuntime(store)
+  delete server.client.listPage
+  delete server.client.libraryIndexOf
+  server.client.list = async () => ({ results: [...store.listPage({ user_id: USER }, {}).results] })
+  const post = harness(server)
+  const del = await post('POST', GUI_MEMORIES_PATH, { action: 'delete-many', ids: [ids.own1] })
+  assert.equal(del.ok, false)
+  assert.equal(del.reason, 'unsupported')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', ids: [ids.own1], scope: 'project' })).reason, 'unsupported')
+  assert.deepEqual(server.removed, [])
+  assert.ok(store.get(ids.own1))
+  // The "not found" / "archived" filter would be ignored there and list everything: it lists nothing.
+  for (const filter of ['missing_sessions=1', 'archived_sessions=1']) {
+    const list = await post('GET', `${GUI_MEMORIES_PATH}?${filter}`)
+    assert.deepEqual(list.memories, [], filter)
+    assert.equal(list.total, 0)
+    assert.equal(list.batchable, false)
+  }
+  const local = harness(batchRuntime(store))
+  assert.equal((await local('GET', `${GUI_MEMORIES_PATH}`)).batchable, true)
+  assert.equal((await local('GET', `${GUI_MEMORIES_PATH}?tree=1`)).batchable, true)
+})
+
+test('the archived filter and the archived counts', async (t) => {
+  const { store, ids } = libraryStore(t)
+  const get = harness(batchRuntime(store))
+  assert.deepEqual((await get('GET', `${GUI_MEMORIES_PATH}?archived_sessions=1`)).memories.map((m) => m.id), [ids.e])
+  assert.deepEqual((await get('GET', `${GUI_MEMORIES_PATH}?missing_sessions=1`)).memories.map((m) => m.id), [ids.d])
+  const tree = await get('GET', `${GUI_MEMORIES_PATH}?tree=1`)
+  assert.deepEqual(tree.archived, { sessions: 1, memories: 1 })
+  const unknown = harness(batchRuntime(store, { complete: false, existing: new Set(), archived: null }))
+  assert.deepEqual((await unknown('GET', `${GUI_MEMORIES_PATH}?archived_sessions=1`)).memories, [], 'no full session list: matches nothing')
+})
+
+test('batch move: a session memory goes back to its own project only; others are skipped with a reason', async (t) => {
+  const { store, ids } = batchStore(t)
+  const runtime = batchRuntime(store)
+  const post = harness(runtime)
+  const out = await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'project', ids: [ids.own1, ids.own3, ids.noProject, ids.projectMem, ids.foreign, ids.other, 'nope', ids.live] })
+  assert.equal(out.ok, true)
+  assert.deepEqual(out.moved.sort(), [ids.own1, ids.own3, ids.live].sort())
+  const reasons = Object.fromEntries(out.skipped.map((item) => [item.id, item.reason]))
+  assert.deepEqual(reasons, { [ids.noProject]: 'no-project', [ids.projectMem]: 'not-session', [ids.foreign]: 'foreign-source', [ids.other]: 'other-user', nope: 'not-found' })
+  assert.deepEqual([store.get(ids.own1).scope, store.get(ids.own1).project_id, store.get(ids.own1).session_id ?? null], ['project', 'pA', null], 'back to its own project')
+  assert.equal(store.get(ids.live).project_id, 'pB')
+  assert.equal(store.get(ids.noProject).scope, 'session')
+  assert.equal(store.get(ids.foreign).scope, 'session', 'the other app\'s memory is not moved')
+})
+
+test('batch move: a not-found session goes to a project the user picks, or to global; a live one does not', async (t) => {
+  const { store, ids } = batchStore(t)
+  const post = harness(batchRuntime(store))
+  const picked = await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'project', projectId: 'pA', ids: [ids.own1, ids.noProject, ids.live] })
+  assert.deepEqual(picked.moved.sort(), [ids.own1, ids.noProject].sort())
+  assert.deepEqual(picked.skipped, [{ id: ids.live, reason: 'session-exists' }], 'a live session is not re-homed')
+  assert.equal(store.get(ids.own1).project_id, 'pA')
+  assert.equal(store.get(ids.noProject).project_id, 'pA')
+  assert.equal(store.get(ids.live).project_id, 'pB', 'a live session keeps its project')
+  const global = await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'global', ids: [ids.own2, ids.projectMem, ids.live, ids.foreign] })
+  assert.deepEqual(global.moved.sort(), [ids.own2, ids.projectMem].sort())
+  assert.deepEqual(global.skipped.sort((a, b) => a.id.localeCompare(b.id)), [{ id: ids.live, reason: 'session-exists' }, { id: ids.foreign, reason: 'foreign-source' }].sort((a, b) => a.id.localeCompare(b.id)))
+  assert.deepEqual([store.get(ids.own2).scope, store.get(ids.own2).project_id ?? null], ['global', null])
+  assert.equal(store.get(ids.live).scope, 'session')
+  // Unknown project, bad project id, bad scope, limits.
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'project', projectId: 'nowhere', ids: [ids.own3] })).reason, 'unknown-project')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'project', projectId: '../x', ids: [ids.own3] })).reason, 'bad-request')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'global', projectId: 'pA', ids: [ids.own3] })).reason, 'bad-request')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'session', ids: [ids.own3] })).reason, 'bad-request')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'project', ids: [] })).reason, 'empty')
+  assert.equal((await post('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'project', ids: Array.from({ length: 201 }, (_, i) => `y${i}`) })).reason, 'too-many')
+  assert.equal(store.get(ids.own3).scope, 'session', 'nothing moved by a refused request')
+  // Without the full session list nothing counts as "not found".
+  const unknown = harness(batchRuntime(store, { complete: false, existing: new Set(), archived: null }))
+  const none = await unknown('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'global', ids: [ids.own3] })
+  assert.deepEqual(none.moved, [])
+  assert.deepEqual(none.skipped, [{ id: ids.own3, reason: 'session-exists' }])
+})
+
+test('batch routes take JSON from the page only', async (t) => {
+  const { store, ids } = batchStore(t)
+  const runtime = batchRuntime(store)
+  const routes = new Map()
+  registerGuiRoutes({ inject(_n, register) { register({ get: () => ({ requestRejection: () => undefined }), webServer: { register: (route) => (routes.set(route.path, route.handler), () => {}) }, effect: (fn) => fn() }) } }, () => runtime)
+  const send = async (headers) => {
+    const req = { method: 'POST', url: GUI_MEMORIES_PATH, headers, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ action: 'delete-many', ids: [ids.own1] })) } }
+    const res = { statusCode: 200, headers: {}, body: '', setHeader() {}, writeHead(s) { this.statusCode = s }, end(text = '') { this.body += text } }
+    await routes.get(GUI_MEMORIES_PATH)(req, res)
+    return res.statusCode
+  }
+  assert.equal(await send({ host: '127.0.0.1', 'content-type': 'text/plain' }), 415)
+  assert.equal(await send({ host: '127.0.0.1', 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }), 403)
+  assert.equal(await send({ host: '127.0.0.1', 'content-type': 'application/json', origin: 'http://evil.example' }), 403)
+  assert.deepEqual(runtime.removed, [])
 })
