@@ -19,6 +19,61 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.0 — 2026-12-11
+
+A minor release. The memory library becomes an explorer: memories are browsed by global, project and session, can be filtered by type, source, recall count and session state, and memories of sessions that are gone can be deleted or moved in batches. The status bar gets a three-way menu (project / global / this session only), the agent can optionally read memory in layers, and the local setup wizard finds embedding models on gateways that list them separately (#89) and can switch the embedding model from a DSH conversation (#90). Recent messages used for extraction are now kept per project, so one project's conversation no longer reaches another project's extraction.
+
+Nothing to configure. Memories, partitions and saved settings stay as they are; the SQLite schema stays on version 2 (0.5.5 can still open the file).
+
+#### Upgrading from 0.5.5
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Local OSS store:** on first open it gains a table for recall counts (`memory_recall_stats`); counting starts on the day you upgrade, so older memories show "never recalled" until they are recalled again. Older memories have no type ("Uncategorized"); new ones get one when the extraction model gives it.
+3. **Recent messages are cleared once.** The first extraction after the upgrade deletes the old shared "recent messages" (the rows that cannot be told apart by project), once. This includes the global partition's recent messages; they build up again from the next turns. No memory is touched.
+
+#### What changes for you
+
+**Memory explorer (local backend)**
+
+- **Navigation by partition.** All, Global and each project with counts; a project's session memories one level below it, each session under its DSH title. A session whose title is unknown shows `Session · <time> · <short id>`; titles of sessions that are gone are remembered in `<DSH profile>/dsh-mem0/session-titles.json` (at most 2,000, mode 0600, safe to delete).
+- **Filters and details.** Pinned, High importance, Never recalled, type (decision / preference / problem / lesson / uncategorized), source (written by DSH / written elsewhere), session state (not found / archived), and a "recently updated" sort. A memory's details show its full text, related memories, recall count and source session.
+- **Recall counts and types.** Only memories actually put into the prompt are counted, once per turn, written in batches. The extraction model may tag a new memory as a decision, preference, problem or lesson; `mem0_add` takes an optional `kind`.
+- **Session state.** Memories of sessions that can't be found or are archived are marked, and a line above the list shows them. A session is called "not found" only when DSH's whole session list was read; newly created and live sessions never are.
+- **Batch delete and move.** **Select…** to tick memories, a whole session group or the page, then delete, move to a project or move to global, after a confirmation that lists every memory. At most 200 at a time; another app's memories are skipped; local store only (the self-hosted server answers 409). The delete dialog's title counts only what will actually be deleted.
+
+**Where new memories go: the status-bar menu**
+
+- The chip below the input box opens a menu for the current session: **Project** (default), **Global**, or **This session only** (still remembered, but only this session can use them; its recall reads only itself and global). It counts from the next turn, survives a restart and is not inherited by a fork. Switching to or from "this session only" offers to move the session's existing memories along. "Another project…" is shown greyed out for later.
+- `mem0_get`, `mem0_update`, `mem0_delete` and `mem0_pin` by id, and `mem0_search scope=all`, no longer reach another session's private memories.
+
+**Layered memory lookup (off by default)**
+
+- Four read-only tools (`memory_search`, `memory_ls`, `memory_tree`, `memory_read`) let the agent fetch a short list first and then only the full text it needs, within the same partitions as automatic recall. Not registered unless turned on, so they cost nothing by default. Turn them on under **Settings › Recall and capture › Layered memory lookup** (the same value as `progressiveTools`).
+
+**Embedding models: discovery and switching (#89, #90)**
+
+- **List models** also asks OpenAI-compatible gateways for `/models?kind=embedding` (best effort, 3 s; ignored on any error) and lists embedding models first, the rest under "Other models (may not be embedding models)" (#89).
+- When a local service is detected, **Let DSH switch the embedding model** opens a conversation that lists the services and the current embedder, asks what to switch to, tests it and saves the change as a 30-minute draft without keys. Back on the settings page the recompute confirmation opens for it; cancelling discards the draft (#90).
+- Saving a different embedding model in the setup wizard now asks first, with the same dialog: old model (dims) → new model (dims). Cancel changes nothing; confirm backs up, then recomputes.
+
+**Fixes**
+
+- Recent messages of one project no longer reach another project's extraction (keys per project; old shared rows are cleared once, see above).
+- Save and recall errors in the status bar give a short reason in the UI language, with the raw error under "Details".
+- The setup wizard no longer crashes when opened (React error #310).
+- English count texts use correct plurals.
+
+#### Known limitations
+
+- **"This session only" needs the local store.** On the self-hosted server it is greyed out (extraction runs on the server and sees other sessions); "Global" works.
+- **Up to 10 recent messages from before the switch** stay in the shared record and can still be seen by other sessions' extraction until newer messages push them out.
+- **After the upgrade the old shared recent messages are cleared once**, the global partition's too; they build up again normally.
+- **Diagnostics › Embedder shows the old model name after a recompute** until the page is reloaded (already the case in 0.5.5; to be fixed in the next version).
+
+#### Included PRs
+
+#87 progressive memory tools (off by default) and a comparison harness · #88 memory explorer, recall counts, kind, session state, batch delete and move · #91 embedding model discovery on gateways and switching the embedder from a DSH session (#89, #90) · #92 status-bar menu: project / global / this session only · #93 source filter, session titles, progressive switch on the settings page, UI fixes · #94 remembered session titles, delete dialog title, English plurals · #95 recent messages per project; the wizard asks before re-embedding
+
 ### v0.5.5 — 2026-12-10
 
 A patch release focused on Local OSS vector migration ergonomics, pre-migration safety, and failure history hygiene. Local OSS users can now trigger standalone vector migration/re-embedding directly from the **Settings** and **Maintenance** tabs (or in one click when `EMBEDDER_MISMATCH` is detected) with a pre-migration summary dialog, an automatic WAL-safe SQLite `VACUUM INTO` snapshot backup, and bounded exponential-backoff retries on transient batch errors. The **Recent failures** card also gains individual delete, confirmed clear-all, and automatic visual de-noising when switching storage backends.
@@ -451,6 +506,61 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.0 — 2026-12-11
+
+次版本更新。记忆库变成了浏览器：按全局、项目、会话浏览记忆，可以按类型、来源、召回次数和会话状态筛选，会话已经不在的记忆可以批量删除或移走。状态栏新增三档菜单（项目 / 全局 / 仅本会话）；可以让 agent 分层读取记忆（默认关闭）；本地配置向导能找到网关单独列出的嵌入模型（#89），也能从 DSH 会话里换嵌入模型（#90）。抽取用的最近消息改为按项目分开保存，一个项目的对话不会再流进另一个项目的抽取。
+
+不需要改配置。记忆、分区和已保存的设置都不变；SQLite schema 仍是版本 2（0.5.5 仍能打开这个文件）。
+
+#### 从 0.5.5 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **本地 OSS 记忆库：** 首次打开时新增一张召回次数表（`memory_recall_stats`）；从升级当天开始计数，所以旧记忆在再次被召回之前显示「从未召回」。旧记忆没有类型（「未分类」），新记忆在抽取模型给出类型时会带上。
+3. **最近消息会一次性清空。** 升级后的第一次抽取会删掉旧的共用「最近消息」（分不清属于哪个项目的那些），只做一次。全局分区的最近消息也会一起清空，之后几轮会重新积累。记忆本身不受影响。
+
+#### 有什么变化
+
+**记忆浏览（本地后端）**
+
+- **按分区导航。** 「全部」「全局」和各个项目，带条数；项目下面一级是它的会话记忆，每个会话显示 DSH 里的标题。不知道标题的会话显示 `会话 · <时间> · <短 ID>`；已经不在的会话，标题记在 `<DSH profile>/dsh-mem0/session-titles.json`（最多 2000 个，权限 0600，可以删）。
+- **筛选和详情。** 置顶、高重要度、从未召回、类型（决策 / 偏好 / 问题 / 经验 / 未分类）、来源（DSH 写入 / 外部写入）、会话状态（找不到 / 已归档），以及「最近更新」排序。记忆详情显示完整内容、相关记忆、召回次数和来源会话。
+- **召回次数和类型。** 只统计真正放进提示词的记忆，每轮记一次，分批写入。抽取模型可以把新记忆标成决策、偏好、问题或经验；`mem0_add` 可以带可选的 `kind`。
+- **会话状态。** 属于找不到的会话或已归档会话的记忆会标出来，列表上方有一行提示可以直接查看。只有完整读到 DSH 的会话列表时才会判定「找不到」；新建的会话和在线会话不会被误判。
+- **批量删除和移动。** 点「选择…」，逐条、整组或整页勾选，然后删除、改为项目或改为全局；执行前的确认框列出每一条。一次最多 200 条，其他应用写入的记忆会跳过，只在本地记忆库可用（自建 server 返回 409）。删除确认框的标题只数真正会删掉的条数。
+
+**新记忆存到哪里：状态栏菜单**
+
+- 输入框下方的标签点开是当前会话的菜单：**项目**（默认）、**全局**，或 **仅本会话**（照常记，但只有本会话能用；本会话召回只读自己和全局）。从下一轮开始生效，重启后还在，分叉出来的会话不继承。切到或切回「仅本会话」时，会问要不要把本会话已有的记忆一起移过去。「归到其他项目…」暂时置灰。
+- 按 id 调用 `mem0_get`、`mem0_update`、`mem0_delete`、`mem0_pin`，以及 `mem0_search scope=all`，都不会再碰到其他会话的私有记忆。
+
+**渐进式检索（默认关闭）**
+
+- 四个只读工具（`memory_search`、`memory_ls`、`memory_tree`、`memory_read`）让 agent 先拿一份短列表，再只读需要的全文，范围和自动召回相同。不打开就不注册，默认不占 token。在 **设置 › 召回和保存 › 渐进式检索** 打开（和 `progressiveTools` 是同一个值）。
+
+**嵌入模型：发现与更换（#89、#90）**
+
+- 「列出模型」对 OpenAI 兼容网关会多查一次 `/models?kind=embedding`（尽力而为，3 秒，出错一律忽略），嵌入模型排在前面，其余放在「其他模型（可能不是嵌入模型）」里（#89）。
+- 探测到本地服务时，「让 DSH 帮我换嵌入模型」会打开一个会话：列出服务和当前的 embedder，问换成什么，测试通过后存成 30 分钟有效、不含 key 的草稿。回到设置页会为它弹出重算确认；取消就丢弃草稿（#90）。
+- 在配置向导里保存另一个嵌入模型时，现在也会先用同一个确认框询问：旧模型（维度）→ 新模型（维度）。取消什么都不改；确认后先备份，再重算。
+
+**修复**
+
+- 一个项目的最近消息不会再流进另一个项目的抽取（按项目分键；旧的共用数据清空一次，见上文）。
+- 状态栏里的保存、召回出错会按界面语言给出简短原因，原始错误收在「详情」里。
+- 配置向导打开时不再崩溃（React #310 错误）。
+- 英文界面里的数量文字单复数正确了。
+
+#### 已知限制
+
+- **「仅本会话」只支持本地记忆库。** 自建 server 模式下这一项置灰（抽取在服务器上做，会看到其他会话的数据）；「全局」可以用。
+- **切换前最多 10 条最近消息**留在共用记录里，在被新消息挤出去之前，其他会话的抽取仍可能看到。
+- **升级后旧的共用「最近消息」会一次性清空**，全局分区也一样；之后正常积累。
+- **「诊断 › Embedder」里的模型名在重算后不会马上更新**，要刷新页面才显示新模型（0.5.5 就有，下个版本修）。
+
+#### 包含的 PR
+
+#87 渐进式检索工具（默认关闭）和对比脚本 · #88 记忆浏览、召回次数、类型、会话状态、批量删除和移动 · #91 网关嵌入模型发现、从 DSH 会话换嵌入模型（#89、#90）· #92 状态栏菜单：项目 / 全局 / 仅本会话 · #93 来源筛选、会话标题、设置页渐进式检索开关、界面修复 · #94 记住会话标题、删除确认框标题、英文单复数 · #95 最近消息按项目分开；向导重算前先确认
 
 ### v0.5.5 — 2026-12-10
 
