@@ -406,6 +406,8 @@ window.__ModuleLoader__.load({
       wzTest: "Test",
       wzTesting: "Testing…",
       wzListModels: "List models",
+      wzModelsEmbeddingGroup: "Embedding models",
+      wzModelsOtherGroup: "Other models (may not be embedding models)",
       wzCheck: "Check",
       wzEmbedOk: "Works: {dims} dimensions.",
       wzDimsDiffer: "The server returned {actual} dimensions, not {expected}.",
@@ -703,6 +705,15 @@ window.__ModuleLoader__.load({
       asstAppliedDismiss: 'Dismiss',
       asstAppliedOpenAi: 'OpenAI-compatible',
       asstDraftRefreshed: 'Configuration was updated by the AI install session; your unsaved wizard draft has been replaced with the latest saved settings.',
+      asstSwitchButton: 'Let DSH switch the embedding model',
+      asstSwitchIntro: 'A new conversation starts in the chosen workspace and the prompt is sent right away. It lists the services found, asks which model or address to switch to, tests it, then changes only the embedder in oss.json. If the memory store already holds vectors from another model, nothing is saved: you confirm the re-embedding back on this settings page. Existing services are not stopped or changed. DSH still asks for your approval before it runs each command.',
+      asstSwitchStart: 'Start',
+      asstSwitchCopy: 'Copy prompt',
+      asstSwitchFailed: 'Could not start the conversation ({reason}). Use Copy prompt and paste it into a new conversation instead.',
+      asstSwitchCopied: 'Prompt copied. Paste it into a new DSH conversation and send it; when you come back here, the settings page asks you to confirm if vectors have to be recomputed.',
+      reembedPendingNote: 'Tested in a DSH conversation but not applied yet. Click the button to switch to the new model and recompute the vectors; Cancel keeps your current settings.',
+      wzErr_PENDING_EMBEDDER_GONE: 'The new embedding model is no longer waiting for confirmation (it was used, cancelled or expired). Ask DSH to switch it again.',
+      wzErr_PENDING_EMBEDDER_INVALID: 'The pending embedding setup can no longer be applied. Ask DSH to switch it again.',
       asstServerButton: 'Let DSH set it up',
       asstServerIntro: 'DSH opens a new conversation in the chosen workspace and sends the setup prompt right away. It asks a few necessary questions, sums up a plan for your approval, and asks before installs, downloads, admin rights or restarts. You enter the LLM key and API key yourself.',
       asstServerStart: 'Start setting up',
@@ -1480,6 +1491,8 @@ window.__ModuleLoader__.load({
       wzTest: "测试",
       wzTesting: "测试中…",
       wzListModels: "列出模型",
+      wzModelsEmbeddingGroup: "嵌入模型",
+      wzModelsOtherGroup: "其他模型（可能不是嵌入模型）",
       wzCheck: "检查",
       wzEmbedOk: "可用：{dims} 维。",
       wzDimsDiffer: "服务返回 {actual} 维，不是 {expected} 维。",
@@ -1777,6 +1790,15 @@ window.__ModuleLoader__.load({
       asstAppliedDismiss: '关闭',
       asstAppliedOpenAi: 'OpenAI 兼容',
       asstDraftRefreshed: '配置已由 AI 安装会话更新，向导中原有的未保存草稿已作废并刷新为最新保存的配置。',
+      asstSwitchButton: '让 DSH 帮我换嵌入模型',
+      asstSwitchIntro: '会在选定的工作区新开一个会话，直接发出提示词。它先列出找到的服务，问你换成哪个模型或地址，测试通过后只改 oss.json 里的 embedder。如果记忆库里已有别的模型生成的向量，不会直接保存：要回到这个设置页确认重算。不会停用或改动现有服务。DSH 执行每条命令前，照旧会请你批准。',
+      asstSwitchStart: '开始',
+      asstSwitchCopy: '复制提示词',
+      asstSwitchFailed: '会话没能打开（{reason}）。可以用「复制提示词」，粘贴到新会话里发送。',
+      asstSwitchCopied: '提示词已复制。新开一个 DSH 会话，粘贴后发送；如果需要重算向量，回到设置页会请你确认。',
+      reembedPendingNote: '这是在 DSH 会话里测好、还没生效的新模型。点按钮才会换成新模型并重算向量；取消则保持现有配置不变。',
+      wzErr_PENDING_EMBEDDER_GONE: '待确认的新嵌入模型已经不在了（已用过、已取消或已过期）。请让 DSH 重新换一次。',
+      wzErr_PENDING_EMBEDDER_INVALID: '待确认的嵌入配置已经无法应用。请让 DSH 重新换一次。',
       asstServerButton: '让 DSH 帮我搭',
       asstServerIntro: 'DSH 会在你选的工作区新开一个会话，直接发出搭建提示词。会话先问几个必要的问题，汇总成计划请你确认；装软件、下载、要管理员权限或重启的步骤都会先问你。LLM key 和 API Key 由你自己填。',
       asstServerStart: '开始搭建',
@@ -2352,6 +2374,9 @@ window.__ModuleLoader__.load({
       .mem0-wz-note,.mem0-wz-prompt,.mem0-wz-notice{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;margin-top:6px}
       .mem0-wz-assist{grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-interactive-bg-hover)}
       .mem0-wz-assist p{margin:0}
+      .mem0-wz-switch{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+      .mem0-linkish{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--dsw-alias-accent,var(--dsw-alias-label-secondary));text-decoration:underline;cursor:pointer}
+      .mem0-linkish:disabled{opacity:.5;cursor:default}
       .mem0-wz-assist-text{font-size:12px;color:var(--dsw-alias-label-secondary)}
       .mem0-wz-span{grid-column:1/-1;margin:0}
       .mem0-wz-found{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
@@ -2744,7 +2769,9 @@ window.__ModuleLoader__.load({
         h(
           'select',
           { className: 'mem0-select', value, onChange: (event) => onChange(event.target.value) },
-          options.map((option) => h('option', { key: option.value, value: option.value }, option.label)),
+          options.map((option) => (Array.isArray(option.options)
+            ? h('optgroup', { key: `group:${option.label}`, label: option.label }, option.options.map((inner) => h('option', { key: inner.value, value: inner.value }, inner.label)))
+            : h('option', { key: option.value, value: option.value }, option.label))),
         ),
       )
     }
@@ -5473,6 +5500,7 @@ window.__ModuleLoader__.load({
     const ASSIST_LOCAL_EMBEDDER = 'local-embedder'
     /** The kind behind the self-hosted server page's "Let DSH set it up". */
     const ASSIST_SELF_HOSTED_SERVER = 'self-hosted-server'
+    const ASSIST_SWITCH_EMBEDDER = 'switch-embedder'
 
     /** Dictionary keys of each kind: button, dialog intro, start, copy, failure, copied. */
     const ASSIST_TEXT = {
@@ -5483,6 +5511,14 @@ window.__ModuleLoader__.load({
         copy: 'asstInstallCopy',
         failed: 'asstInstallFailed',
         copied: 'asstInstallCopied',
+      },
+      [ASSIST_SWITCH_EMBEDDER]: {
+        title: 'asstSwitchButton',
+        intro: 'asstSwitchIntro',
+        start: 'asstSwitchStart',
+        copy: 'asstSwitchCopy',
+        failed: 'asstSwitchFailed',
+        copied: 'asstSwitchCopied',
       },
       [ASSIST_SELF_HOSTED_SERVER]: {
         title: 'asstServerButton',
@@ -5966,9 +6002,38 @@ window.__ModuleLoader__.load({
       return list.find((name) => /bge-m3/i.test(String(name))) ?? list[0] ?? ''
     }
 
+    /**
+     * The model lists of one answer (a probe result or "List models"): the
+     * embedding models, and the rest ("maybe not an embedding model") only
+     * when the server named some. Pure.
+     */
+    function embedderModelLists(result) {
+      const embedding = Array.isArray(result?.embeddingModels) ? result.embeddingModels : []
+      const all = Array.isArray(result?.models) ? result.models : []
+      if (embedding.length === 0) return { embedder: all, embedderOther: [] }
+      return { embedder: embedding, embedderOther: all.filter((name) => !embedding.includes(name)) }
+    }
+
+    /** Options of the embedding model select: embedding models first, the others after, in a group of their own. Pure. */
+    function embedderModelOptions(t, models) {
+      const other = models.embedderOther ?? []
+      const options = [{ value: '', label: '—' }]
+      if (other.length === 0) return [...options, ...models.embedder.map((name) => ({ value: name, label: name }))]
+      return [
+        ...options,
+        { label: t('wzModelsEmbeddingGroup'), options: models.embedder.map((name) => ({ value: name, label: name })) },
+        { label: t('wzModelsOtherGroup'), options: other.map((name) => ({ value: name, label: name })) },
+      ]
+    }
+
     /** Whether "Let DSH install it" shows: probed, and nothing running at all (listing, needing a key, or answering). Pure. */
     function showInstallHelp(services) {
       return Array.isArray(services) && !services.some((service) => service?.ok || service?.needsKey || service?.running)
+    }
+
+    /** Whether "Let DSH switch the embedding model" shows: a service is there (listing, needing a key, or answering). Pure. */
+    function showSwitchHelp(services) {
+      return Array.isArray(services) && services.some((service) => service?.ok || service?.needsKey || service?.running)
     }
 
     /** Ids of the services running now: what a recheck compares with. Pure. */
@@ -6180,7 +6245,7 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState('')
       const [results, setResults] = useState({})
       const [services, setServices] = useState(null)
-      const [models, setModels] = useState({ embedder: [], llm: [] })
+      const [models, setModels] = useState({ embedder: [], embedderOther: [], llm: [] })
       const [qdrant, setQdrant] = useState({ url: '', collection: '', copyVectors: false })
       const [skipped, setSkipped] = useState(false)
       // The "LLM not tested" notice was shown once for this step visit.
@@ -6309,6 +6374,8 @@ window.__ModuleLoader__.load({
 
       // "Let DSH install it" and the recheck when the user comes back.
       const assist = useAssist(ctx, t, ASSIST_LOCAL_EMBEDDER)
+      // "Let DSH switch the embedding model": a service is already there. No recheck of its own is read here (the switch sets nothing the probe could find).
+      const switchAssist = useAssist(ctx, t, ASSIST_SWITCH_EMBEDDER)
       const recheckRef = useRef(null)
       const wizardReady = Boolean(state && draft)
       // Back from the install session (the page mounted again): if
@@ -6455,7 +6522,7 @@ window.__ModuleLoader__.load({
 
       const useService = (service) => {
         setEmbedder({ provider: service.provider, baseUrl: service.baseUrl, model: preferredEmbeddingModel(service), dims: '' })
-        setModels((current) => ({ ...current, embedder: service.embeddingModels?.length ? service.embeddingModels : service.models ?? [] }))
+        setModels((current) => ({ ...current, ...embedderModelLists(service) }))
       }
 
       // oMLX answered 401/403: read its key server side (the page never gets
@@ -6466,7 +6533,7 @@ window.__ModuleLoader__.load({
         if (!result.ok) return
         if (component === 'embedder') setDraft((current) => ({ ...current, embedder: { ...current.embedder, keyTyped: true } }))
         const listed = await post('listModels', { component })
-        if (component === 'embedder') setModels((current) => ({ ...current, embedder: listed?.embeddingModels?.length ? listed.embeddingModels : listed?.models ?? [] }))
+        if (component === 'embedder') setModels((current) => ({ ...current, ...embedderModelLists(listed) }))
         else setModels((current) => ({ ...current, llm: (listed?.models ?? []).filter((name) => !/embed/i.test(name)) }))
         if (!listed?.ok) {
           record(component, listed)
@@ -6606,6 +6673,8 @@ window.__ModuleLoader__.load({
             }
             if (showInstallHelp(services)) {
               body.push(h(InstallHelp, { key: 'install', t, assist, onOpen: () => void assist.open(runningServiceIds(services)) }))
+            } else if (showSwitchHelp(services)) {
+              body.push(h(SwitchHelp, { key: 'switch', t, assist: switchAssist, onOpen: () => void switchAssist.open(runningServiceIds(services)) }))
             }
           }
           if (!showInstallHelp(services) && assist.notice) body.push(h('p', { key: 'assist-notice', className: assist.notice.phase === 'error' ? 'mem0-error mem0-wz-span' : 'mem0-hint mem0-wz-span', role: 'status' }, assist.notice.message))
@@ -6627,8 +6696,8 @@ window.__ModuleLoader__.load({
             ? h(SelectField, {
                 key: 'model-pick',
                 label: t('wzModel'),
-                value: models.embedder.includes(e.model) ? e.model : '',
-                options: [{ value: '', label: '—' }, ...models.embedder.map((name) => ({ value: name, label: name }))],
+                value: models.embedder.includes(e.model) || (models.embedderOther ?? []).includes(e.model) ? e.model : '',
+                options: embedderModelOptions(t, models),
                 onChange: (value) => value && setEmbedder({ model: value, dims: '' }),
               })
             : null,
@@ -6646,7 +6715,7 @@ window.__ModuleLoader__.load({
               disabled: busy === 'listModels' || !e.baseUrl,
               onClick: async () => {
                 const result = await post('listModels', { component: 'embedder' })
-                setModels((current) => ({ ...current, embedder: result?.embeddingModels?.length ? result.embeddingModels : result?.models ?? [] }))
+                setModels((current) => ({ ...current, ...embedderModelLists(result) }))
                 if (!result?.ok) record('embedder', result)
               },
             }, t('wzListModels')),
@@ -6988,6 +7057,7 @@ window.__ModuleLoader__.load({
             : h('button', { type: 'button', className: 'mem0-secondary', onClick: onClose }, t('wzDone')),
         ),
         h(AssistDialog, { t, dialog: assist.dialog, on: assist.on }),
+        h(AssistDialog, { t, dialog: switchAssist.dialog, on: switchAssist.on }),
       )
     }
 
@@ -7002,6 +7072,16 @@ window.__ModuleLoader__.load({
         { className: 'mem0-wz-assist' },
         h('p', { className: 'mem0-wz-assist-text' }, t(assist.canOpen ? 'asstInstallNote' : 'asstInstallNoteCopy')),
         h('div', { className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(assist.busy), onClick: onOpen }, assist.label)),
+        assist.notice ? h('p', { className: assist.notice.phase === 'error' ? 'mem0-error' : 'mem0-hint', role: 'status' }, assist.notice.message) : null,
+      )
+    }
+
+    /** The secondary entry under the service list: a service is already there, so "install" is not offered; this switches the model or the address. */
+    function SwitchHelp({ t, assist, onOpen }) {
+      return h(
+        'div',
+        { className: 'mem0-wz-switch' },
+        h('button', { type: 'button', className: 'mem0-linkish', disabled: Boolean(assist.busy), onClick: onOpen }, assist.label),
         assist.notice ? h('p', { className: assist.notice.phase === 'error' ? 'mem0-error' : 'mem0-hint', role: 'status' }, assist.notice.message) : null,
       )
     }
@@ -9148,6 +9228,7 @@ window.__ModuleLoader__.load({
               { key: 'store', label: t('reembedSummaryStore'), value: pre.storePath ?? '—', title: pre.storePath ?? '' },
             ],
           }),
+          dialog.pending ? h('p', { key: 'pending-note', className: 'mem0-section-hint' }, t('reembedPendingNote')) : null,
           h('p', { key: 'backup-note', className: 'mem0-section-hint' }, t('reembedBackupNote')),
         )
       } else if (phase === 'running') {
@@ -9964,7 +10045,15 @@ window.__ModuleLoader__.load({
             continue
           }
           if (job.state === 'done') {
-            setReembedDialog((current) => ({ ...current, phase: 'done', result: job.result, cancellable: false, cancelling: false }))
+            // A pending embedder's job is the wizard's save: its result tells how many vectors it recomputed.
+            const doneResult = (current) => (current.pending
+              ? { updated: job.result?.reembedded ?? 0, model: current.preflight?.to?.model ?? '', dims: current.preflight?.to?.dims ?? '?', backupPath: job.result?.backupPath }
+              : job.result)
+            if (job.result?.ok === false) {
+              setReembedDialog((current) => ({ ...current, phase: 'error', error: wizardError(t, job.result) || job.result.error || '', cancellable: false, cancelling: false }))
+              return
+            }
+            setReembedDialog((current) => ({ ...current, phase: 'done', result: doneResult(current), cancellable: false, cancelling: false }))
             if (job.result?.restarting) await delay(800)
             void refreshStatus({ translate: false })
             return
@@ -9981,16 +10070,18 @@ window.__ModuleLoader__.load({
         }
       }
 
-      const openReembed = async () => {
+      // `pending`: the embedder an AI session tested and kept (nothing saved
+      // yet); its confirmation recomputes the vectors and writes the settings.
+      const openReembed = async ({ pending = false } = {}) => {
         const runToken = reembedRunRef.current + 1
         reembedRunRef.current = runToken
-        setReembedDialog({ open: true, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
+        setReembedDialog({ open: true, pending, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
         try {
           const res = await fetchJson(SETUP_PATH, {
             method: 'POST',
             retry: false,
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'reembedPreflight' }),
+            body: JSON.stringify({ action: pending ? 'pendingEmbedderPreflight' : 'reembedPreflight' }),
           })
           if (reembedRunRef.current !== runToken) return
           if (!res?.ok) {
@@ -10017,9 +10108,15 @@ window.__ModuleLoader__.load({
             method: 'POST',
             retry: false,
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'reembed' }),
+            body: JSON.stringify({ action: reembedDialog.pending ? 'confirmPendingEmbedder' : 'reembed' }),
           })
           if (reembedRunRef.current !== runToken) return
+          if (reembedDialog.pending && res?.ok && !res.job?.id) {
+            // Nothing left to recompute (the store changed meanwhile): saved at once.
+            setReembedDialog((current) => ({ ...current, phase: 'done', result: { updated: 0, model: current.preflight?.to?.model ?? '', dims: current.preflight?.to?.dims ?? '?' }, cancellable: false, cancelling: false }))
+            void refreshStatus({ translate: false })
+            return
+          }
           if (!res?.ok || !res.job?.id) {
             setReembedDialog((current) => ({ ...current, phase: 'error', error: wizardError(t, res) || res?.error || '' }))
             return
@@ -10049,10 +10146,25 @@ window.__ModuleLoader__.load({
 
       const closeReembed = () => {
         const shouldRefresh = reembedDialog.phase === 'done'
+        // Cancel, Close or done: the kept embedder is used up (nothing was changed unless the save finished).
+        if (reembedDialog.pending) {
+          void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder' }) }).catch(() => {})
+        }
         reembedRunRef.current += 1
         setReembedDialog({ open: false, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
         if (shouldRefresh) void refreshStatus({ translate: false })
       }
+      // Back from "Let DSH switch the embedding model" with a tested embedder
+      // waiting (30 minutes): the confirmation dialog opens by itself, once
+      // per kept embedder. Cancel or Close drops it; expired ones never show.
+      const pendingEmbedderSeenRef = useRef(null)
+      useEffect(() => {
+        const pending = status.data?.pendingEmbedderSetup
+        if (!loaded || !pending?.at || pendingEmbedderSeenRef.current === pending.at) return
+        pendingEmbedderSeenRef.current = pending.at
+        void openReembed({ pending: true })
+      }, [loaded, status.data?.pendingEmbedderSetup?.at])
+
       // Back from a "Let DSH install it" session: the page mounts again
       // with the wizard closed, so open it (it detects again by itself).
       useEffect(() => {
@@ -10861,7 +10973,7 @@ window.__ModuleLoader__.load({
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
         h(DeleteDialog, { t, dialog: deleteDialog, onCancel: () => answerDelete(false), onConfirm: () => answerDelete(true) }),
         h(BatchDialog, { t, dialog: batchDialog, tree: memoryTree, onCancel: () => setBatchDialog(null), onConfirm: () => void runBatch(), onPickProject: (projectId) => setBatchDialog((current) => (current ? { ...current, projectId } : current)) }),
-        h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed(), onClose: closeReembed }),
+        h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed({ pending: reembedDialog.pending === true }), onClose: closeReembed }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
         h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
       )
@@ -10914,6 +11026,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })
