@@ -666,6 +666,47 @@ test('library nav: no sessions group; session memories sit under their project o
   assert.deepEqual(plain(client.navRows(t, { partitioned: false }, 'all', '', false)), [], 'the Platform stays a flat list')
 })
 
+test('library nav: an open session row lists its sessions (title, count, mark); a session picks its own partition', () => {
+  const tree = {
+    partitioned: true,
+    total: 9,
+    global: 1,
+    projects: [{ id: 'p1', key: 'project:p1', name: 'alpha', count: 1, sessions: [
+      { id: 'S1', key: 'session:S1', count: 3, title: 'Fix the login bug' },
+      { id: 'S2', key: 'session:S2', count: 2, state: 'missing', newest: '2026-12-01T10:30:00' },
+      { id: 'S3', key: 'session:S3', count: 1, state: 'archived' },
+    ] }],
+    sessions: [{ id: 'L1', key: 'session:L1', count: 1, title: 'Loose chat' }],
+  }
+  const rows = (filter, project, sessions) => client.navRows((key) => key, tree, filter, project, sessions)
+  const ids = (list) => plain(list.map((row) => row.id))
+  assert.ok(!ids(rows('project', 'p1', false)).includes('session:S1'), 'collapsed: no session rows')
+  const open = rows('project', 'p1', true)
+  assert.deepEqual(ids(open).slice(-4), ['sessions:p1', 'session:S1', 'session:S2', 'session:S3'])
+  const byId = Object.fromEntries(open.map((row) => [row.id, row]))
+  assert.equal(byId['session:S1'].label, 'Fix the login bug', 'the title, not the id')
+  assert.equal(byId['session:S1'].count, 3)
+  assert.equal(byId['session:S2'].mark, 'navMissingMark')
+  assert.equal(byId['session:S2'].warn, true)
+  assert.equal(byId['session:S3'].mark, 'navArchivedMark')
+  assert.equal(byId['session:S1'].mark, '')
+  assert.deepEqual(plain(byId['session:S1'].pick), ['project', 'p1', 'S1'])
+  assert.equal(byId['sessions:p1'].active, true)
+  const picked = rows('project', 'p1', 'S2')
+  assert.deepEqual(ids(picked.filter((row) => row.active)), ['session:S2'], 'only the picked session is current, its parent stays open')
+  assert.equal(picked.find((row) => row.id === 'sessions:p1').active, false)
+  const loose = rows('global', '', true)
+  assert.deepEqual(ids(loose).filter((id) => id.startsWith('session:')), ['session:L1'])
+  assert.equal(client.libraryPartitionKey('project', 'p1', 'S2'), 'session:S2')
+  assert.equal(client.libraryPartitionKey('global', '', 'L1'), 'session:L1')
+  assert.equal(client.libraryPartitionKey('project', 'p1', true), 'sessions:p1')
+  // Without a title: the time of its latest memory, else the short id.
+  assert.match(byId['session:S2'].label, /^sessionAt/)
+  assert.equal(client.sessionLabel((key) => key, { id: 'abcdef123456' }), 'scopeSession')
+  // The group heading in selection mode takes the title.
+  assert.equal(client.batchGroups([{ id: 1, scope: 'session', sessionId: 'a', sessionTitle: 'Named' }])[0].title, 'Named')
+})
+
 test('library card: the "sessions not found" line shows only when known, can be dismissed, and filters', () => {
   const base = { query: '', filter: 'all', project: '', sessions: false, order: 'newest', state: { phase: 'ready', data: { ok: true, memories: [], total: 0, offset: 0, mode: 'sql' } }, flash: null, notice: null, deleting: null, facets: {}, drawer: null }
   const card = (tree, library = {}) => render(client.MemoryLibrary({ t, backend: 'oss', tree, library: { ...base, ...library }, actions: {} }))

@@ -977,6 +977,7 @@ window.__ModuleLoader__.load({
       navProjects: 'Projects',
       navProjectSessions: 'Session memories in this project {count}',
       navLooseSessions: 'Session memories outside any project {count}',
+      crumbBack: 'All sessions',
       navMissingMark: 'not found',
       navArchivedMark: 'archived',
       facetPinned: 'Pinned',
@@ -2050,6 +2051,7 @@ window.__ModuleLoader__.load({
       navProjects: '项目',
       navProjectSessions: '本项目的会话记忆 {count}',
       navLooseSessions: '不属于任何项目的会话记忆 {count}',
+      crumbBack: '全部会话',
       navMissingMark: '找不到',
       navArchivedMark: '已归档',
       facetPinned: '置顶',
@@ -2269,6 +2271,7 @@ window.__ModuleLoader__.load({
       .mem0-tree-row[aria-current="true"]{background:var(--dsw-alias-fill-l2,rgba(127,127,127,.16));font-weight:600}
       .mem0-tree-head{font-size:11px;color:var(--dsw-alias-label-tertiary);padding:8px 8px 2px}
       .mem0-tree-count{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}
+      .mem0-tree-row .mem0-tag{flex:none;font-size:10px;padding:0 5px}
       @media (max-width:640px){.mem0-explorer{grid-template-columns:1fr}.mem0-tree{border-right:0;border-bottom:1px solid var(--dsw-alias-border-l1);padding:0 0 8px}}
       .mem0-search-row .mem0-input{flex:1;min-width:0}
       .mem0-recall-preview{margin-top:9px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
@@ -3066,6 +3069,7 @@ window.__ModuleLoader__.load({
     // sessions), sessions without a project. Headers are not selectable.
     // A session node: the time of its latest memory, else its short id.
     function sessionLabel(t, session) {
+      if (session?.title) return session.title
       const date = session?.newest ? new Date(session.newest) : null
       if (date && !Number.isNaN(date.getTime())) {
         const pad = (value) => String(value).padStart(2, '0')
@@ -8200,6 +8204,8 @@ window.__ModuleLoader__.load({
      * project when none is picked. Pure.
      */
     function libraryPartitionKey(filter, project, sessions = false) {
+      // One session picked in the navigation: its memories only.
+      if (typeof sessions === 'string' && sessions) return `session:${sessions}`
       if (filter === 'global') return sessions ? 'sessions:none' : 'global'
       if (filter !== 'project') return ''
       // A project shows its own memories; its session memories are one level below.
@@ -8274,7 +8280,7 @@ window.__ModuleLoader__.load({
       for (const memory of Array.isArray(items) ? items : []) {
         const key = memory?.scope === 'session' && memory.sessionId ? `session:${memory.sessionId}` : 'other'
         if (!index.has(key)) {
-          const group = { key, sessionId: key === 'other' ? '' : memory.sessionId, state: memory.sessionState || '', rows: [] }
+          const group = { key, sessionId: key === 'other' ? '' : memory.sessionId, title: key === 'other' ? '' : memory.sessionTitle || '', state: memory.sessionState || '', rows: [] }
           index.set(key, group)
           groups.push(group)
         }
@@ -8585,6 +8591,28 @@ window.__ModuleLoader__.load({
      * shows only while its parent is open (and only when there are any).
      * Pure rows in `navRows`.
      */
+    // The sessions listed under an open "session memories" row: title (else the
+    // time / short id), count, and a mark when archived or not found.
+    function sessionRows(t, list, filter, project, picked, depth) {
+      return (Array.isArray(list) ? list : []).map((session) => ({
+        id: session.key,
+        label: sessionLabel(t, session),
+        count: session.count ?? 0,
+        depth,
+        active: picked === session.id,
+        mark: session.state === 'missing' ? t('navMissingMark') : session.state === 'archived' ? t('navArchivedMark') : '',
+        warn: session.state === 'missing',
+        pick: [filter, project, session.id],
+      }))
+    }
+
+    /** "Project › Session title" (or "Global › …") of the session picked in the navigation. Pure. */
+    function sessionCrumb(t, tree, project, sessionId) {
+      const owner = (Array.isArray(tree?.projects) ? tree.projects : []).find((item) => item.id === project)
+      const node = (owner ? owner.sessions : tree?.sessions)?.find?.((item) => item.id === sessionId)
+      return `${owner ? projectName(t, owner) : t('scopeGlobal')} › ${node ? sessionLabel(t, node) : template(t('scopeSession'), { id: shortId(sessionId) })}`
+    }
+
     function navRows(t, tree, filter, project, sessions) {
       if (!tree?.partitioned) return []
       const rows = [
@@ -8594,7 +8622,8 @@ window.__ModuleLoader__.load({
       const sum = (list) => (Array.isArray(list) ? list : []).reduce((total, item) => total + (item.count ?? 0), 0)
       const loose = sum(tree.sessions)
       if (loose > 0 && filter === 'global') {
-        rows.push({ id: 'global-sessions', label: template(t('navLooseSessions'), { count: loose }), depth: 1, active: sessions, pick: ['global', '', true] })
+        rows.push({ id: 'global-sessions', label: template(t('navLooseSessions'), { count: loose }), depth: 1, active: sessions === true, pick: ['global', '', true] })
+        if (sessions) rows.push(...sessionRows(t, tree.sessions, 'global', '', sessions, 2))
       }
       const projects = Array.isArray(tree.projects) ? tree.projects : []
       if (projects.length > 0) {
@@ -8605,7 +8634,8 @@ window.__ModuleLoader__.load({
         rows.push({ id: `project:${item.id}`, label: projectName(t, item), count: item.count ?? 0, depth: 1, active: open && !sessions, pick: ['project', item.id, false] })
         const inSessions = sum(item.sessions)
         if (inSessions > 0 && open) {
-          rows.push({ id: `sessions:${item.id}`, label: template(t('navProjectSessions'), { count: inSessions }), depth: 2, active: sessions, pick: ['project', item.id, true] })
+          rows.push({ id: `sessions:${item.id}`, label: template(t('navProjectSessions'), { count: inSessions }), depth: 2, active: sessions === true, pick: ['project', item.id, true] })
+          if (sessions) rows.push(...sessionRows(t, item.sessions, 'project', item.id, sessions, 3))
         }
       }
       return rows
@@ -8630,6 +8660,7 @@ window.__ModuleLoader__.load({
               onClick: () => onPick(...row.pick),
             },
             h('span', { className: 'mem0-tree-label' }, row.label),
+            row.mark ? h('span', { className: row.warn ? 'mem0-tag mem0-tag-warn' : 'mem0-tag' }, row.mark) : null,
             Number.isFinite(row.count) ? h('span', { className: 'mem0-tree-count' }, row.count.toLocaleString()) : null,
           ),
         ),
@@ -8763,7 +8794,7 @@ window.__ModuleLoader__.load({
           },
           onChange: onToggle,
         }),
-        h('b', null, group.sessionId ? template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')),
+        h('b', { title: group.sessionId || undefined }, group.sessionId ? group.title || template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')),
         group.state === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
         group.state === 'archived' ? h('span', { className: 'mem0-tag' }, t('sessionArchivedTag')) : null,
         h('span', { className: 'mem0-hint' }, `${group.rows.length}`),
@@ -8813,7 +8844,7 @@ window.__ModuleLoader__.load({
           { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-batch-title' },
           h('h3', { id: 'mem0-batch-title' }, title),
           groups.length > 1 || groups[0]?.sessionId
-            ? h('div', { className: 'mem0-hint' }, groups.map((group) => `${group.sessionId ? template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')} · ${group.rows.length}`).join('  ·  '))
+            ? h('div', { className: 'mem0-hint' }, groups.map((group) => `${group.sessionId ? group.title || template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')} · ${group.rows.length}`).join('  ·  '))
             : null,
           h(
             'div',
@@ -8945,6 +8976,15 @@ window.__ModuleLoader__.load({
               { className: 'mem0-banner-line', role: 'status' },
               h('span', null, t(sessionFilter === 'missing' ? 'missingFilterActive' : 'archivedFilterActive')),
               h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.setSessionFilter('') }, t('missingFilterClear')),
+            )
+          : null,
+        // One session picked in the navigation: where it sits, and the way back to the list of sessions.
+        typeof sessions === 'string' && sessions && tree?.partitioned
+          ? h(
+              'div',
+              { className: 'mem0-banner-line mem0-crumb', role: 'navigation' },
+              h('span', null, sessionCrumb(t, tree, project, sessions)),
+              h('button', { type: 'button', className: 'mem0-link', onClick: () => actions.pickNav(filter, project, true) }, t('crumbBack')),
             )
           : null,
         picking && view.items.length > 0

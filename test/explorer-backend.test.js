@@ -17,7 +17,7 @@ import { KIND_REQUIREMENT, MEMORY_KINDS } from '../lib/mem0-prompts.js'
 import { mergedKind } from '../lib/mem0-recall.js'
 import { createMem0Tools } from '../lib/tools.js'
 import { BATCH_LIMIT, GUI_MEMORIES_PATH, registerGuiRoutes } from '../lib/gui-routes.js'
-import { readSessionStatus, sessionState } from '../lib/session-status.js'
+import { markRecent, readSessionStatus, sessionState, sessionTitles, SESSION_GRACE_MS } from '../lib/session-status.js'
 
 const USER = 'dsh-mem0-explorer-test-user'
 const quiet = { warn() {}, debug() {}, info() {} }
@@ -443,15 +443,17 @@ function batchRuntime(store, status = completeStatus, extra = {}) {
 
 function batchStore(t) {
   const { store, file } = tempStore(t)
+  // Written long ago: a session written to a moment ago is never "not found" (grace period).
+  const old = (extra = {}) => ({ created_at: at(0), updated_at: at(0), ...extra })
   const [own1, own2, own3, foreign, other, noProject, projectMem, live] = store.insert([
-    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1' }),
-    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1' }),
-    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-2' }),
-    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: { source: 'other-app' } }),
-    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: { user_id: 'someone-else' } }),
-    record({ scope: 'session', sessionId: 'gone-3' }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: old() }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: old() }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-2', payload: old() }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: old({ source: 'other-app' }) }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-1', payload: old({ user_id: 'someone-else' }) }),
+    record({ scope: 'session', sessionId: 'gone-3', payload: old() }),
     record({ scope: 'project', projectId: 'pA' }),
-    record({ scope: 'session', projectId: 'pB', sessionId: 'live-session' }),
+    record({ scope: 'session', projectId: 'pB', sessionId: 'live-session', payload: old() }),
   ])
   return { store, file, ids: { own1, own2, own3, foreign, other, noProject, projectMem, live } }
 }
@@ -602,4 +604,85 @@ test('batch routes take JSON from the page only', async (t) => {
   assert.equal(await send({ host: '127.0.0.1', 'content-type': 'application/json', 'sec-fetch-site': 'cross-site' }), 403)
   assert.equal(await send({ host: '127.0.0.1', 'content-type': 'application/json', origin: 'http://evil.example' }), 403)
   assert.deepEqual(runtime.removed, [])
+})
+
+// ------------------------------------------------------------ live sessions, grace period, titles
+
+test('a running session that is not in the stored list still exists (an empty draft)', async () => {
+  const sessions = new Map([['draft-1', { id: 'draft-1' }]])
+  const ctx = { get: (name) => (name === 'sessionQuery' ? { listSessions: async () => [{ header: { id: 's1' } }] } : name === 'sessions' ? sessions : undefined) }
+  const status = await readSessionStatus(ctx)
+  assert.equal(status.complete, true)
+  assert.equal(sessionState(status, 'draft-1'), '', 'live, not stored: not "not found"')
+  assert.equal(sessionState(status, 's1'), '')
+  assert.equal(sessionState(status, 'nowhere'), 'missing')
+  sessions.delete('draft-1')
+  assert.equal(sessionState(status, 'draft-1'), 'missing', 'asked at the moment: it is gone now')
+  // A registry that throws or lacks `get` changes nothing.
+  const broken = await readSessionStatus({ get: (name) => (name === 'sessionQuery' ? { listSessions: async () => [{ id: 's1' }] } : name === 'sessions' ? { get: () => { throw new Error('x') } } : undefined) })
+  assert.equal(sessionState(broken, 'zz'), 'missing')
+  // Live and archived: still archived.
+  const archived = await readSessionStatus({ get: (name) => (name === 'sessionQuery' ? { listSessions: async () => [{ id: 's1' }] } : name === 'sessions' ? { get: (id) => (id === 'live-arch' ? {} : undefined) } : name === 'workspaceRegistry' ? { archivedSessionIds: new Set(['live-arch']) } : undefined) })
+  assert.equal(sessionState(archived, 'live-arch'), 'archived')
+})
+
+test('a session written to within the grace period is never "not found"; an old one is', () => {
+  const now = Date.parse('2026-12-11T12:00:00Z')
+  const status = { complete: true, existing: new Set(['s1']), archived: null }
+  const rows = [
+    { scope: 'session', session_id: 'fresh', newest: new Date(now - 60_000).toISOString().replace('Z', '+00:00') },
+    { scope: 'session', session_id: 'edge', newest: new Date(now - SESSION_GRACE_MS + 1_000).toISOString() },
+    { scope: 'session', session_id: 'old', newest: new Date(now - SESSION_GRACE_MS - 1_000).toISOString() },
+    { scope: 'session', session_id: 'no-time', newest: null },
+    { scope: 'session', session_id: 'bad-time', newest: 'last tuesday' },
+    { scope: 'project', session_id: null, project_id: 'p', newest: new Date(now).toISOString() },
+  ]
+  const marked = markRecent(status, rows, { now: () => now })
+  assert.equal(sessionState(marked, 'fresh'), '')
+  assert.equal(sessionState(marked, 'edge'), '')
+  assert.equal(sessionState(marked, 'no-time'), '', 'no time: no certainty')
+  assert.equal(sessionState(marked, 'bad-time'), '')
+  assert.equal(sessionState(marked, 'old'), 'missing')
+  assert.equal(sessionState(marked, 'never-written'), 'missing')
+  assert.equal(markRecent(null, rows), null)
+})
+
+test('routes: a fresh session is not marked, offered for move, or matched by the not-found filter; titles come with the rows and the tree', async (t) => {
+  const { store } = tempStore(t)
+  const fresh = new Date().toISOString()
+  const [oldId, freshId] = store.insert([
+    record({ scope: 'session', projectId: 'pA', sessionId: 'gone-old', payload: { created_at: at(0), updated_at: at(0) } }),
+    record({ scope: 'session', projectId: 'pA', sessionId: 'just-now', payload: { created_at: fresh, updated_at: fresh } }),
+  ])
+  const runtime = runtimeOf(store, { complete: true, existing: new Set(['elsewhere']), archived: null })
+  runtime.client.projects = async () => ({ pA: { name: 'Project A' } })
+  runtime.ctx = { get: (name) => (name === 'sessionQuery' ? { readTitleSnapshots: async (ids) => new Map(ids.map((id) => [id, { title: `Title of ${id}` }]).filter(([id]) => id !== 'gone-old')) } : undefined) }
+  const get = harness(runtime)
+  const list = await get('GET', `${GUI_MEMORIES_PATH}`)
+  const byId = Object.fromEntries(list.memories.map((memory) => [memory.id, memory]))
+  assert.equal(byId[oldId].sessionState, 'missing')
+  assert.equal(byId[freshId].sessionState, undefined, 'written a moment ago: unknown, not "not found"')
+  assert.equal(byId[freshId].projectizable, false)
+  assert.equal(byId[freshId].sessionTitle, 'Title of just-now')
+  assert.equal(byId[oldId].sessionTitle, undefined, 'DSH has no title: the page shows the short id')
+  assert.deepEqual((await get('GET', `${GUI_MEMORIES_PATH}?missing_sessions=1`)).memories.map((m) => m.id), [oldId])
+  const tree = await get('GET', `${GUI_MEMORIES_PATH}?tree=1`)
+  const nodes = Object.fromEntries(tree.projects[0].sessions.map((node) => [node.id, node]))
+  assert.equal(nodes['just-now'].state, undefined)
+  assert.equal(nodes['just-now'].title, 'Title of just-now')
+  assert.equal(nodes['gone-old'].state, 'missing')
+  assert.equal(nodes['gone-old'].title, undefined)
+  assert.deepEqual(tree.missing, { sessions: 1, memories: 1 })
+  // The batch move re-checks: the fresh one is "exists", the old one moves.
+  const moved = await get('POST', GUI_MEMORIES_PATH, { action: 'move-many', scope: 'global', ids: [oldId, freshId] })
+  assert.deepEqual(moved.moved, [oldId])
+  assert.deepEqual(moved.skipped, [{ id: freshId, reason: 'session-exists' }])
+})
+
+test('sessionTitles: only the titles DSH can name; errors give none', async () => {
+  const ctx = (read) => ({ get: (name) => (name === 'sessionQuery' ? { readTitleSnapshots: read } : undefined) })
+  assert.deepEqual(await sessionTitles(ctx(async () => ({ a: { title: ' Alpha ' }, b: { title: '' }, c: 'Gamma' })), ['a', 'b', 'c', 'a']), { a: 'Alpha', c: 'Gamma' })
+  assert.deepEqual(await sessionTitles(ctx(async () => { throw new Error('boom') }), ['a']), {})
+  assert.deepEqual(await sessionTitles({}, ['a']), {})
+  assert.deepEqual(await sessionTitles(ctx(async () => ({})), []), {})
 })
