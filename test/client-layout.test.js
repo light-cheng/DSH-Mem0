@@ -306,7 +306,9 @@ test('library: project filter takes its sessions; one request is one page of 20'
   assert.deepEqual(plain(options.map((option) => [option.id, option.label])), [['p1', 'filterProjectSessions'], ['p2', 'filterProjectCount']])
   assert.equal(client.libraryPartitionKey('all', ''), '')
   assert.equal(client.libraryPartitionKey('global', ''), 'global')
-  assert.equal(client.libraryPartitionKey('project', 'p1'), 'tree:p1', 'a project with its sessions (decision 8)')
+  assert.equal(client.libraryPartitionKey('project', 'p1'), 'project:p1', 'a project shows its own memories')
+  assert.equal(client.libraryPartitionKey('project', 'p1', true), 'sessions:p1', 'its session memories sit one level below')
+  assert.equal(client.libraryPartitionKey('global', '', true), 'sessions:none', 'sessions of no project sit under Global')
   assert.equal(client.libraryPartitionKey('project', ''), 'projects')
   assert.equal(client.memoryScopeTag(t, { scope: 'session', projectId: 'p1', sessionId: 'S1' }, tree), 'alpha › scopeSessionShort')
   assert.equal(client.memoryScopeTag(t, { scope: 'project', projectId: 'p1' }, tree), 'alpha')
@@ -315,6 +317,9 @@ test('library: project filter takes its sessions; one request is one page of 20'
   const params = (url) => Object.fromEntries(new URL(url, 'http://x/').searchParams)
   assert.deepEqual(params(client.libraryUrl({ query: ' 100% ', key: 'tree:p1', page: 3, order: 'oldest', lang: 'zh' })), { q: '100%', limit: '20', offset: '40', order: 'oldest', lang: 'zh', partition: 'tree:p1' })
   assert.deepEqual(params(client.libraryUrl({ locate: 'abc' })), { q: '', limit: '20', offset: '0', order: 'newest', lang: '', partition: '', locate: 'abc' })
+  assert.equal(params(client.libraryUrl({ order: 'updated' })).order, 'updated')
+  assert.deepEqual(params(client.libraryUrl({ facets: { pinned: true, high: true, never: true, kind: 'decision', missing: true } })), { q: '', limit: '20', offset: '0', order: 'newest', lang: '', partition: '', pinned: '1', min_importance: '4', never_recalled: '1', kind: 'decision', missing_sessions: '1' })
+  assert.equal(params(client.libraryUrl({ facets: { kind: 'bogus' } })).kind, undefined, 'only the known kinds are asked for')
   assert.match(client.libraryUrl({}), /^dsh-mem0\/gui\/memories\?/)
 
   const memories = Array.from({ length: 20 }, (_, index) => ({ id: `m${index}` }))
@@ -334,27 +339,49 @@ test('library card: 20 rows a page, a pager, delete only for this plugin\'s memo
     t,
     backend: 'oss',
     tree: { partitioned: true, global: 23, projects: [] },
-    library: { query: '', filter: 'all', project: '', order: 'newest', state: { phase: 'ready', data: { ok: true, memories: memories.slice(0, 20), total: 23, offset: 0, mode: 'sql' } }, expanded: null, flash: null, notice: null, deleting: null },
+    library: { query: '', filter: 'all', project: '', order: 'newest', state: { phase: 'ready', data: { ok: true, memories: memories.slice(0, 20), total: 23, offset: 0, mode: 'sql' } }, expanded: null, flash: null, notice: null, deleting: null, facets: {}, drawer: null, sessions: false },
     actions: {},
   }))
   const rows = []
-  walk(tree, (node) => { if (node.props.className === 'mem0-mem' || node.props.className === 'mem0-mem mem0-flash') rows.push(node) })
+  walk(tree, (node) => { if (String(node.props.className ?? '').split(' ').includes('mem0-mem-row')) rows.push(node) })
   assert.equal(rows.length, 20)
+  assert.equal(rows[0].props.role, 'button', 'a row is clickable')
   const deletes = []
   walk(tree, (node) => { if (node.props.className === 'mem0-icon-btn mem0-danger') deletes.push(node) })
-  assert.equal(deletes[0].props.disabled, false)
-  assert.equal(deletes[1].props.disabled, true, 'another app\'s memory cannot be deleted here')
+  assert.equal(deletes.length, 0, 'the actions moved into the details drawer')
   assert.match(textOf(tree), /pageLine/)
-  assert.match(textOf(tree), /memoryId id-0-000/, 'the list shows the first 8 characters of an id')
+  // The drawer: pin, make global / back to project, delete only for this plugin's memories.
+  const drawerOf = (memory) => render(client.MemoryLibrary({
+    t,
+    backend: 'oss',
+    tree: { partitioned: true, global: 23, projects: [] },
+    library: { query: '', filter: 'all', project: '', order: 'newest', state: { phase: 'ready', data: { ok: true, memories: [memory], total: 1, offset: 0, mode: 'sql' } }, flash: null, notice: null, deleting: null, facets: {}, drawer: { id: memory.id, phase: 'ready', data: { ok: true, memory, recall: { count: 0, lastAt: null, since: '2026-12-11' }, related: [{ id: 'r1', memory: 'related fact' }] } }, sessions: false },
+    actions: {},
+  }))
+  const buttonsOf = (node) => {
+    const found = []
+    walk(node, (child) => { if (child.type === 'button') found.push(textOf(child)) })
+    return found
+  }
+  const own = drawerOf({ id: 'id-0', memory: 'fact', deletable: true, pinnable: true, globalizable: true, kind: 'decision', createdAt: null })
+  assert.deepEqual(buttonsOf(own).filter((label) => /memoryPin|memoryMake|memoryDelete$/.test(label)), ['memoryPin', 'memoryMakeGlobal', 'memoryDelete'])
+  assert.match(textOf(own), /drawerRecallNone/)
+  assert.match(textOf(own), /drawerRecallSince/, 'says since when counting')
+  assert.match(textOf(own), /related fact/)
+  const foreign = drawerOf({ id: 'id-1', memory: 'other app fact', deletable: false, pinnable: true, createdAt: null })
+  const foreignDelete = []
+  walk(foreign, (node) => { if (node.props.className === 'mem0-icon-btn mem0-danger') foreignDelete.push(node) })
+  assert.equal(foreignDelete[0].props.disabled, true, 'another app\'s memory cannot be deleted here')
+  const gone = drawerOf({ id: 'id-2', memory: 'orphan', deletable: true, pinnable: true, projectizable: true, scope: 'session', sessionState: 'missing', createdAt: null })
+  assert.ok(buttonsOf(gone).includes('memoryMakeProject'))
 })
-
 test('library card per backend: Platform hides order and filter, says "by relevance", next only without a total; server says 1,000', () => {
   const memories = Array.from({ length: 20 }, (_, index) => ({ id: `id-${index}-0000-0000`, memory: `fact ${index}`, deletable: true, createdAt: null }))
   const card = (backend, data, tree = { partitioned: false }) => render(client.MemoryLibrary({
     t,
     backend,
     tree,
-    library: { query: '', filter: 'all', project: '', order: 'newest', state: { phase: 'ready', data }, expanded: null, flash: null, notice: null, deleting: null },
+    library: { query: '', filter: 'all', project: '', order: 'newest', state: { phase: 'ready', data }, expanded: null, flash: null, notice: null, deleting: null, facets: {}, drawer: null, sessions: false },
     actions: {},
   }))
   const selects = (tree) => {
@@ -615,4 +642,186 @@ test('S1/S2/S3/S4 server wizard views render expected controls, button labels, a
   assert.ok(s4Text.indexOf('装 Docker') < s4Text.indexOf('下载并填好配置'))
   assert.ok(s4Text.indexOf('下载并填好配置') < s4Text.indexOf('启动并检查'))
   assert.ok(s4Text.indexOf('启动并检查') < s4Text.indexOf('在控制台建 API Key 并连上它'))
+})
+
+test('library nav: no sessions group; session memories sit under their project or Global, only when open and not empty', () => {
+  const tree = {
+    partitioned: true,
+    total: 12,
+    global: 4,
+    projects: [
+      { id: 'p1', key: 'project:p1', name: 'alpha', count: 3, sessions: [{ id: 'S1', key: 'session:S1', count: 2 }, { id: 'S2', key: 'session:S2', count: 1 }] },
+      { id: 'p2', key: 'project:p2', name: 'beta', count: 1, sessions: [] },
+    ],
+    sessions: [{ id: 'S3', key: 'session:S3', count: 2 }],
+  }
+  const rows = (filter, project, sessions) => client.navRows((key) => key, tree, filter, project, sessions)
+  const ids = (list) => plain(list.map((row) => row.id))
+  assert.deepEqual(ids(rows('all', '', false)), ['all', 'global', 'projects', 'project:p1', 'project:p2'])
+  assert.deepEqual(ids(rows('global', '', false)), ['all', 'global', 'global-sessions', 'projects', 'project:p1', 'project:p2'])
+  assert.deepEqual(ids(rows('project', 'p1', false)), ['all', 'global', 'projects', 'project:p1', 'sessions:p1', 'project:p2'])
+  assert.deepEqual(ids(rows('project', 'p2', false)), ['all', 'global', 'projects', 'project:p1', 'project:p2'], 'a project without sessions shows no sub-row')
+  assert.equal(rows('project', 'p1', false).find((row) => row.id === 'sessions:p1').label, 'navProjectSessions')
+  assert.deepEqual(ids(rows('project', 'p1', true).filter((row) => row.active)), ['sessions:p1'])
+  assert.deepEqual(plain(client.navRows(t, { partitioned: false }, 'all', '', false)), [], 'the Platform stays a flat list')
+})
+
+test('library nav: an open session row lists its sessions (title, count, mark); a session picks its own partition', () => {
+  const tree = {
+    partitioned: true,
+    total: 9,
+    global: 1,
+    projects: [{ id: 'p1', key: 'project:p1', name: 'alpha', count: 1, sessions: [
+      { id: 'S1', key: 'session:S1', count: 3, title: 'Fix the login bug' },
+      { id: 'S2', key: 'session:S2', count: 2, state: 'missing', newest: '2026-12-01T10:30:00' },
+      { id: 'S3', key: 'session:S3', count: 1, state: 'archived' },
+    ] }],
+    sessions: [{ id: 'L1', key: 'session:L1', count: 1, title: 'Loose chat' }],
+  }
+  const rows = (filter, project, sessions) => client.navRows((key) => key, tree, filter, project, sessions)
+  const ids = (list) => plain(list.map((row) => row.id))
+  assert.ok(!ids(rows('project', 'p1', false)).includes('session:S1'), 'collapsed: no session rows')
+  const open = rows('project', 'p1', true)
+  assert.deepEqual(ids(open).slice(-4), ['sessions:p1', 'session:S1', 'session:S2', 'session:S3'])
+  const byId = Object.fromEntries(open.map((row) => [row.id, row]))
+  assert.equal(byId['session:S1'].label, 'Fix the login bug', 'the title, not the id')
+  assert.equal(byId['session:S1'].count, 3)
+  assert.equal(byId['session:S2'].mark, 'navMissingMark')
+  assert.equal(byId['session:S2'].warn, true)
+  assert.equal(byId['session:S3'].mark, 'navArchivedMark')
+  assert.equal(byId['session:S1'].mark, '')
+  assert.deepEqual(plain(byId['session:S1'].pick), ['project', 'p1', 'S1'])
+  assert.equal(byId['sessions:p1'].active, true)
+  const picked = rows('project', 'p1', 'S2')
+  assert.deepEqual(ids(picked.filter((row) => row.active)), ['session:S2'], 'only the picked session is current, its parent stays open')
+  assert.equal(picked.find((row) => row.id === 'sessions:p1').active, false)
+  const loose = rows('global', '', true)
+  assert.deepEqual(ids(loose).filter((id) => id.startsWith('session:')), ['session:L1'])
+  assert.equal(client.libraryPartitionKey('project', 'p1', 'S2'), 'session:S2')
+  assert.equal(client.libraryPartitionKey('global', '', 'L1'), 'session:L1')
+  assert.equal(client.libraryPartitionKey('project', 'p1', true), 'sessions:p1')
+  // Without a title: the time of its latest memory, else the short id.
+  assert.match(byId['session:S2'].label, /^sessionAt/)
+  assert.equal(client.sessionLabel((key) => key, { id: 'abcdef123456' }), 'scopeSession')
+  // The group heading in selection mode takes the title.
+  assert.equal(client.batchGroups([{ id: 1, scope: 'session', sessionId: 'a', sessionTitle: 'Named' }])[0].title, 'Named')
+})
+
+test('library card: the "sessions not found" line shows only when known, can be dismissed, and filters', () => {
+  const base = { query: '', filter: 'all', project: '', sessions: false, order: 'newest', state: { phase: 'ready', data: { ok: true, memories: [], total: 0, offset: 0, mode: 'sql' } }, flash: null, notice: null, deleting: null, facets: {}, drawer: null }
+  const card = (tree, library = {}) => render(client.MemoryLibrary({ t, backend: 'oss', tree, library: { ...base, ...library }, actions: {} }))
+  const known = { partitioned: true, global: 1, projects: [], sessionStatusKnown: true, missing: { sessions: 2, memories: 5 } }
+  assert.match(textOf(card(known)), /missingBanner/)
+  assert.doesNotMatch(textOf(card({ ...known, sessionStatusKnown: false })), /missingBanner/, 'unknown: no line')
+  assert.doesNotMatch(textOf(card({ ...known, missing: { sessions: 0, memories: 0 } })), /missingBanner/)
+  assert.doesNotMatch(textOf(card(known, { missingDismissed: true })), /missingBanner/)
+  assert.match(textOf(card(known, { facets: { missing: true } })), /missingFilterActive/)
+  // The marks on a row.
+  const row = (memory) => render(client.MemoryRow({ t, memory, tree: known, selected: false, flash: false, onOpen() {} }))
+  assert.match(textOf(row({ id: 'a', memory: 'x', scope: 'session', sessionState: 'missing' })), /sessionMissingTag/)
+  assert.match(textOf(row({ id: 'a', memory: 'x', scope: 'session', sessionState: 'archived' })), /sessionArchivedTag/)
+  assert.doesNotMatch(textOf(row({ id: 'a', memory: 'x', scope: 'session' })), /sessionMissingTag|sessionArchivedTag/)
+  assert.match(textOf(row({ id: 'a', memory: 'x', kind: 'lesson' })), /kindLesson/)
+  // The Platform shows no local-only controls.
+  const platform = render(client.MemoryLibrary({ t, backend: 'platform', tree: { partitioned: false }, library: { ...base }, actions: {} }))
+  assert.doesNotMatch(textOf(platform), /facetPinned|kindAll|orderUpdated/)
+})
+
+// ------------------------------------------------- batch select / delete / move
+
+test('batch: what a selection allows follows the sessions\' state', () => {
+  const row = (extra) => ({ id: 'x', scope: 'session', sessionId: 's', projectId: 'p', sessionState: '', ...extra })
+  assert.deepEqual(plain(client.batchOptions([])), { delete: false, pickProject: false, ownProject: false, global: false })
+  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'missing' }), row({ sessionState: 'missing', projectId: null })])), { delete: true, pickProject: true, ownProject: false, global: true })
+  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'archived' })])), { delete: true, pickProject: false, ownProject: false, global: false }, 'archived: delete only')
+  assert.deepEqual(plain(client.batchOptions([row(), row({ sessionId: 't' })])), { delete: true, pickProject: false, ownProject: true, global: false })
+  assert.equal(client.batchOptions([row(), row({ projectId: null })]).ownProject, false, 'one without a project: no move back')
+  assert.equal(client.batchOptions([row(), row({ sessionState: 'missing' })]).pickProject, false, 'mixed: delete only')
+  assert.equal(client.batchOptions([{ id: 'g', scope: 'global' }]).ownProject, false)
+})
+
+test('batch: rows group by session, others share one group', () => {
+  const groups = client.batchGroups([{ id: 1, scope: 'session', sessionId: 'a', sessionState: 'missing' }, { id: 2, scope: 'project' }, { id: 3, scope: 'session', sessionId: 'a' }, { id: 4, scope: 'session', sessionId: 'b' }])
+  assert.deepEqual(plain(groups.map((g) => [g.key, g.rows.map((r) => r.id), g.state])), [['session:a', [1, 3], 'missing'], ['other', [2], ''], ['session:b', [4], '']])
+})
+
+test('batch: the result line says done and skipped, the commonest reason, and failures', () => {
+  const en = (key) => client.en?.[key] ?? key
+  const out = client.batchNotice(en, 'delete', { deleted: ['a', 'b'], skipped: [{ id: 'c', reason: 'foreign-source' }, { id: 'd', reason: 'foreign-source' }, { id: 'e', reason: 'not-found' }], failed: [{ id: 'f' }] })
+  assert.equal(out.error, false)
+  assert.match(out.text, /Deleted 2, skipped 3\./)
+  assert.match(out.text, /written by another app/)
+  assert.match(out.text, /1 failed/)
+  assert.match(client.batchNotice(en, 'move', { moved: ['a'], skipped: [] }).text, /Moved 1, skipped 0\./)
+  assert.equal(client.batchNotice(en, 'delete', { deleted: [], skipped: [{ id: 'c', reason: 'other-user' }] }).error, true)
+})
+
+test('batch: every new string exists in both languages', () => {
+  const keys = Object.keys(client.en).filter((key) => /^(select|batch|sessionFilter|archived|group|reportArchived|reportShowMissing)/.test(key))
+  assert.ok(keys.length > 30)
+  for (const key of keys) assert.ok(client.zh[key], `zh: ${key}`)
+})
+
+test('library card: select mode and its bar exist only for the local store with batches on', () => {
+  const state = (extra = {}) => ({ phase: 'ready', data: { ok: true, batchable: true, mode: 'sql', total: 2, offset: 0, limit: 20, memories: [
+    { id: 'm1', memory: 'one', scope: 'session', sessionId: 'gone', projectId: 'p', sessionState: 'missing', deletable: true },
+    { id: 'm2', memory: 'two', scope: 'session', sessionId: 'gone', projectId: 'p', sessionState: 'missing', deletable: false },
+  ], ...extra } })
+  const base = { query: '', filter: 'all', project: '', sessions: false, order: 'newest', state: state(), flash: null, notice: null, deleting: null, facets: {}, drawer: null, missingDismissed: false, selecting: false, selected: {} }
+  const tree = { partitioned: true, global: 0, projects: [], sessionStatusKnown: true, missing: { sessions: 1, memories: 2 }, archived: { sessions: 1, memories: 3 }, batchable: true }
+  const card = (backend, treeValue, library = {}) => render(client.MemoryLibrary({ t, backend, tree: treeValue, library: { ...base, ...library }, actions: {} }))
+  const local = textOf(card('oss', tree))
+  assert.match(local, /selectStart/)
+  assert.match(local, /missingBanner/)
+  assert.match(local, /archivedBanner/, 'two links, one for each kind')
+  assert.doesNotMatch(local, /batchDelete/, 'no bar until selecting')
+  // Not the local store: no way in, nothing to select.
+  for (const [backend, treeValue, library] of [['server', { ...tree, batchable: false }, { state: state({ batchable: false }) }], ['platform', { partitioned: false }, {}], ['oss', { ...tree, batchable: false }, {}]]) {
+    const text = textOf(card(backend, treeValue, { ...library, selecting: true }))
+    assert.doesNotMatch(text, /selectStart|selectExit|batchDelete|batchMove|selectAll|missingBanner|archivedBanner|sessionFilterLabel/, backend)
+  }
+  // Selecting: boxes, group header, and the bar's buttons follow the selection.
+  const picked = { m1: { id: 'm1', memory: 'one', scope: 'session', sessionId: 'gone', projectId: 'p', sessionState: 'missing', deletable: true } }
+  const bar = textOf(card('oss', tree, { selecting: true, selected: picked }))
+  assert.match(bar, /selectExit/)
+  assert.match(bar, /selectAll/)
+  assert.match(bar, /groupSession/)
+  assert.match(bar, /selectedCount/)
+  assert.match(bar, /batchMoveProject/)
+  assert.match(bar, /batchMoveGlobal/)
+  assert.match(bar, /batchDelete/)
+  const archivedPick = { m1: { ...picked.m1, sessionState: 'archived' } }
+  const archivedBar = textOf(card('oss', tree, { selecting: true, selected: archivedPick }))
+  assert.match(archivedBar, /batchDelete/)
+  assert.doesNotMatch(archivedBar, /batchMoveProject|batchMoveGlobal|batchMoveOwn/)
+  assert.doesNotMatch(textOf(card('oss', tree, { selecting: true, selected: {} })), /batchMoveProject/)
+})
+
+test('batch dialog: counts, the five-row preview with "N more", skipped foreign rows, the archived warning, the project pick', () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({ id: `r${i}`, memory: `memory ${i}`, scope: 'session', sessionId: i < 4 ? 'a' : 'b', projectId: 'p', sessionState: 'archived', deletable: i !== 6 }))
+  const dialog = (extra = {}) => render(client.BatchDialog({ t, dialog: { kind: 'delete', rows, projectId: '', ...extra }, tree: { projects: [{ id: 'p', name: 'Proj' }] }, onCancel() {}, onConfirm() {}, onPickProject() {} }))
+  const text = textOf(dialog())
+  assert.match(text, /batchDeleteTitle/)
+  assert.match(text, /memory 4/)
+  assert.doesNotMatch(text, /memory 5/, 'only the first five are listed')
+  assert.match(text, /batchDeleteMore/)
+  assert.match(text, /batchDeleteForeign/)
+  assert.match(text, /batchIrreversible/)
+  assert.match(text, /batchArchivedWarn/)
+  assert.doesNotMatch(textOf(dialog({ rows: rows.map((r) => ({ ...r, sessionState: 'missing' })) })), /batchArchivedWarn/)
+  assert.equal(client.BatchDialog({ t, dialog: null }), null)
+  // Move to a project: the confirm button stays off until one is picked.
+  let confirm
+  walk(dialog({ kind: 'project' }), (node) => { if (node.type === 'button' && node.props.onClick && /batchMoveConfirm/.test(textOf(node))) confirm = node })
+  assert.equal(confirm.props.disabled, true)
+  walk(dialog({ kind: 'project', projectId: 'p' }), (node) => { if (node.type === 'button' && /batchMoveConfirm/.test(textOf(node))) confirm = node })
+  assert.equal(confirm.props.disabled, false)
+})
+
+test('library url: the archived filter and the batch page size', () => {
+  assert.match(client.libraryUrl({ facets: { archived: true } }), /archived_sessions=1/)
+  assert.doesNotMatch(client.libraryUrl({ facets: { archived: true, missing: true } }), /archived_sessions/, 'one session filter at a time')
+  assert.match(client.libraryUrl({ size: 200, page: 2 }), /limit=200&.*offset=200/)
+  assert.match(client.libraryUrl({ size: 999 }), /limit=20&/, 'only the two sizes')
+  assert.equal(client.libraryView({ ok: true, memories: [], total: 450, offset: 200, limit: 200 }).pages, 3)
 })
