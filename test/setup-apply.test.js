@@ -942,7 +942,7 @@ test('mem0_apply_setup kind="server": bad-key, forbidden, unreachable, and not-m
   assert.equal(saved, false)
 })
 
-test('mem0_apply_setup kind="server": never sends the stored key to an address other than the saved server', async () => {
+test('mem0_apply_setup kind="server": never sends the stored key to an outside address other than the saved server', async () => {
   const dir = tempDir()
   const { ctx } = makeCredentialsCtx()
   const { runtime } = makeRuntime(dir, { backend: 'server' })

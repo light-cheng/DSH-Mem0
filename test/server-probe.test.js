@@ -11,7 +11,9 @@ import {
   isMem0OpenApi,
   probeServer,
   probeServerCandidates,
+  isLoopbackServer,
   sameServerOrigin,
+  storedKeyAllowedFor,
   serverProbeCandidatesFromEnv,
 } from '../lib/server-probe.js'
 import { handleServerProbe, handleServerSetupCheck } from '../lib/gui-routes.js'
@@ -446,7 +448,7 @@ test('GUI route handlers: handleServerProbe uses draft key in memory or falls ba
   assert.equal(extractEntityMemoryCount({ unexpected: true }, 'alice').valid, false)
 })
 
-test('handleServerProbe sends the stored key only to the saved server (same scheme, host and port)', async () => {
+test('handleServerProbe sends the stored key only to the saved server or one on this computer', async () => {
   const runtime = {
     config: { apiKey: 'stored-server-key', apiKeyEnv: 'MEM0_API_KEY', userId: 'u1', baseUrl: 'http://127.0.0.1:18888' },
     logger: { warn() {}, info() {} },
@@ -458,8 +460,8 @@ test('handleServerProbe sends the stored key only to the saved server (same sche
   }
   const fetchFor = () => recording(makeServerFetch({ authMode: 'apiKey', expectedKey: 'stored-server-key', entities: { status: 200, body: [{ type: 'user', id: 'u1', total_memories: 3 }] } }))
 
-  // Another host, another port, another scheme: the stored key stays home.
-  for (const baseUrl of ['http://attacker.example:18888', 'http://127.0.0.1:9999', 'https://127.0.0.1:18888', 'http://localhost:18888']) {
+  // Another host outside this computer: the stored key stays home.
+  for (const baseUrl of ['http://attacker.example:18888', 'https://attacker.example', 'http://127.0.0.1.attacker.example:18888', 'http://localhost.attacker.example:18888', 'http://192.168.1.20:18888']) {
     sent.length = 0
     const outcome = await handleServerProbe({}, runtime, { baseUrl }, { fetchImpl: fetchFor(), env: { MEM0_API_KEY: 'env-key' } })
     assert.equal(outcome.status, 200)
@@ -473,8 +475,17 @@ test('handleServerProbe sends the stored key only to the saved server (same sche
     }
   }
 
+  // A server on this computer (another port or name) gets the stored key.
+  for (const baseUrl of ['http://127.0.0.1:9999', 'http://localhost:8888', 'http://[::1]:8888']) {
+    sent.length = 0
+    const local = await handleServerProbe({}, runtime, { baseUrl }, { fetchImpl: fetchFor() })
+    assert.equal(local.body.ok, true, baseUrl)
+    assert.equal('storedKeyWithheld' in local.body, false, baseUrl)
+    assert.ok(sent.some((request) => request.headers.includes('stored-server-key')), baseUrl)
+  }
+
   // A typed key goes to the address the user typed; nothing is withheld.
-  const typed = await handleServerProbe({}, runtime, { baseUrl: 'http://127.0.0.1:9999', apiKey: 'stored-server-key' }, { fetchImpl: fetchFor() })
+  const typed = await handleServerProbe({}, runtime, { baseUrl: 'http://attacker.example:9999', apiKey: 'stored-server-key' }, { fetchImpl: fetchFor() })
   assert.equal(typed.body.ok, true)
   assert.equal('storedKeyWithheld' in typed.body, false)
 
@@ -493,4 +504,17 @@ test('sameServerOrigin compares scheme, host and port', () => {
   assert.equal(sameServerOrigin('https://127.0.0.1:8888', 'http://127.0.0.1:8888'), false)
   assert.equal(sameServerOrigin('http://evil.example', ''), false)
   assert.equal(sameServerOrigin('not a url', 'http://127.0.0.1:8888'), false)
+})
+
+test('isLoopbackServer and storedKeyAllowedFor: this computer or the saved server only', () => {
+  for (const url of ['http://localhost:8888', 'http://LOCALHOST', 'http://mem0.localhost:8888', 'http://127.0.0.1:8888', 'http://127.1.2.3', 'http://[::1]:8888']) {
+    assert.equal(isLoopbackServer(url), true, url)
+  }
+  for (const url of ['http://localhost.evil.example', 'http://127.0.0.1.evil.example', 'http://10.0.0.5:8888', 'http://192.168.1.2', 'http://128.0.0.1', 'http://[::2]', 'not a url', '']) {
+    assert.equal(isLoopbackServer(url), false, url)
+  }
+  assert.equal(storedKeyAllowedFor('https://mem0.example.com/', 'https://mem0.example.com'), true)
+  assert.equal(storedKeyAllowedFor('http://127.0.0.1:9000', 'https://mem0.example.com'), true)
+  assert.equal(storedKeyAllowedFor('https://other.example.com', 'https://mem0.example.com'), false)
+  assert.equal(storedKeyAllowedFor('https://other.example.com', ''), false)
 })
