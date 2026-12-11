@@ -3204,8 +3204,9 @@ window.__ModuleLoader__.load({
       return `${reportBody(t, texts, item?.id)} · ${template(t('hygieneItemImportance'), { level: item?.level ?? '?' })}`
     }
 
+    /** The first 8 characters of an id; DSH's session ids all start with "session-", which says nothing. */
     function shortId(id) {
-      return String(id ?? '').slice(0, 8)
+      return String(id ?? '').replace(/^session-(?=.)/, '').slice(0, 8)
     }
 
     // Rows of the memory page's tree: all, global, projects (with their
@@ -3260,7 +3261,7 @@ window.__ModuleLoader__.load({
         const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
         return template(t('scopeProject'), { name: project ? projectName(t, project) : shortId(memory.projectId) })
       }
-      if (memory?.scope === 'session') return template(t('scopeSession'), { id: shortId(memory.sessionId) })
+      if (memory?.scope === 'session') return template(t('scopeSession'), { id: memory.sessionTitle || shortId(memory.sessionId) })
       return t('scopeGlobal')
     }
 
@@ -8733,7 +8734,7 @@ window.__ModuleLoader__.load({
     function memoryScopeTag(t, memory, tree) {
       if (memory?.scope === 'session') {
         const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
-        return project ? `${projectName(t, project)} › ${t('scopeSessionShort')}` : template(t('scopeSession'), { id: shortId(memory.sessionId) })
+        return project ? `${projectName(t, project)} › ${t('scopeSessionShort')}` : template(t('scopeSession'), { id: memory.sessionTitle || shortId(memory.sessionId) })
       }
       if (memory?.scope === 'project') {
         const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
