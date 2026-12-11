@@ -573,3 +573,16 @@ test('a running migration can be cancelled: the job ends cancelled and leaves no
   assert.equal(fs.existsSync(storePath), false)
   assert.equal((await handleSetupAction({ logger: {} }, runtime, { action: 'cancelJob', job: 'nope' })).code, 'UNKNOWN_JOB')
 })
+
+test('SetupWizard declares every hook before its first early return (React #310 guard)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const start = source.indexOf('function SetupWizard(')
+  const firstReturn = source.indexOf('      if (loadError) {', start)
+  const end = source.indexOf('\n    }\n', start)
+  assert.ok(start > 0 && firstReturn > start)
+  const body = source.slice(start, end)
+  const early = body.indexOf('      if (loadError) {')
+  const hooks = [...body.matchAll(/\buse(State|Effect|Memo|Ref|Callback|LayoutEffect)\(/g)]
+  assert.ok(hooks.length > 10)
+  assert.ok(hooks.every((m) => m.index < early || !/^\s{6}(const|let) /.test(body.slice(body.lastIndexOf('\n', m.index) + 1, m.index)) ), 'a top-level hook after the early return changes the hook count between renders')
+})

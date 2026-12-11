@@ -6598,6 +6598,8 @@ window.__ModuleLoader__.load({
       const [models, setModels] = useState({ embedder: [], embedderOther: [], llm: [] })
       const [qdrant, setQdrant] = useState({ url: '', collection: '', copyVectors: false })
       const [skipped, setSkipped] = useState(false)
+      // Declared with the other hooks, above the early returns below.
+      const [reembedAsk, setReembedAsk] = useState(null)
       // The "LLM not tested" notice was shown once for this step visit.
       const [untestedWarned, setUntestedWarned] = useState(false)
       // DSH's current model (names only), refreshed while the LLM step shows it.
@@ -7215,7 +7217,6 @@ window.__ModuleLoader__.load({
 
       // The save needs vectors recomputed: the same dialog the AI path uses
       // (old → new model and dimensions). Cancel keeps everything as it was.
-      const [reembedAsk, setReembedAsk] = useState(null)
       const closeReembedAsk = () => {
         setReembedAsk(null)
         record('save', null)
