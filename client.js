@@ -1014,6 +1014,53 @@ window.__ModuleLoader__.load({
       drawerSessionArchived: 'This session is archived',
       memoryMakeProject: 'Move to its project',
       memoryMakeProjectError: 'Could not move this memory',
+      selectStart: 'Select…',
+      selectExit: 'Exit selection',
+      selectAll: 'Select all on this page ({count})',
+      selectedCount: '{count} selected',
+      selectCap: 'At most 200 memories can be selected at a time.',
+      sessionFilterLabel: 'Session state',
+      sessionFilterAll: 'All',
+      sessionFilterMissing: 'Session not found',
+      sessionFilterArchived: 'Archived',
+      archivedBanner: '{count} memories belong to archived sessions. Show them.',
+      archivedFilterActive: 'Showing memories of archived sessions.',
+      reportArchivedSessions: '{memories} memories belong to {sessions} archived sessions. Show them.',
+      reportShowMissing: 'Show them',
+      groupSession: 'Session {id}',
+      groupOther: 'Not from a session',
+      batchMoveProject: 'Move to project…',
+      batchMoveOwn: 'Move to project',
+      batchMoveGlobal: 'Move to global',
+      batchDelete: 'Delete',
+      batchDeleteTitle: 'Delete {count} memories?',
+      batchDeleteMore: '{count} more',
+      batchDeleteForeign: '{foreign} written by other apps will be skipped, so {actual} will be deleted.',
+      batchSkipTag: 'will be skipped',
+      batchIrreversible: 'This can’t be undone.',
+      batchArchivedWarn: 'Once these sessions are restored, these memories won’t come back either.',
+      batchDeleteConfirm: 'Delete {count}',
+      batchMoveTitleProject: 'Move {count} memories to a project?',
+      batchMoveTitleOwn: 'Move {count} memories back to their projects?',
+      batchMoveTitleGlobal: 'Move {count} memories to global?',
+      batchMoveBody: 'The text stays the same and the memories no longer belong to a session. Memories written by other apps are skipped.',
+      batchMovePick: 'Project',
+      batchMovePickNone: 'Pick a project…',
+      batchMoveConfirm: 'Move {count}',
+      batchDoneDelete: 'Deleted {done}, skipped {skipped}.',
+      batchDoneMove: 'Moved {done}, skipped {skipped}.',
+      batchFailedPart: ' {failed} failed.',
+      batchTopReason: ' Most common reason: {reason}.',
+      batchError: 'The batch action failed',
+      batchSkip_foreign_source: 'written by another app',
+      batchSkip_other_user: 'belongs to another user',
+      batchSkip_unproven_owner: 'owner not confirmed',
+      batchSkip_not_found: 'not found',
+      batchSkip_invalid_id: 'not a valid id',
+      batchSkip_no_project: 'no original project',
+      batchSkip_session_exists: 'its session still exists',
+      batchSkip_not_session: 'not a session memory',
+      batchSkip_not_project: 'not a project memory',
       pageLine: 'Page {page} of {pages} · {count} memories',
       pageLineOpen: 'Page {page}',
       pagePrev: 'Previous',
@@ -2040,6 +2087,53 @@ window.__ModuleLoader__.load({
       drawerSessionArchived: '这个会话已归档',
       memoryMakeProject: '改为项目',
       memoryMakeProjectError: '无法移动这条记忆',
+      selectStart: '选择…',
+      selectExit: '退出选择',
+      selectAll: '全选本页（{count} 条）',
+      selectedCount: '已选 {count} 条',
+      selectCap: '一次最多选 200 条。',
+      sessionFilterLabel: '会话状态',
+      sessionFilterAll: '全部',
+      sessionFilterMissing: '找不到会话',
+      sessionFilterArchived: '已归档',
+      archivedBanner: '有 {count} 条记忆属于已归档的会话，点这里查看。',
+      archivedFilterActive: '正在显示已归档会话的记忆。',
+      reportArchivedSessions: '有 {memories} 条记忆属于 {sessions} 个已归档的会话，点这里查看。',
+      reportShowMissing: '点这里查看',
+      groupSession: '会话 {id}',
+      groupOther: '非会话记忆',
+      batchMoveProject: '改为项目…',
+      batchMoveOwn: '改为项目',
+      batchMoveGlobal: '改为全局',
+      batchDelete: '删除',
+      batchDeleteTitle: '删除 {count} 条记忆？',
+      batchDeleteMore: '还有 {count} 条',
+      batchDeleteForeign: '其中 {foreign} 条由其他应用写入，将跳过，实际删除 {actual} 条。',
+      batchSkipTag: '将跳过',
+      batchIrreversible: '这个操作不能撤销。',
+      batchArchivedWarn: '恢复这些会话后，这些记忆也回不来了。',
+      batchDeleteConfirm: '删除 {count} 条',
+      batchMoveTitleProject: '把 {count} 条记忆改为项目记忆？',
+      batchMoveTitleOwn: '把 {count} 条记忆移回原项目？',
+      batchMoveTitleGlobal: '把 {count} 条记忆改为全局记忆？',
+      batchMoveBody: '内容不变，这些记忆不再属于任何会话；其他应用写入的会跳过。',
+      batchMovePick: '项目',
+      batchMovePickNone: '选择项目…',
+      batchMoveConfirm: '移动 {count} 条',
+      batchDoneDelete: '已删除 {done} 条，跳过 {skipped} 条。',
+      batchDoneMove: '已移动 {done} 条，跳过 {skipped} 条。',
+      batchFailedPart: '另有 {failed} 条出错。',
+      batchTopReason: '主要原因：{reason}。',
+      batchError: '批量操作失败',
+      batchSkip_foreign_source: '其他应用写入',
+      batchSkip_other_user: '属于其他用户',
+      batchSkip_unproven_owner: '无法确认所属用户',
+      batchSkip_not_found: '找不到这条记忆',
+      batchSkip_invalid_id: 'id 无效',
+      batchSkip_no_project: '没有原项目',
+      batchSkip_session_exists: '会话还在',
+      batchSkip_not_session: '不是会话记忆',
+      batchSkip_not_project: '不是项目记忆',
       pageLine: '第 {page} / {pages} 页 · 共 {count} 条',
       pageLineOpen: '第 {page} 页',
       pagePrev: '上一页',
@@ -2387,6 +2481,13 @@ window.__ModuleLoader__.load({
       .mem0-mem-selected,.mem0-mem-selected:hover{background:var(--dsw-alias-interactive-bg-active)}
       .mem0-tag-warn{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary));border-color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary))}
       .mem0-banner-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);font-size:12px}
+      .mem0-banner-links{display:flex;flex-direction:column;gap:4px}
+      .mem0-selbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;font-size:12px}
+      .mem0-selall,.mem0-group-head{display:flex;align-items:center;gap:8px;cursor:pointer}
+      .mem0-group-head{font-size:12px;padding:8px 2px 4px;border-top:1px solid var(--dsw-alias-border-l1);flex-wrap:wrap}
+      .mem0-check{margin:0;flex:none;width:15px;height:15px;accent-color:var(--dsw-alias-brand-primary)}
+      .mem0-actionbar{position:sticky;bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:12px}
+      .mem0-field-row{display:flex;align-items:center;gap:8px;font-size:12px}
       .mem0-link{border:0;background:none;padding:0;color:var(--dsw-alias-brand-primary);font:inherit;cursor:pointer;text-align:left}
       .mem0-drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,92vw);z-index:900;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-left:1px solid var(--dsw-alias-border-l2);box-shadow:-8px 0 30px rgba(0,0,0,.22);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto;font-size:12px}
       .mem0-drawer-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -7164,7 +7265,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The last hygiene report: one summary line and the expandable details. */
-    function HygieneReport({ t, report, texts }) {
+    function HygieneReport({ t, report, texts, onShowSessions }) {
       if (!report) return null
       return h(
         React.Fragment,
@@ -7174,9 +7275,23 @@ window.__ModuleLoader__.load({
           { className: 'mem0-activity-meta' },
           `${t('hygieneLastReport')} · ${hygieneReason(t, report.reason)}${report.finishedAt ? ` · ${activityTime(report.finishedAt)}` : ''} · ${formatHygieneReport(t, report)}`,
         ),
-        // Memories whose session can't be found: a reminder only, nothing was changed.
+        // Memories whose session can't be found or is archived: a reminder only, nothing was changed; the links open them in the library.
         report.missingSessions?.memories > 0
-          ? h('p', { className: 'mem0-hint mem0-warn-text' }, template(t('reportMissingSessions'), { memories: report.missingSessions.memories, sessions: report.missingSessions.sessions ?? 0 }))
+          ? h(
+              'p',
+              { className: 'mem0-hint mem0-warn-text' },
+              template(t('reportMissingSessions'), { memories: report.missingSessions.memories, sessions: report.missingSessions.sessions ?? 0 }),
+              onShowSessions ? h('button', { type: 'button', className: 'mem0-link', onClick: () => onShowSessions('missing') }, ` ${t('reportShowMissing')}`) : null,
+            )
+          : null,
+        report.archivedSessions?.memories > 0
+          ? h(
+              'p',
+              { className: 'mem0-hint' },
+              onShowSessions
+                ? h('button', { type: 'button', className: 'mem0-link', onClick: () => onShowSessions('archived') }, template(t('reportArchivedSessions'), { memories: report.archivedSessions.memories, sessions: report.archivedSessions.sessions ?? 0 }))
+                : template(t('reportArchivedSessions'), { memories: report.archivedSessions.memories, sessions: report.archivedSessions.sessions ?? 0 }),
+            )
           : null,
         h(
           'details',
@@ -7739,6 +7854,8 @@ window.__ModuleLoader__.load({
 
     const TABS = ['memories', 'settings', 'maintenance', 'diagnostics']
     const LIBRARY_PAGE_SIZE = 20
+    // Selection mode lists one batch at a time (the server takes 200 ids per request).
+    const BATCH_PAGE_SIZE = 200
 
     /**
      * Where every draft field lives on the page (test/client-layout.test.js
@@ -8098,12 +8215,13 @@ window.__ModuleLoader__.load({
     }
 
     /** The request for one library page of 20 (the backend pages, PR3). Pure. */
-    function libraryUrl({ query = '', key = '', page = 1, order = 'newest', lang = '', locate = '', facets = {} } = {}) {
+    function libraryUrl({ query = '', key = '', page = 1, order = 'newest', lang = '', locate = '', facets = {}, size = LIBRARY_PAGE_SIZE } = {}) {
+      const pageSize = size === BATCH_PAGE_SIZE ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE
       // Built by hand: the page's sandbox has no URLSearchParams.
       const params = [
         ['q', String(query ?? '').trim()],
-        ['limit', String(LIBRARY_PAGE_SIZE)],
-        ['offset', String((Math.max(1, Math.floor(Number(page) || 1)) - 1) * LIBRARY_PAGE_SIZE)],
+        ['limit', String(pageSize)],
+        ['offset', String((Math.max(1, Math.floor(Number(page) || 1)) - 1) * pageSize)],
         ['order', order === 'oldest' ? 'oldest' : order === 'updated' ? 'updated' : 'newest'],
         ['lang', String(lang ?? '')],
         ['partition', String(key ?? '')],
@@ -8113,6 +8231,7 @@ window.__ModuleLoader__.load({
         ...(facets?.never ? [['never_recalled', '1']] : []),
         ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' ? [['kind', facets.kind]] : []),
         ...(facets?.missing ? [['missing_sessions', '1']] : []),
+        ...(facets?.archived && !facets?.missing ? [['archived_sessions', '1']] : []),
       ]
       return `${MEMORIES_PATH}?${params.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')}`
     }
@@ -8121,7 +8240,8 @@ window.__ModuleLoader__.load({
      * The pager of one library answer: its rows, page n of N (N null when
      * the Platform gives no total: "next" only), the count. Pure.
      */
-    function libraryView(data, size = LIBRARY_PAGE_SIZE) {
+    function libraryView(data, fallback = LIBRARY_PAGE_SIZE) {
+      const size = Number.isFinite(data?.limit) && data.limit > 0 ? data.limit : fallback
       const items = data?.ok === false || !Array.isArray(data?.memories) ? [] : data.memories
       const offset = Math.max(0, Number(data?.offset) || 0)
       const page = Math.floor(offset / size) + 1
@@ -8130,6 +8250,54 @@ window.__ModuleLoader__.load({
       const pages = known ? Math.max(1, Math.ceil(total / size)) : null
       const hasNext = known ? page < pages : Boolean(data?.hasMore)
       return { items, page, pages, total, hasPrev: page > 1, hasNext }
+    }
+
+    /**
+     * What a selection allows, from the rows' session state: "not found" ones
+     * can go to a project the user picks or to global; ordinary sessions'
+     * memories back to their own project; anything archived or mixed can only
+     * be deleted. Pure.
+     */
+    function batchOptions(rows) {
+      const list = Array.isArray(rows) ? rows : []
+      if (list.length === 0) return { delete: false, pickProject: false, ownProject: false, global: false }
+      const allMissing = list.every((row) => row.sessionState === 'missing')
+      const anyArchived = list.some((row) => row.sessionState === 'archived')
+      const allLive = list.every((row) => row.scope === 'session' && !row.sessionState && row.projectId)
+      return { delete: true, pickProject: allMissing, global: allMissing, ownProject: !anyArchived && !allMissing && allLive }
+    }
+
+    /** The rows grouped by session (first seen first); memories of no session share one group. Pure. */
+    function batchGroups(items) {
+      const groups = []
+      const index = new Map()
+      for (const memory of Array.isArray(items) ? items : []) {
+        const key = memory?.scope === 'session' && memory.sessionId ? `session:${memory.sessionId}` : 'other'
+        if (!index.has(key)) {
+          const group = { key, sessionId: key === 'other' ? '' : memory.sessionId, state: memory.sessionState || '', rows: [] }
+          index.set(key, group)
+          groups.push(group)
+        }
+        index.get(key).rows.push(memory)
+      }
+      return groups
+    }
+
+    /** What a batch answer says: "Deleted X, skipped K." plus the most common reason. Pure. */
+    function batchNotice(t, kind, out) {
+      const skipped = Array.isArray(out?.skipped) ? out.skipped : []
+      const failed = Array.isArray(out?.failed) ? out.failed : []
+      const done = (kind === 'delete' ? out?.deleted : out?.moved)?.length ?? 0
+      const parts = [template(t(kind === 'delete' ? 'batchDoneDelete' : 'batchDoneMove'), { done, skipped: skipped.length })]
+      if (skipped.length > 0) {
+        const counts = new Map()
+        for (const item of skipped) counts.set(item.reason, (counts.get(item.reason) ?? 0) + 1)
+        const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0]
+        const key = `batchSkip_${String(top).replace(/-/g, '_')}`
+        if (t(key) !== key) parts.push(template(t('batchTopReason'), { reason: t(key) }))
+      }
+      if (failed.length > 0) parts.push(template(t('batchFailedPart'), { failed: failed.length }))
+      return { error: done === 0 && (failed.length > 0 || skipped.length > 0), text: parts.join(' ') }
     }
 
     /** The partition chip of a library row: global, a project, or "project › session". Pure. */
@@ -8368,16 +8536,17 @@ window.__ModuleLoader__.load({
     }
 
     /** One memory in the list: click (or Enter) opens its details. */
-    function MemoryRow({ t, memory, tree, selected, flash, onOpen }) {
+    function MemoryRow({ t, memory, tree, selected, flash, onOpen, picking, checked }) {
       const text = memory.memory || '—'
       return h(
         'div',
         {
-          className: `mem0-mem mem0-mem-row${flash ? ' mem0-flash' : ''}${selected ? ' mem0-mem-selected' : ''}`,
+          className: `mem0-mem mem0-mem-row${flash ? ' mem0-flash' : ''}${selected || checked ? ' mem0-mem-selected' : ''}`,
           id: `mem0-m-${memory.id}`,
-          role: 'button',
+          role: picking ? 'checkbox' : 'button',
           tabIndex: 0,
-          'aria-pressed': selected ? 'true' : 'false',
+          'aria-pressed': picking ? undefined : selected ? 'true' : 'false',
+          'aria-checked': picking ? (checked ? 'true' : 'false') : undefined,
           onClick: onOpen,
           onKeyDown: (event) => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -8386,6 +8555,7 @@ window.__ModuleLoader__.load({
             }
           },
         },
+        picking ? h('input', { type: 'checkbox', className: 'mem0-check', checked: Boolean(checked), readOnly: true, tabIndex: -1, 'aria-hidden': true }) : null,
         h(
           'div',
           { className: 'mem0-mem-body' },
@@ -8578,8 +8748,113 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** A session's header in selection mode: tick the whole group at once. */
+    function BatchGroupHead({ t, group, selected, onToggle }) {
+      const ticked = group.rows.filter((memory) => selected?.[memory.id]).length
+      return h(
+        'label',
+        { className: 'mem0-group-head' },
+        h('input', {
+          type: 'checkbox',
+          className: 'mem0-check',
+          checked: ticked > 0 && ticked === group.rows.length,
+          ref: (node) => {
+            if (node) node.indeterminate = ticked > 0 && ticked < group.rows.length
+          },
+          onChange: onToggle,
+        }),
+        h('b', null, group.sessionId ? template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')),
+        group.state === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
+        group.state === 'archived' ? h('span', { className: 'mem0-tag' }, t('sessionArchivedTag')) : null,
+        h('span', { className: 'mem0-hint' }, `${group.rows.length}`),
+      )
+    }
+
+    /** Selection mode's bottom bar: how many are chosen and what may be done with them. */
+    function BatchActionBar({ t, rows, actions }) {
+      const options = batchOptions(rows)
+      return h(
+        'div',
+        { className: 'mem0-actionbar', role: 'toolbar' },
+        h('b', null, template(t('selectedCount'), { count: rows.length })),
+        options.pickProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('project') }, t('batchMoveProject')) : null,
+        options.ownProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('own') }, t('batchMoveOwn')) : null,
+        options.global ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('global') }, t('batchMoveGlobal')) : null,
+        h('button', { type: 'button', className: 'mem0-icon-btn mem0-danger', disabled: !options.delete, onClick: () => actions.askBatch('delete') }, t('batchDelete')),
+      )
+    }
+
+    /** The confirmation before a batch delete or move: counts, a short preview, what will be skipped. */
+    function BatchDialog({ t, dialog, tree, onCancel, onConfirm, onPickProject }) {
+      useEffect(() => {
+        if (!dialog || typeof document === 'undefined') return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') onCancel()
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [dialog])
+      if (!dialog) return null
+      const rows = dialog.rows
+      const count = rows.length
+      const foreign = rows.filter((row) => row.deletable === false).length
+      const archived = rows.some((row) => row.sessionState === 'archived')
+      const del = dialog.kind === 'delete'
+      const projects = Array.isArray(tree?.projects) ? tree.projects : []
+      const groups = batchGroups(rows)
+      const preview = rows.slice(0, 5)
+      const title = del ? template(t('batchDeleteTitle'), { count }) : template(t(dialog.kind === 'project' ? 'batchMoveTitleProject' : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
+      const needProject = dialog.kind === 'project' && !dialog.projectId
+      return h(
+        'div',
+        { className: 'mem0-modal-bg', onClick: (event) => { if (event.target === event.currentTarget) onCancel() } },
+        h(
+          'div',
+          { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-batch-title' },
+          h('h3', { id: 'mem0-batch-title' }, title),
+          groups.length > 1 || groups[0]?.sessionId
+            ? h('div', { className: 'mem0-hint' }, groups.map((group) => `${group.sessionId ? template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')} · ${group.rows.length}`).join('  ·  '))
+            : null,
+          h(
+            'div',
+            { className: 'mem0-quote' },
+            preview.map((row) =>
+              h('div', { key: row.id }, `${row.memory || '—'}`, del && row.deletable === false ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('batchSkipTag')) : null),
+            ),
+            count > preview.length ? h('div', { className: 'mem0-hint' }, template(t('batchDeleteMore'), { count: count - preview.length })) : null,
+          ),
+          dialog.kind === 'project'
+            ? h(
+                'label',
+                { className: 'mem0-field-row' },
+                h('span', null, t('batchMovePick')),
+                h(
+                  'select',
+                  { className: 'mem0-select', value: dialog.projectId || '', onChange: (event) => onPickProject(event.target.value) },
+                  h('option', { value: '' }, t('batchMovePickNone')),
+                  projects.map((project) => h('option', { key: project.id, value: project.id }, projectName(t, project))),
+                ),
+              )
+            : null,
+          del && foreign > 0 ? h('p', { className: 'mem0-section-hint' }, template(t('batchDeleteForeign'), { foreign, actual: count - foreign })) : null,
+          del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t('batchMoveBody')),
+          del && archived ? h('p', { className: 'mem0-warn-text', role: 'alert' }, t('batchArchivedWarn')) : null,
+          h(
+            'div',
+            { className: 'mem0-modal-actions' },
+            h('button', { type: 'button', className: 'mem0-secondary', onClick: onCancel }, t('deleteCancel')),
+            h(
+              'button',
+              { type: 'button', className: del ? 'mem0-danger-btn' : 'mem0-primary', onClick: onConfirm, disabled: needProject, autoFocus: !needProject },
+              template(t(del ? 'batchDeleteConfirm' : 'batchMoveConfirm'), { count: del ? count - foreign : count }),
+            ),
+          ),
+        ),
+      )
+    }
+
     function MemoryLibrary({ t, backend, tree, library, actions }) {
-      const { query, filter, project, sessions, order, state, flash, notice, deleting, facets, drawer, missingDismissed } = library
+      const { query, filter, project, sessions, order, state, flash, notice, deleting, facets, drawer, missingDismissed, selecting, selected } = library
       const data = state.data
       const view = libraryView(data)
       const notes = []
@@ -8587,9 +8862,17 @@ window.__ModuleLoader__.load({
       // The Platform searches by meaning and keeps its own order.
       if (data?.mode === 'semantic') notes.push(t('librarySemantic'))
       const local = backend === 'oss'
-      const anyFacet = Boolean(facets.pinned || facets.high || facets.never || facets.kind || facets.missing)
+      const anyFacet = Boolean(facets.pinned || facets.high || facets.never || facets.kind || facets.missing || facets.archived)
+      // Select / batch actions: the local store only (the server refuses them elsewhere too).
+      const batchable = local && data?.batchable !== false && tree?.batchable !== false
       const filtered = Boolean(query.trim()) || filter !== 'all' || anyFacet
-      const missingCount = tree?.sessionStatusKnown && Number.isFinite(tree?.missing?.memories) ? tree.missing.memories : 0
+      const missingCount = batchable && tree?.sessionStatusKnown && Number.isFinite(tree?.missing?.memories) ? tree.missing.memories : 0
+      const archivedCount = batchable && tree?.sessionStatusKnown && Number.isFinite(tree?.archived?.memories) ? tree.archived.memories : 0
+      const sessionFilter = facets.missing ? 'missing' : facets.archived ? 'archived' : ''
+      const picking = batchable && Boolean(selecting)
+      const chosen = Object.values(selected ?? {})
+      const groups = picking ? batchGroups(view.items) : null
+      const pageSelected = view.items.filter((memory) => selected?.[memory.id]).length
       const chip = (id, label) => h('button', { key: id, type: 'button', className: 'mem0-filter-chip', 'aria-pressed': facets[id] ? 'true' : 'false', onClick: () => actions.toggleFacet(id) }, label)
       const list = h(
         'div',
@@ -8620,6 +8903,18 @@ window.__ModuleLoader__.load({
                 [...LIBRARY_KINDS, 'none'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
               )
             : null,
+          batchable && (missingCount > 0 || archivedCount > 0 || sessionFilter)
+            ? h(
+                'select',
+                { className: 'mem0-select mem0-lib-select', value: sessionFilter, 'aria-label': t('sessionFilterLabel'), onChange: (event) => actions.setSessionFilter(event.target.value) },
+                h('option', { value: '' }, `${t('sessionFilterLabel')}: ${t('sessionFilterAll')}`),
+                h('option', { value: 'missing' }, t('sessionFilterMissing')),
+                h('option', { value: 'archived' }, t('sessionFilterArchived')),
+              )
+            : null,
+          batchable
+            ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'aria-pressed': picking ? 'true' : 'false', onClick: () => actions.setSelecting(!picking) }, picking ? t('selectExit') : t('selectStart'))
+            : null,
           backend === 'platform'
             ? null
             : h(
@@ -8630,21 +8925,46 @@ window.__ModuleLoader__.load({
                 h('option', { value: 'oldest' }, t('orderOldest')),
               ),
         ),
-        // Memories whose session can't be found: one dismissible line, then the filter.
-        missingCount > 0 && !missingDismissed && !facets.missing
+        // Memories whose session can't be found or is archived: one dismissible line (two links), then the filter.
+        (missingCount > 0 || archivedCount > 0) && !missingDismissed && !sessionFilter
           ? h(
               'div',
               { className: 'mem0-banner-line', role: 'status' },
-              h('button', { type: 'button', className: 'mem0-link', onClick: actions.showMissing }, template(t('missingBanner'), { count: missingCount })),
+              h(
+                'span',
+                { className: 'mem0-banner-links' },
+                missingCount > 0 ? h('button', { type: 'button', className: 'mem0-link', onClick: actions.showMissing }, template(t('missingBanner'), { count: missingCount })) : null,
+                archivedCount > 0 ? h('button', { type: 'button', className: 'mem0-link', onClick: actions.showArchived }, template(t('archivedBanner'), { count: archivedCount })) : null,
+              ),
               h('button', { type: 'button', className: 'mem0-icon-btn', onClick: actions.dismissMissing, 'aria-label': t('missingBannerClose') }, t('missingBannerClose')),
             )
           : null,
-        facets.missing
+        sessionFilter
           ? h(
               'div',
               { className: 'mem0-banner-line', role: 'status' },
-              h('span', null, t('missingFilterActive')),
-              h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.toggleFacet('missing') }, t('missingFilterClear')),
+              h('span', null, t(sessionFilter === 'missing' ? 'missingFilterActive' : 'archivedFilterActive')),
+              h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.setSessionFilter('') }, t('missingFilterClear')),
+            )
+          : null,
+        picking && view.items.length > 0
+          ? h(
+              'div',
+              { className: 'mem0-selbar' },
+              h(
+                'label',
+                { className: 'mem0-selall' },
+                h('input', {
+                  type: 'checkbox',
+                  className: 'mem0-check',
+                  checked: pageSelected > 0 && pageSelected === view.items.length,
+                  ref: (node) => {
+                    if (node) node.indeterminate = pageSelected > 0 && pageSelected < view.items.length
+                  },
+                  onChange: () => actions.togglePage(view.items),
+                }),
+                template(t('selectAll'), { count: view.items.length }),
+              ),
             )
           : null,
         notice ? h('p', { className: notice.error ? 'mem0-error' : 'mem0-saved', role: 'status' }, notice.text) : null,
@@ -8657,16 +8977,25 @@ window.__ModuleLoader__.load({
             ? h(
                 'div',
                 { className: `mem0-mem-list${state.phase === 'loading' ? ' mem0-loading' : ''}` },
-                view.items.map((memory, index) =>
-                  h(MemoryRow, {
-                    key: memory.id ?? index,
-                    t,
-                    memory,
-                    tree,
-                    selected: drawer?.id === memory.id,
-                    flash: flash === memory.id,
-                    onOpen: () => actions.openDrawer(memory.id),
-                  }),
+                (groups ?? [{ key: 'all', rows: view.items, plain: true }]).map((group) =>
+                  h(
+                    React.Fragment,
+                    { key: group.key },
+                    group.plain ? null : h(BatchGroupHead, { t, group, selected, onToggle: () => actions.toggleGroup(group.rows) }),
+                    group.rows.map((memory, index) =>
+                      h(MemoryRow, {
+                        key: memory.id ?? index,
+                        t,
+                        memory,
+                        tree,
+                        picking,
+                        checked: Boolean(selected?.[memory.id]),
+                        selected: !picking && drawer?.id === memory.id,
+                        flash: flash === memory.id,
+                        onOpen: () => (picking ? actions.toggleRow(memory) : actions.openDrawer(memory.id)),
+                      }),
+                    ),
+                  ),
                 ),
               )
             : h('p', { className: 'mem0-empty' }, filtered ? t('memoryEmpty') : t('libraryEmpty'))
@@ -8691,6 +9020,7 @@ window.__ModuleLoader__.load({
               ),
             )
           : null,
+        picking ? h(BatchActionBar, { t, rows: chosen, actions }) : null,
       )
       return h(
         Card,
@@ -8953,7 +9283,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The maintenance tab: memory check, its settings, local setup and migration, diagnostics. */
-    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local }) {
+    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const migration = migrationState(data)
@@ -8982,7 +9312,7 @@ window.__ModuleLoader__.load({
           },
           h('p', { className: 'mem0-activity-meta' }, maintenanceMetaFor(t, maintenance).join(' · ')),
           h('p', { className: 'mem0-section-hint' }, t('maintenanceHint')),
-          h(HygieneReport, { t, report: maintenance?.lastReport ?? null, texts: reportTexts }),
+          h(HygieneReport, { t, report: maintenance?.lastReport ?? null, texts: reportTexts, onShowSessions }),
           maintenance?.lastError ? h('p', { className: 'mem0-error' }, `${t('hygieneFailed')}: ${maintenance.lastError}`) : null,
           hygiene.message
             ? h(
@@ -9116,6 +9446,10 @@ window.__ModuleLoader__.load({
       // Filter buttons, the type, and "session not found": { pinned, high, never, kind, missing }.
       const [libraryFacets, setLibraryFacets] = useState({})
       const [missingDismissed, setMissingDismissed] = useState(false)
+      // Selection mode: on / off, the chosen rows by id, and the open confirmation.
+      const [selecting, setSelecting] = useState(false)
+      const [selected, setSelected] = useState({})
+      const [batchDialog, setBatchDialog] = useState(null)
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
       const [libraryPage, setLibraryPage] = useState(1)
@@ -9238,11 +9572,11 @@ window.__ModuleLoader__.load({
       // The backend pages (PR3): one request is one page of 20; `locate`
       // asks for the page holding that memory.
       const memoryRequest = useRef(0)
-      const loadMemories = useCallback(async ({ query = '', key = '', page = 1, order = 'newest', locate = '', facets = {} } = {}) => {
+      const loadMemories = useCallback(async ({ query = '', key = '', page = 1, order = 'newest', locate = '', facets = {}, size = LIBRARY_PAGE_SIZE } = {}) => {
         const request = ++memoryRequest.current
         setMemoryState((current) => ({ phase: 'loading', data: current.data, message: '' }))
         try {
-          const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: pageLanguage(ctx), locate, facets }))) ?? { ok: false, error: 'empty answer', memories: [] }
+          const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: pageLanguage(ctx), locate, facets, size }))) ?? { ok: false, error: 'empty answer', memories: [] }
           if (request !== memoryRequest.current) return null
           setMemoryState({ phase: 'ready', data, message: '' })
           return data
@@ -9255,7 +9589,7 @@ window.__ModuleLoader__.load({
 
       const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree, sessions = librarySessions) =>
         libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
-      const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, facets: libraryFacets, ...overrides })
+      const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, facets: libraryFacets, size: selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE, ...overrides })
       // After a delete the page may be empty: step back to the one before.
       const reloadLibrary = async () => {
         const data = await loadMemories(libraryRequest())
@@ -9428,6 +9762,65 @@ window.__ModuleLoader__.load({
         void loadMemories(libraryRequest({ page: 1, ...overrides }))
       }
 
+      // Rows kept for the dialogs and the bar: just what they show.
+      const pickRow = (memory) => ({ id: memory.id, memory: memory.memory, scope: memory.scope, sessionId: memory.sessionId, sessionState: memory.sessionState || '', projectId: memory.projectId, deletable: memory.deletable })
+      const toggleRows = (rows) => {
+        setLibraryNotice(null)
+        setSelected((current) => {
+          const next = { ...current }
+          const all = rows.every((memory) => next[memory.id])
+          for (const memory of rows) {
+            if (all) delete next[memory.id]
+            else if (Object.keys(next).length < BATCH_PAGE_SIZE) next[memory.id] = pickRow(memory)
+            else setLibraryNotice({ error: true, text: t('selectCap') })
+          }
+          return next
+        })
+      }
+      const toggleRow = (memory) => toggleRows([memory])
+      const setSelectMode = (on, { facets = libraryFacets, key } = {}) => {
+        setSelecting(on)
+        setSelected({})
+        setLibraryNotice(null)
+        closeDrawer()
+        setLibraryPage(1)
+        void loadMemories(libraryRequest({ page: 1, size: on ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE, facets, ...(key !== undefined ? { key } : {}) }))
+      }
+      const showSessionState = (state, { select = true } = {}) => {
+        const facets = { ...libraryFacets, missing: state === 'missing', archived: state === 'archived' }
+        setLibraryFilter('all')
+        setLibraryProject('')
+        setLibrarySessions(false)
+        setLibraryFacets(facets)
+        if (select && !selecting) setSelectMode(true, { facets, key: '' })
+        else reloadWith({ key: '', facets })
+      }
+      const askBatch = (kind) => {
+        const rows = Object.values(selected)
+        if (rows.length === 0) return
+        const own = [...new Set(rows.map((row) => row.projectId).filter(Boolean))]
+        setBatchDialog({ kind, rows, projectId: kind === 'project' && own.length === 1 ? own[0] : '' })
+      }
+      const runBatch = async () => {
+        const dialog = batchDialog
+        if (!dialog) return
+        setBatchDialog(null)
+        const ids = dialog.rows.map((row) => row.id)
+        const body = dialog.kind === 'delete'
+          ? { action: 'delete-many', ids }
+          : { action: 'move-many', ids, scope: dialog.kind === 'global' ? 'global' : 'project', ...(dialog.kind === 'project' && dialog.projectId ? { projectId: dialog.projectId } : {}) }
+        try {
+          const out = await fetchJson(MEMORIES_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+          if (!out?.ok) throw new Error(out?.error || t('batchError'))
+          setSelected({})
+          setLibraryNotice(batchNotice(t, dialog.kind, out))
+          await Promise.all([reloadLibrary(), loadTree()])
+          void refreshStatus({ translate: false })
+        } catch (error) {
+          setLibraryNotice({ error: true, text: `${t('batchError')}: ${error.message}` })
+        }
+      }
+
       const libraryActions = {
         setQuery,
         searchNow: () => {
@@ -9453,15 +9846,23 @@ window.__ModuleLoader__.load({
           setLibraryFacets(facets)
           reloadWith({ facets })
         },
-        // "N memories' sessions can't be found": show exactly those.
-        showMissing: () => {
-          const facets = { ...libraryFacets, missing: true }
-          setLibraryFilter('all')
-          setLibraryProject('')
-          setLibrarySessions(false)
-          setLibraryFacets(facets)
-          reloadWith({ key: '', facets })
+        // "N memories' sessions can't be found" / "belong to archived sessions":
+        // show exactly those, in selection mode (the way to act on them).
+        showMissing: () => showSessionState('missing'),
+        showArchived: () => showSessionState('archived'),
+        setSessionFilter: (value) => {
+          if (value === 'missing' || value === 'archived') showSessionState(value, { select: selecting })
+          else {
+            const facets = { ...libraryFacets, missing: false, archived: false }
+            setLibraryFacets(facets)
+            reloadWith({ facets })
+          }
         },
+        setSelecting: (on) => setSelectMode(on),
+        toggleRow: (memory) => toggleRow(memory),
+        toggleGroup: (rows) => toggleRows(rows),
+        togglePage: (rows) => toggleRows(rows),
+        askBatch: (kind) => askBatch(kind),
         dismissMissing: () => setMissingDismissed(true),
         setOrder: (order) => {
           setLibraryOrder(order)
@@ -10361,6 +10762,11 @@ window.__ModuleLoader__.load({
           data,
           hygiene: { run: () => void runHygiene(), state: hygieneState, message: hygieneMessage },
           reportTexts,
+          onShowSessions: (state) => {
+            setTab('memories')
+            showSessionState(state)
+            setScrollTarget('mem0-library')
+          },
           local: { openWizard, openReembed: () => void openReembed(), wizardOpen, wizard, copyPath: (path) => void copyPath(path), copied: pathCopied },
         })
       } else if (tab === 'diagnostics') {
@@ -10384,6 +10790,8 @@ window.__ModuleLoader__.load({
               facets: libraryFacets,
               drawer,
               missingDismissed,
+              selecting,
+              selected,
               flash: flashMemory,
               notice: libraryNotice,
               deleting: deleteState.outcome === 'deleting' ? deleteState.id : null,
@@ -10412,6 +10820,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mem0-tab-body', role: 'tabpanel' }, body),
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
         h(DeleteDialog, { t, dialog: deleteDialog, onCancel: () => answerDelete(false), onConfirm: () => answerDelete(true) }),
+        h(BatchDialog, { t, dialog: batchDialog, tree: memoryTree, onCancel: () => setBatchDialog(null), onConfirm: () => void runBatch(), onPickProject: (projectId) => setBatchDialog((current) => (current ? { ...current, projectId } : current)) }),
         h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed(), onClose: closeReembed }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
         h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
@@ -10465,6 +10874,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })

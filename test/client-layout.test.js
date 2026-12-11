@@ -685,3 +685,102 @@ test('library card: the "sessions not found" line shows only when known, can be 
   const platform = render(client.MemoryLibrary({ t, backend: 'platform', tree: { partitioned: false }, library: { ...base }, actions: {} }))
   assert.doesNotMatch(textOf(platform), /facetPinned|kindAll|orderUpdated/)
 })
+
+// ------------------------------------------------- batch select / delete / move
+
+test('batch: what a selection allows follows the sessions\' state', () => {
+  const row = (extra) => ({ id: 'x', scope: 'session', sessionId: 's', projectId: 'p', sessionState: '', ...extra })
+  assert.deepEqual(plain(client.batchOptions([])), { delete: false, pickProject: false, ownProject: false, global: false })
+  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'missing' }), row({ sessionState: 'missing', projectId: null })])), { delete: true, pickProject: true, ownProject: false, global: true })
+  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'archived' })])), { delete: true, pickProject: false, ownProject: false, global: false }, 'archived: delete only')
+  assert.deepEqual(plain(client.batchOptions([row(), row({ sessionId: 't' })])), { delete: true, pickProject: false, ownProject: true, global: false })
+  assert.equal(client.batchOptions([row(), row({ projectId: null })]).ownProject, false, 'one without a project: no move back')
+  assert.equal(client.batchOptions([row(), row({ sessionState: 'missing' })]).pickProject, false, 'mixed: delete only')
+  assert.equal(client.batchOptions([{ id: 'g', scope: 'global' }]).ownProject, false)
+})
+
+test('batch: rows group by session, others share one group', () => {
+  const groups = client.batchGroups([{ id: 1, scope: 'session', sessionId: 'a', sessionState: 'missing' }, { id: 2, scope: 'project' }, { id: 3, scope: 'session', sessionId: 'a' }, { id: 4, scope: 'session', sessionId: 'b' }])
+  assert.deepEqual(plain(groups.map((g) => [g.key, g.rows.map((r) => r.id), g.state])), [['session:a', [1, 3], 'missing'], ['other', [2], ''], ['session:b', [4], '']])
+})
+
+test('batch: the result line says done and skipped, the commonest reason, and failures', () => {
+  const en = (key) => client.en?.[key] ?? key
+  const out = client.batchNotice(en, 'delete', { deleted: ['a', 'b'], skipped: [{ id: 'c', reason: 'foreign-source' }, { id: 'd', reason: 'foreign-source' }, { id: 'e', reason: 'not-found' }], failed: [{ id: 'f' }] })
+  assert.equal(out.error, false)
+  assert.match(out.text, /Deleted 2, skipped 3\./)
+  assert.match(out.text, /written by another app/)
+  assert.match(out.text, /1 failed/)
+  assert.match(client.batchNotice(en, 'move', { moved: ['a'], skipped: [] }).text, /Moved 1, skipped 0\./)
+  assert.equal(client.batchNotice(en, 'delete', { deleted: [], skipped: [{ id: 'c', reason: 'other-user' }] }).error, true)
+})
+
+test('batch: every new string exists in both languages', () => {
+  const keys = Object.keys(client.en).filter((key) => /^(select|batch|sessionFilter|archived|group|reportArchived|reportShowMissing)/.test(key))
+  assert.ok(keys.length > 30)
+  for (const key of keys) assert.ok(client.zh[key], `zh: ${key}`)
+})
+
+test('library card: select mode and its bar exist only for the local store with batches on', () => {
+  const state = (extra = {}) => ({ phase: 'ready', data: { ok: true, batchable: true, mode: 'sql', total: 2, offset: 0, limit: 20, memories: [
+    { id: 'm1', memory: 'one', scope: 'session', sessionId: 'gone', projectId: 'p', sessionState: 'missing', deletable: true },
+    { id: 'm2', memory: 'two', scope: 'session', sessionId: 'gone', projectId: 'p', sessionState: 'missing', deletable: false },
+  ], ...extra } })
+  const base = { query: '', filter: 'all', project: '', sessions: false, order: 'newest', state: state(), flash: null, notice: null, deleting: null, facets: {}, drawer: null, missingDismissed: false, selecting: false, selected: {} }
+  const tree = { partitioned: true, global: 0, projects: [], sessionStatusKnown: true, missing: { sessions: 1, memories: 2 }, archived: { sessions: 1, memories: 3 }, batchable: true }
+  const card = (backend, treeValue, library = {}) => render(client.MemoryLibrary({ t, backend, tree: treeValue, library: { ...base, ...library }, actions: {} }))
+  const local = textOf(card('oss', tree))
+  assert.match(local, /selectStart/)
+  assert.match(local, /missingBanner/)
+  assert.match(local, /archivedBanner/, 'two links, one for each kind')
+  assert.doesNotMatch(local, /batchDelete/, 'no bar until selecting')
+  // Not the local store: no way in, nothing to select.
+  for (const [backend, treeValue, library] of [['server', { ...tree, batchable: false }, { state: state({ batchable: false }) }], ['platform', { partitioned: false }, {}], ['oss', { ...tree, batchable: false }, {}]]) {
+    const text = textOf(card(backend, treeValue, { ...library, selecting: true }))
+    assert.doesNotMatch(text, /selectStart|selectExit|batchDelete|batchMove|selectAll|missingBanner|archivedBanner|sessionFilterLabel/, backend)
+  }
+  // Selecting: boxes, group header, and the bar's buttons follow the selection.
+  const picked = { m1: { id: 'm1', memory: 'one', scope: 'session', sessionId: 'gone', projectId: 'p', sessionState: 'missing', deletable: true } }
+  const bar = textOf(card('oss', tree, { selecting: true, selected: picked }))
+  assert.match(bar, /selectExit/)
+  assert.match(bar, /selectAll/)
+  assert.match(bar, /groupSession/)
+  assert.match(bar, /selectedCount/)
+  assert.match(bar, /batchMoveProject/)
+  assert.match(bar, /batchMoveGlobal/)
+  assert.match(bar, /batchDelete/)
+  const archivedPick = { m1: { ...picked.m1, sessionState: 'archived' } }
+  const archivedBar = textOf(card('oss', tree, { selecting: true, selected: archivedPick }))
+  assert.match(archivedBar, /batchDelete/)
+  assert.doesNotMatch(archivedBar, /batchMoveProject|batchMoveGlobal|batchMoveOwn/)
+  assert.doesNotMatch(textOf(card('oss', tree, { selecting: true, selected: {} })), /batchMoveProject/)
+})
+
+test('batch dialog: counts, the five-row preview with "N more", skipped foreign rows, the archived warning, the project pick', () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({ id: `r${i}`, memory: `memory ${i}`, scope: 'session', sessionId: i < 4 ? 'a' : 'b', projectId: 'p', sessionState: 'archived', deletable: i !== 6 }))
+  const dialog = (extra = {}) => render(client.BatchDialog({ t, dialog: { kind: 'delete', rows, projectId: '', ...extra }, tree: { projects: [{ id: 'p', name: 'Proj' }] }, onCancel() {}, onConfirm() {}, onPickProject() {} }))
+  const text = textOf(dialog())
+  assert.match(text, /batchDeleteTitle/)
+  assert.match(text, /memory 4/)
+  assert.doesNotMatch(text, /memory 5/, 'only the first five are listed')
+  assert.match(text, /batchDeleteMore/)
+  assert.match(text, /batchDeleteForeign/)
+  assert.match(text, /batchIrreversible/)
+  assert.match(text, /batchArchivedWarn/)
+  assert.doesNotMatch(textOf(dialog({ rows: rows.map((r) => ({ ...r, sessionState: 'missing' })) })), /batchArchivedWarn/)
+  assert.equal(client.BatchDialog({ t, dialog: null }), null)
+  // Move to a project: the confirm button stays off until one is picked.
+  let confirm
+  walk(dialog({ kind: 'project' }), (node) => { if (node.type === 'button' && node.props.onClick && /batchMoveConfirm/.test(textOf(node))) confirm = node })
+  assert.equal(confirm.props.disabled, true)
+  walk(dialog({ kind: 'project', projectId: 'p' }), (node) => { if (node.type === 'button' && /batchMoveConfirm/.test(textOf(node))) confirm = node })
+  assert.equal(confirm.props.disabled, false)
+})
+
+test('library url: the archived filter and the batch page size', () => {
+  assert.match(client.libraryUrl({ facets: { archived: true } }), /archived_sessions=1/)
+  assert.doesNotMatch(client.libraryUrl({ facets: { archived: true, missing: true } }), /archived_sessions/, 'one session filter at a time')
+  assert.match(client.libraryUrl({ size: 200, page: 2 }), /limit=200&.*offset=200/)
+  assert.match(client.libraryUrl({ size: 999 }), /limit=20&/, 'only the two sizes')
+  assert.equal(client.libraryView({ ok: true, memories: [], total: 450, offset: 200, limit: 200 }).pages, 3)
+})
