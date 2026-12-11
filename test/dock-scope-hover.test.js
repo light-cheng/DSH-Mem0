@@ -1,7 +1,8 @@
 // The composer status and the partition chip are siblings: hovering or
 // focusing the "Project" / "Global" chip opens only its own card, hovering
 // the status button opens only the status panel, and a click on the chip
-// closes a pinned status panel while the switch still flips.
+// closes a pinned status panel and opens the chip's menu: where this
+// session's new memories go, and "move them too?" after a switch.
 //
 // client.js runs against a small React stand-in with real state, effects
 // and refs; pointer and focus events follow the DOM's rules (mouseenter /
@@ -207,6 +208,16 @@ function fakeBrowser() {
 }
 
 const browser = fakeBrowser()
+/** What the page posted, and what the plugin answers. */
+const server = { posts: [], offers: [], move: (body) => ({ ok: true, moved: body.ids, skipped: [], failed: [] }) }
+function answer(url, init) {
+  if (init?.method !== 'POST') return ACTIVITY
+  const body = JSON.parse(init.body)
+  server.posts.push({ url: url.replace(/^.*dsh-mem0/, 'dsh-mem0'), body })
+  if (body.action === 'set') return { ok: true, mode: body.mode }
+  if (body.action === 'offer') return server.offers.shift() ?? { ok: true, settled: true, items: [] }
+  return server.move(body)
+}
 const ACTIVITY = {
   activity: { recall: { status: 'ok', at: new Date().toISOString(), count: 3, latencyMs: 90 } },
   memoryScope: { available: true, partitions: true, project: { id: 'p1', name: 'pocket-ledger' }, detail: { basis: 'git-origin' } },
@@ -224,7 +235,7 @@ function loadClient() {
     setInterval: browser.setInterval,
     clearInterval: browser.clearInterval,
     URL,
-    fetch: async () => ({ ok: true, status: 200, json: async () => ACTIVITY }),
+    fetch: async (url, init) => ({ ok: true, status: 200, json: async () => answer(String(url), init) }),
   })
   return registered.factory((name) => {
     if (name === 'react') return react
@@ -393,16 +404,114 @@ test('hovering the status button shows only the status panel; it closes 200 ms a
   assert.equal(ui.scopeCards().length, 1)
 })
 
-test('a pinned status panel closes on a click on the partition chip, and the switch still flips', async () => {
+test('a pinned status panel closes on a click on the partition chip, which opens its menu; the switch is untouched', async () => {
   const ui = await mount('pinned')
   await ui.click(ui.status())
   ui.hover(null)
   ui.tick(1000)
   assert.equal(ui.panels().length, 1, 'pinned by the click: stays after the pointer leaves')
-  assert.equal(ui.scope().props['aria-pressed'], true)
+  assert.equal(ui.scope().props['aria-expanded'], false)
   await ui.click(ui.scope())
   assert.equal(ui.panels().length, 0, 'the click on the chip closes the status panel')
-  assert.deepEqual(JSON.parse(JSON.stringify(ui.form.mutations)), [[{ op: 'set', path: ['projectPartitions'], value: false }]])
-  assert.equal(ui.scope().props['aria-pressed'], false, 'the chip now reads global')
-  assert.equal(ui.scope().children.join(''), t('scopeChipGlobal'))
+  assert.equal(ui.scope().props['aria-expanded'], true)
+  assert.deepEqual(menuItems(ui).map((item) => [item.props['data-scope-mode'], item.props['aria-checked'], Boolean(item.props['aria-disabled'])]), [
+    ['project', true, false],
+    ['global', false, false],
+    ['session', false, false],
+    ['other', false, true],
+  ])
+  assert.deepEqual(ui.form.mutations, [], 'the "partition by project" switch stays as it is')
+  // Outside click closes it; so does Escape.
+  browser.fire('mousedown', { target: ui.status() })
+  await settle({ flush: () => ui.tick(0) })
+  assert.equal(menuItems(ui).length, 0)
+  await ui.click(ui.scope())
+  browser.fire('keydown', { key: 'Escape' })
+  ui.tick(0)
+  assert.equal(menuItems(ui).length, 0)
+})
+
+const menuItems = (ui) => byClass(ui.tree(), 'mem0-scope-item')
+const askOf = (ui) => byClass(ui.tree(), 'mem0-scope-ask')[0]
+const textOf = (node) => node.children.map((child) => (typeof child === 'string' ? child : textOf(child))).join('')
+const pick = async (ui, mode) => {
+  await ui.click(ui.scope())
+  await ui.click(menuItems(ui).find((item) => item.props['data-scope-mode'] === mode))
+}
+const boxes = (ui) => findAll(askOf(ui), (node) => node.type === 'input')
+const button = (ui, name) => byClass(askOf(ui), name)[0]
+const posts = () => JSON.parse(JSON.stringify(server.posts.splice(0)))
+
+test('M2: switching to this session only asks about what it saved in the project; certain ones are ticked, likely ones are not', async () => {
+  server.posts.length = 0
+  server.offers = [
+    { ok: true, settled: false, items: [] },
+    { ok: true, settled: true, items: [{ id: 'm1', memory: 'Uses pnpm', certain: true }, { id: 'm2', memory: 'Uses vitest', certain: true }, { id: 'm3', memory: 'Maybe mine', certain: false }] },
+  ]
+  const ui = await mount('m2')
+  await pick(ui, 'session')
+  assert.deepEqual(posts().map(({ url, body }) => [url, body.action, body.mode ?? body.to, body.sessionId]), [
+    ['dsh-mem0/gui/session-scope', 'set', 'session', 'm2'],
+    ['dsh-mem0/gui/session-scope', 'offer', 'session', 'm2'],
+    ['dsh-mem0/gui/session-scope', 'offer', 'session', 'm2'],
+  ], 'asked again while a save was under way')
+  assert.equal(ui.scope().children.join(''), '仅本会话')
+  assert.match(textOf(askOf(ui)), /本会话已在项目里存了 2 条，要一起移到本会话吗？/)
+  assert.match(textOf(askOf(ui)), /pocket-ledger 的其他会话就用不到选中的这 2 条了/)
+  assert.deepEqual(boxes(ui).map((box) => box.props.checked), [true, true, false])
+  assert.equal(byClass(askOf(ui), 'mem0-scope-ask-maybe').length, 1)
+  // Tick the likely one, untick the first.
+  boxes(ui)[2].props.onChange()
+  ui.tick(0)
+  boxes(ui)[0].props.onChange()
+  ui.tick(0)
+  await ui.click(button(ui, 'mem0-primary'))
+  assert.deepEqual(posts().map(({ url, body }) => [url, body]), [['dsh-mem0/gui/memories', { action: 'move-many', ids: ['m2', 'm3'], scope: 'session', sessionId: 'm2' }]])
+  assert.equal(askOf(ui), undefined, 'done: the question closes')
+})
+
+test('M2: nothing to move asks nothing; leaving them in the project moves nothing; only likely ones start unticked', async () => {
+  server.posts.length = 0
+  server.offers = []
+  let ui = await mount('m2-none')
+  await pick(ui, 'session')
+  assert.equal(askOf(ui), undefined)
+  server.offers = [{ ok: true, settled: true, items: [{ id: 'm3', memory: 'Maybe mine', certain: false }] }]
+  ui = await mount('m2-maybe')
+  await pick(ui, 'session')
+  assert.match(textOf(askOf(ui)), /可能来自本会话，要一起移到本会话吗？/)
+  assert.equal(button(ui, 'mem0-primary').props.disabled, true)
+  await ui.click(button(ui, 'mem0-secondary'))
+  assert.equal(askOf(ui), undefined)
+  assert.equal(server.posts.some(({ body }) => body.action === 'move-many'), false)
+})
+
+test('M3: switching back to the project asks to move the session-only ones back; a part that fails is told', async () => {
+  server.posts.length = 0
+  server.offers = []
+  const ui = await mount('m3')
+  await pick(ui, 'session')
+  server.offers = [{ ok: true, settled: true, items: [{ id: 's1', memory: 'Private one', certain: true }] }]
+  await pick(ui, 'project')
+  assert.match(textOf(askOf(ui)), /本会话存了 1 条只在本会话可用的记忆，要一起移回项目吗？/)
+  assert.equal(boxes(ui).length, 0)
+  posts()
+  server.move = () => ({ ok: true, moved: [], skipped: [{ id: 's1', reason: 'not-found' }], failed: [] })
+  await ui.click(button(ui, 'mem0-primary'))
+  assert.deepEqual(posts()[0].body, { action: 'move-many', ids: ['s1'], scope: 'project', sessionId: 'm3' })
+  assert.match(textOf(askOf(ui)), /移了 0 条，1 条没移成/)
+  await ui.click(button(ui, 'mem0-secondary'))
+  assert.equal(askOf(ui), undefined)
+})
+
+test('the menu: what each state offers', () => {
+  const items = (scope, partitions) => client.scopeMenuItems(t, scope, client.scopeChipView(t, scope, partitions)).map((item) => `${item.mode}${item.checked ? '*' : ''}${item.disabled ? '-' : ''}`).join(' ')
+  const base = { available: true, partitions: true, project: { id: 'p1', name: 'x' } }
+  assert.equal(items(base), 'project* global session other-')
+  assert.equal(items({ ...base, mode: 'global' }), 'project global* session other-')
+  assert.equal(items({ ...base, mode: 'session' }), 'project global session* other-')
+  assert.equal(items({ ...base, sessionOnly: false }), 'project* global session- other-', 'server backend')
+  assert.equal(items({ ...base, project: null }), 'project- global* session other-')
+  assert.equal(items({ ...base, project: null, pending: true }), 'project* global session other-')
+  assert.equal(items(base, false), 'project- global* session other-', 'the switch is off')
 })

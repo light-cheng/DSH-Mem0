@@ -20,6 +20,7 @@ window.__ModuleLoader__.load({
     const SETUP_PATH = 'dsh-mem0/gui/setup'
     const PROFILE_PATCH_PATH = 'dsh-mem0/gui/profile-patch'
     const FAILURES_PATH = 'dsh-mem0/gui/failures'
+    const SESSION_SCOPE_PATH = 'dsh-mem0/gui/session-scope'
     const SERVER_PROBE_PATH = 'dsh-mem0/gui/server-probe'
     const SERVER_SETUP_CHECK_PATH = 'dsh-mem0/gui/server-setup-check'
     /** "Ask DSH to diagnose" and "Copy diagnosis" (lib/diagnose-routes.js). */
@@ -872,12 +873,48 @@ window.__ModuleLoader__.load({
       scopePopPartition: 'Partition id: {id}',
       scopePopWhenOn: 'With the switch on: project {name}',
       scopePopGitError: 'git did not answer ({error}); treated as a plain folder',
-      scopeChipPendingHint: 'Partition by project is on. This conversation\'s project is identified at its next turn; until then new memories go to global. Click to turn the switch off. Applies from the next turn; the same switch is in Mem0 settings.',
+      scopeChipPendingHint: 'This conversation\'s project is identified at its next turn; until then new memories go to global. Click to choose another place for this conversation.',
       dshDefaultWorkspace: 'DSH default workspace',
-      scopeChipOnHint: 'Partition by project is on: new memories from this conversation stay in its project, and recall reads this project, this session and global. Click to turn it off (new memories then go to global). Applies from the next turn; the same switch is in Mem0 settings.',
-      scopeChipOnNoProjectHint: 'Partition by project is on, but this conversation is not in a project folder, so its new memories go to global. Click to turn the switch off. Applies from the next turn; the same switch is in Mem0 settings.',
-      scopeChipOffHint: 'Partition by project is off: new memories go to global, and recall reads only global and this session. Project memories are kept and come back when you turn it on. Click to turn it on. Applies from the next turn; the same switch is in Mem0 settings.',
-      scopeChipSaveFailed: 'Could not change the switch; open Mem0 settings to change it there.',
+      scopeChipOnHint: 'New memories from this conversation stay in its project; recall reads this project, this session and global. Click to choose another place for this conversation.',
+      scopeChipOnNoProjectHint: 'This conversation is not in a project folder, so its new memories go to global. Click to choose another place for this conversation.',
+      scopeChipOffHint: 'Partition by project is off in Mem0 settings: new memories go to global, and recall reads only global and this session. Click to choose another place for this conversation.',
+      scopeChipSaveFailed: 'Could not change where this session\'s memories go.',
+      scopeChipSession: 'This session',
+      scopeChipAriaSession: 'this session only',
+      scopeChipSessionHint: 'Only this session can use its new memories; recall reads this session and global, not the project. Click to change.',
+      scopeChipGlobalHint: 'Chosen for this conversation: its new memories go to global. Recall is unchanged. Click to change.',
+      scopePopSession: 'This session only',
+      scopeBasis_chosen: 'chosen for this session',
+      scopeMenuTitle: 'Where this session’s new memories go',
+      scopeMenuProjectDesc: 'Other sessions in this project can use them.',
+      scopeMenuProjectNone: 'This session is not in a project folder.',
+      scopeMenuProjectOff: '“Partition by project” is off in Mem0 settings.',
+      scopeMenuProjectPending: 'Identified at the next turn.',
+      scopeMenuGlobalDesc: 'Sessions in every project can use them.',
+      scopeMenuSession: 'This session only',
+      scopeMenuSessionDesc: 'Still remembered, but only this session can use them.',
+      scopeMenuSessionLocal: 'Needs the local memory store.',
+      scopeMenuOther: 'Another project…',
+      scopeMenuOtherDesc: 'Coming later.',
+      scopeMenuFoot: 'Applies to this session only, from the next turn.',
+      scopeAskWaiting: 'Waiting for this session’s last save to finish…',
+      scopeAskMove: 'This session has saved {count} memories in the project. Move them to this session too?',
+      scopeAskMoveOne: 'This session has saved 1 memory in the project. Move it to this session too?',
+      scopeAskMaybe: 'Some project memories may come from this session. Move them to this session too?',
+      scopeAskMaybeTag: 'may be from this session',
+      scopeAskMoveBody: 'Other {name} sessions will no longer use the {count} selected.',
+      scopeAskBack: 'This session has {count} memories that only it can use. Move them back to the project too?',
+      scopeAskBackOne: 'This session has 1 memory that only it can use. Move it back to the project too?',
+      scopeAskBackBody: 'Other {name} sessions will be able to use these {count}. Only what this session saved is moved; existing project memories stay as they are.',
+      scopeAskProject: 'project',
+      scopeAskLeave: 'Leave in project',
+      scopeAskMoveYes: 'Move them too',
+      scopeAskKeep: 'Keep in this session',
+      scopeAskBackYes: 'Move them back',
+      scopeAskMoving: 'Moving…',
+      scopeAskPartial: 'Moved {moved}; {rest} could not be moved.',
+      scopeAskFailed: 'Could not check or move this session’s memories: {error}',
+      scopeAskClose: 'Close',
 
       activityAsyncHint: 'Platform extraction runs in the background. Queued memories can take a few seconds before they appear in the list below.',
       memoryBrowserTitle: 'Memory library',
@@ -1957,12 +1994,48 @@ window.__ModuleLoader__.load({
       scopePopPartition: '分区 id：{id}',
       scopePopWhenOn: '开启后：项目 {name}',
       scopePopGitError: 'git 没有响应（{error}），按普通文件夹处理',
-      scopeChipPendingHint: '「按项目分区」已开启。这个对话的项目会在下一轮识别出来，在那之前新记忆写进全局。点击关闭这个开关。从下一轮开始生效；Mem0 设置里是同一个开关。',
+      scopeChipPendingHint: '这个会话的项目会在下一轮识别出来，在那之前新记忆存进全局。点击可以给这个会话换地方。',
       dshDefaultWorkspace: 'DSH 默认工作区',
-      scopeChipOnHint: '「按项目分区」已开启：这个对话产生的新记忆只存在它所在的项目，召回时读取这个项目、本会话和全局的记忆。点击关闭（关闭后新记忆写进全局）。从下一轮开始生效；Mem0 设置里是同一个开关。',
-      scopeChipOnNoProjectHint: '「按项目分区」已开启，但这个对话不在项目文件夹里，新记忆写进全局。点击关闭这个开关。从下一轮开始生效；Mem0 设置里是同一个开关。',
-      scopeChipOffHint: '「按项目分区」已关闭：新记忆一律写进全局，召回只读全局和本会话。已有的项目记忆保留，重新开启后照常能用。点击开启。从下一轮开始生效；Mem0 设置里是同一个开关。',
-      scopeChipSaveFailed: '没能切换开关，请到 Mem0 设置里修改。',
+      scopeChipOnHint: '这个会话的新记忆存在它所在的项目，召回时读取这个项目、本会话和全局的记忆。点击可以给这个会话换地方。',
+      scopeChipOnNoProjectHint: '这个会话不在项目文件夹里，新记忆存进全局。点击可以给这个会话换地方。',
+      scopeChipOffHint: 'Mem0 设置里的「按项目分区」已关闭：新记忆存进全局，召回只读全局和本会话。点击可以给这个会话换地方。',
+      scopeChipSaveFailed: '没能切换这个会话的记忆存放位置。',
+      scopeChipSession: '仅本会话',
+      scopeChipAriaSession: '仅本会话',
+      scopeChipSessionHint: '新记忆只有这个会话能用到；召回时读本会话和全局，不读项目。点击可以更改。',
+      scopeChipGlobalHint: '这个会话选了全局：新记忆存进全局，召回范围不变。点击可以更改。',
+      scopePopSession: '仅本会话',
+      scopeBasis_chosen: '给这个会话选的',
+      scopeMenuTitle: '这个会话的新记忆存到哪里',
+      scopeMenuProjectDesc: '这个项目的其他会话也能用到。',
+      scopeMenuProjectNone: '这个会话不在项目文件夹里。',
+      scopeMenuProjectOff: 'Mem0 设置里关闭了「按项目分区」。',
+      scopeMenuProjectPending: '下一轮识别出项目。',
+      scopeMenuGlobalDesc: '所有项目的会话都能用到。',
+      scopeMenuSession: '仅本会话',
+      scopeMenuSessionDesc: '照常记，但只有这个会话能用到。',
+      scopeMenuSessionLocal: '只有本地记忆库支持。',
+      scopeMenuOther: '归到其他项目…',
+      scopeMenuOtherDesc: '以后支持。',
+      scopeMenuFoot: '只对当前会话生效，从下一轮开始。',
+      scopeAskWaiting: '正在等本会话上一轮保存完…',
+      scopeAskMove: '本会话已在项目里存了 {count} 条，要一起移到本会话吗？',
+      scopeAskMoveOne: '本会话已在项目里存了 1 条，要一起移到本会话吗？',
+      scopeAskMaybe: '项目里有些记忆可能来自本会话，要一起移到本会话吗？',
+      scopeAskMaybeTag: '可能来自本会话',
+      scopeAskMoveBody: '移走后，{name} 的其他会话就用不到选中的这 {count} 条了。',
+      scopeAskBack: '本会话存了 {count} 条只在本会话可用的记忆，要一起移回项目吗？',
+      scopeAskBackOne: '本会话存了 1 条只在本会话可用的记忆，要一起移回项目吗？',
+      scopeAskBackBody: '移回后，{name} 的其他会话也能用到这 {count} 条。只移本会话存的，不动项目里原有的记忆。',
+      scopeAskProject: '这个项目',
+      scopeAskLeave: '留在项目里',
+      scopeAskMoveYes: '一起移',
+      scopeAskKeep: '留在本会话',
+      scopeAskBackYes: '一起移回',
+      scopeAskMoving: '正在移…',
+      scopeAskPartial: '移了 {moved} 条，{rest} 条没移成。',
+      scopeAskFailed: '没能查看或移动本会话的记忆：{error}',
+      scopeAskClose: '关闭',
 
       activityAsyncHint: 'Platform 的事实抽取在后台进行；显示“后台抽取中”时，稍等几秒再刷新最近记忆。',
       memoryBrowserTitle: '记忆库',
@@ -2321,6 +2394,24 @@ window.__ModuleLoader__.load({
       .mem0-scope{display:inline-flex;align-items:center;margin-left:4px;border:1px solid var(--dsw-alias-border-l1);border-radius:999px;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:10.5px;line-height:1.4;padding:0 6px;cursor:pointer;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;min-width:0}
       .mem0-scope:hover{color:var(--dsw-alias-label-secondary)}
       .mem0-scope:disabled{opacity:.6;cursor:default}
+      .mem0-scope::after{content:'▾';margin-left:3px;font-size:11px;line-height:1}
+      .mem0-scope[aria-expanded=true]{border-color:var(--dsw-alias-border-l3);color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2)}
+      .mem0-scope-menu{position:fixed;z-index:1000;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l2);border-radius:11px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 8px 30px rgba(0,0,0,.2);padding:6px;font-size:12px;line-height:1.45;color:var(--dsw-alias-label-secondary)}
+      .mem0-scope-menu-head{padding:6px 10px 4px;font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-scope-item{display:flex;gap:9px;width:100%;box-sizing:border-box;text-align:left;border:0;background:transparent;border-radius:7px;padding:7px 10px;font:inherit;color:inherit;cursor:pointer}
+      .mem0-scope-item:hover:not([aria-disabled=true]),.mem0-scope-item:focus-visible{background:var(--dsw-alias-interactive-bg-hover,var(--dsw-alias-bg-layer-2));outline:none}
+      .mem0-scope-item[aria-disabled=true]{opacity:.45;cursor:default}
+      .mem0-scope-item-check{width:12px;flex:none;font-weight:700;color:var(--dsw-alias-brand-primary)}
+      .mem0-scope-item b{display:block;font-weight:600;color:var(--dsw-alias-label-primary);word-break:break-word}
+      .mem0-scope-menu-foot{border-top:1px solid var(--dsw-alias-border-l1);margin-top:4px;padding:8px 10px 5px;font-size:11px;color:var(--dsw-alias-label-tertiary)}
+      .mem0-scope-ask{padding:14px;display:flex;flex-direction:column;gap:10px;max-height:min(460px,calc(100vh - 80px))}
+      .mem0-scope-ask h4{margin:0;font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary);line-height:1.5}
+      .mem0-scope-ask ul{margin:0;padding:8px 10px;list-style:none;background:var(--dsw-alias-bg-layer-2);border-radius:8px;display:flex;flex-direction:column;gap:5px;min-height:0;overflow:auto}
+      .mem0-scope-ask li{display:flex;gap:7px;min-width:0}
+      .mem0-scope-ask li label{display:flex;align-items:center;gap:7px;min-width:0;flex:1;cursor:pointer}
+      .mem0-scope-ask-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mem0-scope-ask-maybe{flex:none;font-size:11px;color:var(--dsw-alias-label-tertiary)}
+      .mem0-scope-ask p{margin:0;font-size:11px;color:var(--dsw-alias-label-tertiary)}
       /* Layout only: the status wrap and the partition chip side by side; no events. */
       .mem0-dock-group{display:inline-flex;max-width:100%}
       .mem0-dock-wrap{position:relative;display:inline-flex;max-width:100%}
@@ -4214,6 +4305,16 @@ window.__ModuleLoader__.load({
       const projectName = scope.project?.name ? String(scope.project.name).replace(/\s+/g, ' ').trim().slice(0, 40) : ''
       const name = on ? projectName : ''
       const global = (hint, kind) => ({ on, label: t('scopeChipGlobal'), ariaLabel: template(t('scopeChipAria'), { where: t('scopeChipAriaGlobal') }), hint, kind })
+      const mode = scope.mode === 'session' || scope.mode === 'global' ? scope.mode : 'project'
+      // Chosen for this session (the chip's menu), whatever the switch says.
+      if (mode === 'session') {
+        const label = t('scopeChipSession')
+        return { on, mode, kind: 'session', label, long: label, hint: t('scopeChipSessionHint'), ariaLabel: template(t('scopeChipAria'), { where: t('scopeChipAriaSession') }), lines: [t('scopePopSession'), template(t('scopePopBasis'), { basis: t('scopeBasis_chosen') })] }
+      }
+      if (mode === 'global') {
+        const chosen = global(t('scopeChipGlobalHint'), 'global')
+        return { ...chosen, mode, long: chosen.label, lines: [t('scopePopGlobal'), template(t('scopePopBasis'), { basis: t('scopeBasis_chosen') }), template(t('scopePopPartition'), { id: 'global' })] }
+      }
       let view
       if (!on) view = global(t('scopeChipOffHint'), 'global')
       // Switched on before DSH reported the session: named at its next turn;
@@ -4223,7 +4324,7 @@ window.__ModuleLoader__.load({
       else view = { on, label: t('scopeChipProject'), ariaLabel: template(t('scopeChipAria'), { where: template(t('scopeChipAriaProject'), { name }) }), hint: t('scopeChipOnHint'), kind: 'project' }
       // "Project pocket-ledger" when the status bar shows details.
       const long = name ? template(t('scopeChipLong'), { name }) : view.label
-      return { ...view, long, lines: scopeDetailLines(t, scope, { on, name, projectName, kind: view.kind }) }
+      return { ...view, mode, long, lines: scopeDetailLines(t, scope, { on, name, projectName, kind: view.kind }) }
     }
 
     const SCOPE_BASIS_KEYS = { 'git-origin': 'scopeBasis_gitOrigin', 'git-root': 'scopeBasis_gitRoot', folder: 'scopeBasis_folder', 'default-workspace': 'scopeBasis_defaultWorkspace', home: 'scopeBasis_home', none: 'scopeBasis_none' }
@@ -4269,13 +4370,114 @@ window.__ModuleLoader__.load({
     let scopeTipCounter = 0
 
     /**
-     * The scope chip: "Project" or "Global" for where new memories go; hover
-     * or focus shows how that was decided; a click flips the switch (same
-     * config as the settings page). DSH's `conversation.composer.dock` slot
-     * takes plain React entries (no chip, tooltip or details props), so the
-     * panel is the plugin's own, fixed-positioned like the dock's.
+     * The chip's menu: where this session's new memories go. `checked` is
+     * where they go now; a disabled item says why. Pure.
      */
-    function ScopeChip({ ctx, t, scope, details = false }) {
+    function scopeMenuItems(t, scope, view) {
+      const name = scope?.project?.name ? String(scope.project.name).replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+      const current = view.kind === 'pending' ? 'project' : view.kind
+      const why = !view.on ? t('scopeMenuProjectOff') : name ? '' : scope?.pending ? t('scopeMenuProjectPending') : t('scopeMenuProjectNone')
+      const item = (mode, label, desc, disabled = false) => ({ mode, label, desc, disabled, checked: current === mode })
+      return [
+        item('project', name ? template(t('scopeChipLong'), { name }) : t('scopeChipProject'), why || t('scopeMenuProjectDesc'), Boolean(why) && !(view.on && scope?.pending)),
+        item('global', t('scopeChipGlobal'), t('scopeMenuGlobalDesc')),
+        item('session', t('scopeMenuSession'), scope?.sessionOnly === false ? t('scopeMenuSessionLocal') : t('scopeMenuSessionDesc'), scope?.sessionOnly === false),
+        item('other', t('scopeMenuOther'), t('scopeMenuOtherDesc'), true),
+      ]
+    }
+
+    /** A box above the chip, fixed from its rect (host containers clip overflow). */
+    function ScopeBox({ at, boxRef, children, ...props }) {
+      const own = useRef(null)
+      const ref = boxRef ?? own
+      // A transformed host ancestor moves `position: fixed`; shift it back.
+      useLayoutEffect(() => {
+        const element = ref.current
+        if (!element) return
+        const rect = element.getBoundingClientRect()
+        const dx = rect.left - at.left
+        const dy = rect.bottom - (window.innerHeight - at.bottom)
+        if (Math.abs(dx) > 1) element.style.left = `${at.left - dx}px`
+        if (Math.abs(dy) > 1) element.style.bottom = `${at.bottom + dy}px`
+      }, [at])
+      return h('div', { ...props, ref, style: { left: `${at.left}px`, bottom: `${at.bottom}px`, [at.fit ? 'maxWidth' : 'width']: `${at.width}px` } }, children)
+    }
+
+    function scopeBoxAt(element, wanted, fit = false) {
+      const rect = element.getBoundingClientRect()
+      const width = Math.min(wanted, window.innerWidth - 16)
+      return {
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+        bottom: Math.max(8, window.innerHeight - rect.top + 6),
+        width,
+        fit,
+      }
+    }
+
+    /** "Move them too?" after a switch to this session only (or back to the project). */
+    function ScopeAsk({ t, ask, on }) {
+      const back = ask.to === 'project'
+      if (ask.phase === 'waiting') return h('p', { role: 'status' }, t('scopeAskWaiting'))
+      if (ask.phase === 'error' || ask.phase === 'partial') {
+        return h(
+          React.Fragment,
+          null,
+          h('p', { role: 'alert' }, ask.phase === 'error' ? template(t('scopeAskFailed'), { error: ask.error }) : template(t('scopeAskPartial'), ask)),
+          h('div', { className: 'mem0-modal-actions' }, h('button', { type: 'button', className: 'mem0-secondary', onClick: on.close }, t('scopeAskClose'))),
+        )
+      }
+      const certain = ask.items.filter((item) => item.certain).length
+      const count = ask.items.filter((item) => ask.picked[item.id]).length
+      const name = ask.name || t('scopeAskProject')
+      const title = back
+        ? template(t(certain === 1 ? 'scopeAskBackOne' : 'scopeAskBack'), { count: certain })
+        : certain === 0
+          ? t('scopeAskMaybe')
+          : template(t(certain === 1 ? 'scopeAskMoveOne' : 'scopeAskMove'), { count: certain })
+      const moving = ask.phase === 'moving'
+      return h(
+        React.Fragment,
+        null,
+        h('h4', null, title),
+        h(
+          'ul',
+          null,
+          ask.items.map((item) =>
+            h(
+              'li',
+              { key: item.id },
+              back
+                ? h('span', { className: 'mem0-scope-ask-text', title: item.memory }, `· ${item.memory}`)
+                : h(
+                    'label',
+                    null,
+                    h('input', { type: 'checkbox', checked: Boolean(ask.picked[item.id]), disabled: moving, onChange: () => on.toggle(item.id) }),
+                    h('span', { className: 'mem0-scope-ask-text', title: item.memory }, item.memory),
+                    item.certain ? null : h('span', { className: 'mem0-scope-ask-maybe' }, t('scopeAskMaybeTag')),
+                  ),
+            ),
+          ),
+        ),
+        h('p', null, template(t(back ? 'scopeAskBackBody' : 'scopeAskMoveBody'), { name, count })),
+        h(
+          'div',
+          { className: 'mem0-modal-actions' },
+          h('button', { type: 'button', className: 'mem0-secondary', disabled: moving, onClick: on.close }, t(back ? 'scopeAskKeep' : 'scopeAskLeave')),
+          h('button', { type: 'button', className: 'mem0-primary', autoFocus: true, disabled: moving || count === 0, onClick: on.move }, t(moving ? 'scopeAskMoving' : back ? 'scopeAskBackYes' : 'scopeAskMoveYes')),
+        ),
+      )
+    }
+
+    const SCOPE_MOVE_CHUNK = 200
+
+    /**
+     * The scope chip: "Project", "Global" or "This session" for where this
+     * session's new memories go; hover or focus shows how that was decided;
+     * a click opens the menu. DSH's `conversation.composer.dock` slot takes
+     * plain React entries (no chip, tooltip or details props), so the panels
+     * are the plugin's own, fixed-positioned like the dock's.
+     */
+    function ScopeChip({ ctx, t, scope, details = false, sessionId }) {
       const form = useMemo(() => {
         try {
           return ctx.configForms?.get?.(ENTRY_ID) ?? null
@@ -4285,69 +4487,144 @@ window.__ModuleLoader__.load({
       }, [ctx])
       const [partitions, setPartitions] = useState(() => formPartitions(form))
       const [busy, setBusy] = useState(false)
-      const [failed, setFailed] = useState(false)
-      // Hover / keyboard-focus panel with the details (fixed, from the chip's
-      // rect, like the dock's failure panel: host containers clip overflow).
+      const [failed, setFailed] = useState('')
+      // The choice just made, until the server's next report says the same.
+      const [chosen, setChosen] = useState(null)
       const [tip, setTip] = useState(null)
-      const tipRef = useRef(null)
+      const [menu, setMenu] = useState(null)
+      const [ask, setAsk] = useState(null)
+      const buttonRef = useRef(null)
+      const boxRef = useRef(null)
+      // The question on show; an older one's answers are dropped.
+      const turn = useRef(0)
       const tipId = useMemo(() => `mem0-scope-tip-${++scopeTipCounter}`, [])
-      useLayoutEffect(() => {
-        const element = tipRef.current
-        if (!tip || !element) return
-        const rect = element.getBoundingClientRect()
-        const dx = rect.left - tip.left
-        const dy = rect.bottom - (window.innerHeight - tip.bottom)
-        if (Math.abs(dx) > 1) element.style.left = `${tip.left - dx}px`
-        if (Math.abs(dy) > 1) element.style.bottom = `${tip.bottom + dy}px`
-      }, [tip])
       useEffect(() => {
-        if (!tip) return undefined
+        if (chosen && scope?.mode === chosen) setChosen(null)
+      }, [chosen, scope?.mode])
+      useEffect(() => () => { turn.current += 1 }, [])
+      const closeAsk = () => {
+        turn.current += 1
+        setAsk(null)
+      }
+      const moving = ask?.phase === 'moving'
+      useEffect(() => {
+        if (!tip && !menu && !ask) return undefined
         const onKey = (event) => {
-          if (event.key === 'Escape') setTip(null)
+          if (event.key !== 'Escape') return
+          setTip(null)
+          if (menu) buttonRef.current?.focus?.()
+          setMenu(null)
+          if (!moving) closeAsk()
+        }
+        const outside = (event) => {
+          if (!boxRef.current?.contains?.(event.target) && !buttonRef.current?.contains?.(event.target)) setMenu(null)
         }
         document.addEventListener('keydown', onKey)
-        return () => document.removeEventListener('keydown', onKey)
-      }, [tip])
+        if (menu) document.addEventListener('mousedown', outside)
+        return () => {
+          document.removeEventListener('keydown', onKey)
+          document.removeEventListener('mousedown', outside)
+        }
+      }, [tip, menu, ask, moving])
+      useEffect(() => {
+        if (menu) (boxRef.current?.querySelector?.('[aria-checked=true]') ?? boxRef.current?.querySelector?.('[role=menuitemradio]'))?.focus?.()
+      }, [menu])
       useEffect(() => {
         if (!form?.subscribe) return undefined
         setPartitions(formPartitions(form))
         return form.subscribe(() => setPartitions(formPartitions(form)))
       }, [form])
-      const view = scopeChipView(t, scope, partitions)
+      const shown = chosen && scope ? { ...scope, mode: chosen } : scope
+      const view = scopeChipView(t, shown, partitions)
       if (!view) return null
-      const flip = async () => {
-        if (busy) return
-        setFailed(false)
-        const openSettings = () => {
-          try {
-            ctx.get('pluginNavigation')?.openBundle?.(PKG)
-          } catch {
-            // Navigation is optional.
-          }
+
+      const post = (path, body) => fetchJson(path, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const anchor = () => scopeBoxAt(buttonRef.current, 372)
+
+      /** Ask about what this session wrote, once its saves under way are done. */
+      const offer = async (to) => {
+        const mine = ++turn.current
+        const base = { to, at: anchor(), name: shown?.project?.name ? String(shown.project.name).slice(0, 40) : '' }
+        const waiting = setTimeout(() => {
+          if (turn.current === mine) setAsk({ ...base, phase: 'waiting' })
+        }, 500)
+        try {
+          let out
+          do out = await post(SESSION_SCOPE_PATH, { action: 'offer', sessionId, to })
+          while (out?.ok && !out.settled && turn.current === mine)
+          if (turn.current !== mine) return
+          if (!out?.ok) throw new Error(out?.error ?? '')
+          const items = Array.isArray(out.items) ? out.items : []
+          const picked = {}
+          for (const item of items) if (item.certain) picked[item.id] = true
+          setAsk(items.length > 0 ? { ...base, phase: 'ask', items, picked } : null)
+        } catch (error) {
+          if (turn.current === mine) setAsk({ ...base, phase: 'error', error: error.message })
+        } finally {
+          clearTimeout(waiting)
         }
-        if (!form?.mutate || !form.getSnapshot) return openSettings()
+      }
+
+      const choose = async (mode) => {
+        setMenu(null)
+        if (busy || mode === view.kind) return
+        const from = view.kind
+        closeAsk()
+        setFailed('')
         setBusy(true)
         try {
-          const snapshot = form.getSnapshot()
-          if (snapshot?.status !== 'ready' || snapshot.writable === false) return openSettings()
-          const accepted = await form.mutate([{ op: 'set', path: ['projectPartitions'], value: !view.on }], snapshot.revision)
-          if (!accepted) setFailed(true)
-        } catch {
-          setFailed(true)
+          const out = await post(SESSION_SCOPE_PATH, { action: 'set', sessionId, mode })
+          if (!out?.ok) throw new Error(out?.error ?? '')
+          setChosen(mode)
+          if (mode === 'session') void offer('session')
+          else if (mode === 'project' && from === 'session') void offer('project')
+        } catch (error) {
+          setFailed(`${t('scopeChipSaveFailed')} ${error.message}`)
+          setTip(scopeBoxAt(buttonRef.current, 360, true))
         } finally {
           setBusy(false)
         }
       }
-      const show = (event) => {
-        const rect = event.currentTarget.getBoundingClientRect()
-        const width = Math.min(360, window.innerWidth - 16)
-        setTip({
-          left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
-          bottom: Math.max(8, window.innerHeight - rect.top + 6),
-          width,
-        })
+
+      const move = async () => {
+        const mine = turn.current
+        const ids = ask.items.filter((item) => ask.picked[item.id]).map((item) => item.id)
+        setAsk({ ...ask, phase: 'moving' })
+        try {
+          let moved = 0
+          for (let start = 0; start < ids.length; start += SCOPE_MOVE_CHUNK) {
+            const out = await post(MEMORIES_PATH, { action: 'move-many', ids: ids.slice(start, start + SCOPE_MOVE_CHUNK), scope: ask.to, sessionId })
+            if (!out?.ok) throw new Error(out?.error ?? '')
+            moved += out.moved.length
+          }
+          if (turn.current !== mine) return
+          if (moved === ids.length) closeAsk()
+          else setAsk({ ...ask, phase: 'partial', moved, rest: ids.length - moved })
+        } catch (error) {
+          if (turn.current === mine) setAsk({ ...ask, phase: 'error', error: error.message })
+        }
+      }
+
+      const show = () => {
+        if (!menu && !ask) setTip(scopeBoxAt(buttonRef.current, 360, true))
       }
       const hide = () => setTip(null)
+      const openMenu = () => {
+        if (!sessionId || moving) return
+        setTip(null)
+        setFailed('')
+        closeAsk()
+        setMenu(menu ? null : scopeBoxAt(buttonRef.current, 332))
+      }
+      const onMenuKey = (event) => {
+        const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+        if (event.key === 'Tab') setMenu(null)
+        if (!step) return
+        event.preventDefault()
+        const nodes = [...(boxRef.current?.querySelectorAll?.('[role=menuitemradio]') ?? [])]
+        const at = nodes.indexOf(document.activeElement)
+        nodes[(at + step + nodes.length) % nodes.length]?.focus()
+      }
       return h(
         React.Fragment,
         null,
@@ -4356,9 +4633,11 @@ window.__ModuleLoader__.load({
           {
             type: 'button',
             className: 'mem0-scope',
+            ref: buttonRef,
             'data-scope-kind': view.kind,
-            'aria-pressed': view.on,
-            // The chip says only "Project" / "Global"; its accessible name is whole.
+            'aria-haspopup': 'menu',
+            'aria-expanded': Boolean(menu),
+            // The chip says one word; its accessible name is whole.
             'aria-label': view.ariaLabel,
             'aria-describedby': tip ? tipId : undefined,
             disabled: busy,
@@ -4366,24 +4645,60 @@ window.__ModuleLoader__.load({
             onMouseLeave: hide,
             onFocus: show,
             onBlur: hide,
-            onClick: () => void flip(),
+            onClick: openMenu,
           },
           details ? view.long : view.label,
         ),
-        tip
+        tip && !menu && !ask
           ? h(
-              'div',
-              {
-                className: 'mem0-dock-pop mem0-scope-pop',
-                role: 'tooltip',
-                id: tipId,
-                ref: tipRef,
-                style: { left: `${tip.left}px`, bottom: `${tip.bottom}px`, maxWidth: `${tip.width}px` },
-              },
+              ScopeBox,
+              { at: tip, className: 'mem0-dock-pop mem0-scope-pop', role: 'tooltip', id: tipId },
               h('div', { className: 'mem0-scope-pop-title' }, t('scopePopTitle')),
               view.lines.map((line, index) => h('div', { className: 'mem0-dock-pop-line', key: index }, line)),
               h('div', { className: 'mem0-scope-pop-hint' }, view.hint),
-              failed ? h('div', { className: 'mem0-scope-pop-failed' }, t('scopeChipSaveFailed')) : null,
+              failed ? h('div', { className: 'mem0-scope-pop-failed' }, failed) : null,
+            )
+          : null,
+        menu
+          ? h(
+              ScopeBox,
+              { at: menu, boxRef, className: 'mem0-scope-menu', role: 'menu', 'aria-label': t('scopeMenuTitle'), onKeyDown: onMenuKey },
+              h('div', { className: 'mem0-scope-menu-head' }, t('scopeMenuTitle')),
+              scopeMenuItems(t, shown, view).map((item) =>
+                h(
+                  'button',
+                  {
+                    key: item.mode,
+                    type: 'button',
+                    className: 'mem0-scope-item',
+                    role: 'menuitemradio',
+                    'aria-checked': item.checked,
+                    'aria-disabled': item.disabled || undefined,
+                    'data-scope-mode': item.mode,
+                    onClick: () => {
+                      if (!item.disabled) void choose(item.mode)
+                    },
+                  },
+                  h('span', { className: 'mem0-scope-item-check', 'aria-hidden': true }, item.checked ? '✓' : ''),
+                  h('span', null, h('b', null, item.label), item.desc),
+                ),
+              ),
+              h('div', { className: 'mem0-scope-menu-foot' }, t('scopeMenuFoot')),
+            )
+          : null,
+        ask
+          ? h(
+              ScopeBox,
+              { at: ask.at, className: 'mem0-scope-menu mem0-scope-ask', role: 'dialog', 'aria-label': t('scopePopTitle') },
+              h(ScopeAsk, {
+                t,
+                ask,
+                on: {
+                  close: closeAsk,
+                  move: () => void move(),
+                  toggle: (id) => setAsk((current) => (current ? { ...current, picked: { ...current.picked, [id]: !current.picked[id] } } : current)),
+                },
+              }),
             )
           : null,
       )
@@ -4588,7 +4903,7 @@ window.__ModuleLoader__.load({
               })
             : null,
         ),
-        h(ScopeChip, { ctx, t, scope: data?.memoryScope ?? null, details }),
+        h(ScopeChip, { key: String(sessionId ?? ''), ctx, t, scope: data?.memoryScope ?? null, details, sessionId }),
       )
     }
 
@@ -11029,6 +11344,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })
