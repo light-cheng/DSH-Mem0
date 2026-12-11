@@ -58,9 +58,12 @@ function textOf(node) {
 const titleOf = (t, kind, rows, tree = null) => textOf(find(render(client.BatchDialog({ t, dialog: { kind, rows, projectId: '' }, tree, onCancel() {}, onConfirm() {}, onPickProject() {} })), (node) => node.type === 'h3'))
 const rowsOf = (...deletable) => deletable.map((value, i) => ({ id: `r${i}`, memory: `memory ${i}`, scope: 'global', deletable: value }))
 
-function tempDir(t) {
+function tempDir(t, close = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-names-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(() => {
+    close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
   return dir
 }
 
@@ -129,9 +132,10 @@ test('session titles: a secret is redacted, a broken or unwritable file does not
 })
 
 test('routes: the tree, the list and the details of a gone session show the remembered title', async (t) => {
-  const dir = tempDir(t)
-  const store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite') }).open()
-  t.after(() => store.close())
+  let store
+  // Close before the folder goes: Windows cannot remove an open file.
+  const dir = tempDir(t, () => store?.close())
+  store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite') }).open()
   const [id] = store.insert([{ id: 'm1', text: 'Fact', hash: 'h', vector: [1, 0, 0], embedModel: 'e', scope: 'session', sessionId: GONE, payload: { user_id: USER, source: 'dsh', created_at: newest, updated_at: newest } }])
   const filePath = path.join(dir, SESSION_TITLES_FILE)
   await new SessionTitles({ ctx: dsh({ [GONE]: 'Trip plan' }), filePath, logger: quiet }).read([GONE])
