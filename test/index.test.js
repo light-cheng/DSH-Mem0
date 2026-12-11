@@ -117,6 +117,19 @@ test('the default config registers tools, guidance, summary section, recall and 
   assert.equal(ctx.listeners.get('session/event')?.length, 1)
 })
 
+test('progressiveTools is off by default and registers the four memory_* tools only when on', async (t) => {
+  blockNetwork(t)
+  const off = fakeContext()
+  t.after(() => off.close())
+  await apply(off, PLATFORM)
+  assert.equal(off.tools.registered.some((name) => name.startsWith('memory_')), false, 'default: not registered, no tokens')
+  const on = fakeContext()
+  t.after(() => on.close())
+  await apply(on, { ...PLATFORM, progressiveTools: true })
+  assert.deepEqual(on.tools.registered.filter((name) => name.startsWith('memory_')).sort(), ['memory_ls', 'memory_read', 'memory_search', 'memory_tree'])
+  assert.ok(on.tools.registered.includes('mem0_search'), 'the mem0_* tools stay')
+})
+
 test('config composition: recall without capture still subscribes to turn events (I1)', async (t) => {
   blockNetwork(t)
   const ctx = fakeContext()

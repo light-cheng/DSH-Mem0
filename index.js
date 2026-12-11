@@ -24,6 +24,7 @@ import { MaintenanceState } from './lib/maintenance-state.js'
 import { FailureHistory } from './lib/failure-history.js'
 import { CONFIG_FINGERPRINT_FILE, ConfigGuard, describeConfigWarning } from './lib/config-guard.js'
 import { createMem0Tools } from './lib/tools.js'
+import { createProgressiveTools } from './lib/progressive-tools.js'
 import { registerGuiRoutes } from './lib/gui-routes.js'
 import { createDiagnoseGate, DIAGNOSE_SESSIONS_FILE, DiagnoseSessions, isDiagnoseSession } from './lib/diagnose-sessions.js'
 import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-routes.js'
@@ -361,6 +362,16 @@ export async function apply(ctx, rawConfig) {
       for (const dispose of disposers) dispose()
     }
   }, 'dsh-mem0: tools')
+  // Opt-in (config `progressiveTools`): memory_search / memory_ls / memory_tree / memory_read.
+  if (config.progressiveTools) {
+    const progressiveTools = createProgressiveTools(client, config, { projects: toolProjects })
+    ctx.effect(() => {
+      const disposers = progressiveTools.map((tool) => ctx.tools.register(tool))
+      return () => {
+        for (const dispose of disposers) dispose()
+      }
+    }, 'dsh-mem0: progressive tools')
+  }
   // mem0_check and mem0_setting_set: diagnosis sessions only (DSH's
   // step-time `when`; execute refuses elsewhere too). The setting tool
   // always asks (the gate below).

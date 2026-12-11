@@ -486,6 +486,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `hybridSearch` | `true` | 本地后端：召回时也按原词匹配（函数名、文件名、错误码等，用 SQLite FTS5），命中的记忆排得更靠前；`false` 只用向量相似度。`mem0_status` 会展示状态（`hybrid search: ready` / `unavailable` / `disabled`）。见 [docs/hybrid-search.md](docs/hybrid-search.md) |
 | `reranker` | `{ enabled: false }` | 本地后端：可选的二阶段精排（`enabled`、`provider`：`openai` / `cohere` / `vllm` / `omlx`、`baseUrl`、`model`、`apiKeyRef`、`apiKey`、`timeoutMs` 默认 `5000`），可配在 `oss.json` 或 profile 中。见[可选 Rerank 精排](#optional-reranker) |
 | `linkedRecall` | `true` | 本地后端：召回时利用 `memory_links` 在 token 预算内拉入 1-hop 关联记忆，并对语义接近的关联对里较新的那条加权；`false` 表示召回时忽略关联 |
+| `progressiveTools` | `false` | 额外注册实验性的 `memory_search` / `memory_ls` / `memory_tree` / `memory_read` 工具（见 [渐进式检索工具](#渐进式检索工具实验性默认关闭)）；只能在配置文件里改 |
 | `projectRecallBoost` | `1.1` | 当前项目和会话记忆的召回分数系数，1–2（本地与自建 server 后端） |
 | `hygieneIntervalDays` | `7` | 巡检间隔天数，1–90 |
 | `hygienePartitionThreshold` | `20` | 某个分区新增记忆累计达到该条数时触发一次只看该分区近期条目的轻量巡检，0–500（`0` 表示关闭；仍受首次手动确认前只预览的保护） |
@@ -552,6 +553,25 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 | `mem0_profile_get` | 读取可编辑的记忆摘要 |
 | `mem0_profile_update` | 替换记忆摘要文本；空字符串表示清空 |
 | `mem0_profile_reset` | 按已存事实重建记忆摘要 |
+
+### 渐进式检索工具（实验性，默认关闭）
+
+多给 agent 四个只读工具，让它一步一步看记忆：先拿一份短列表，再只读它挑中的几条全文。**不打开就不会注册**，默认不占 token，上面的 `mem0_*` 工具完全不变。目前设置页没有开关，要在 profile 的 `cordis.patch.yml` 里写，然后重启 DSH：
+
+```yaml
+- id: dsh-mem0
+  config:
+    progressiveTools: true
+```
+
+| 工具 | 用途 |
+|---|---|
+| `memory_search` | 搜索；每条命中一行（L0）：引用、日期、标记（`pin`、`i<重要度>`）、摘要 |
+| `memory_ls` | 列出一个目录（`memory://global`、`memory://projects/<projectId>`、`memory://sessions/<sessionId>`），置顶和重要的在前；不带 `uri` 时列出可见的目录 |
+| `memory_tree` | 可见目录、条数，以及每个目录按规则挑出的几条要点（先置顶，再重要度，再最新；不用模型） |
+| `memory_read` | 按引用读全文（L2），一次最多 10 条，带日期和标记 |
+
+形如 `memory://projects/<projectId>/<id>` 的引用是按记忆的分区和 id 拼出来的逻辑地址，不是文件路径，也不会另外存。读到的范围和自动召回、`mem0_search`（默认范围）一样：全局、当前会话所在项目、当前会话本身。别的项目的记忆不会被列出、搜到或读到，引用别的项目的记忆只会得到「没找到」。有无这些工具的合成数据对照测试在 `scripts/bench-progressive/`（不进 npm 包）。
 
 ## 测试
 
