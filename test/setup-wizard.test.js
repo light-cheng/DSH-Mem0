@@ -575,7 +575,7 @@ test('a running migration can be cancelled: the job ends cancelled and leaves no
 })
 
 test('SetupWizard declares every hook before its first early return (React #310 guard)', () => {
-  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const start = source.indexOf('function SetupWizard(')
   const firstReturn = source.indexOf('      if (loadError) {', start)
   const end = source.indexOf('\n    }\n', start)
