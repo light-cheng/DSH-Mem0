@@ -310,7 +310,7 @@ test('library: project filter takes its sessions; one request is one page of 20'
   assert.equal(client.libraryPartitionKey('project', 'p1', true), 'sessions:p1', 'its session memories sit one level below')
   assert.equal(client.libraryPartitionKey('global', '', true), 'sessions:none', 'sessions of no project sit under Global')
   assert.equal(client.libraryPartitionKey('project', ''), 'projects')
-  assert.equal(client.memoryScopeTag(t, { scope: 'session', projectId: 'p1', sessionId: 'S1' }, tree), 'alpha › scopeSessionShort')
+  assert.equal(client.memoryScopeTag(t, { scope: 'session', projectId: 'p1', sessionId: 'S1', sessionTitle: 'Trip plan' }, tree), 'alpha › Trip plan')
   assert.equal(client.memoryScopeTag(t, { scope: 'project', projectId: 'p1' }, tree), 'alpha')
   assert.equal(client.memoryScopeTag(t, { scope: 'global' }, tree), 'scopeGlobal')
   // A session of no project: its title, else the id without DSH's "session-" prefix.
@@ -793,7 +793,7 @@ test('library card: select mode and its bar exist only for the local store with 
   const bar = textOf(card('oss', tree, { selecting: true, selected: picked }))
   assert.match(bar, /selectExit/)
   assert.match(bar, /selectAll/)
-  assert.match(bar, /groupSession/)
+  assert.match(bar, /scopeSession/, 'the group of a session without a title or a time')
   assert.match(bar, /selectedCount/)
   assert.match(bar, /batchMoveProject/)
   assert.match(bar, /batchMoveGlobal/)

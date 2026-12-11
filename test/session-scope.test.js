@@ -156,6 +156,28 @@ test('a turn being saved, or waiting to be, at the switch goes where it was; the
   assert.equal(await engine.waitForSaves('s1'), true)
 })
 
+test('saving to this session only, or moving memories there, remembers the session\'s title; other saves do not', async (t) => {
+  const reads = []
+  const sessionTitles = { read: async (ids) => (reads.push([...ids]), {}) }
+  const { engine, scopes } = engineWith({ sessionTitles })
+  const session = fakeSession()
+  turn(engine, session)
+  await engine.waitForSaves('s1')
+  assert.deepEqual(reads, [], 'a project save')
+  scopes.set('s1', 'session')
+  turn(engine, session, 'Please remember: a fact for this session only.')
+  await engine.waitForSaves('s1')
+  assert.deepEqual(reads, [['s1']])
+  engine.dispose()
+  const { runtime, add } = moveRuntime(t, { events: toolEvents('c1', ['old-add']) })
+  fill(add)
+  runtime.sessionTitles = sessionTitles
+  await moveManyMemories(runtime, { action: 'move-many', scope: 'session', sessionId: 's1', ids: ['turn'] })
+  assert.deepEqual(reads, [['s1'], ['s1']])
+  await moveManyMemories(runtime, { action: 'move-many', scope: 'project', sessionId: 's1', ids: ['turn'] })
+  assert.equal(reads.length, 2)
+})
+
 test('a turn counts by its start, except that one that was private at either end stays private', async () => {
   const { engine, adds, scopes } = engineWith()
   const session = fakeSession()
