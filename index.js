@@ -26,6 +26,7 @@ import { CONFIG_FINGERPRINT_FILE, ConfigGuard, describeConfigWarning } from './l
 import { createMem0Tools } from './lib/tools.js'
 import { createProgressiveTools } from './lib/progressive-tools.js'
 import { registerGuiRoutes } from './lib/gui-routes.js'
+import { sessionStatusOf } from './lib/session-status.js'
 import { createDiagnoseGate, DIAGNOSE_SESSIONS_FILE, DiagnoseSessions, isDiagnoseSession } from './lib/diagnose-sessions.js'
 import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-routes.js'
 import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
@@ -181,6 +182,10 @@ export async function apply(ctx, rawConfig) {
   }
   // mem0_setting_set waits for the runtime of the reloaded plugin.
   setLatestRuntime(runtime)
+  // Which DSH sessions exist / are archived (lib/session-status.js): read when
+  // the memory library opens and during hygiene; unknown on any failure.
+  runtime.ctx = ctx
+  runtime.sessionStatus = (options) => sessionStatusOf(ctx, options)
   // DSH's model service: translation (opt-in) and model-led hygiene.
   // Optional, and it may appear after the backend started.
   const llmServices = { current: null }
@@ -264,6 +269,7 @@ export async function apply(ctx, rawConfig) {
     llm: llmServices.current,
     // DSH injects the model services after startup: passes wait for them.
     awaitModel: typeof ctx.inject === 'function',
+    sessionStatus: (options) => sessionStatusOf(ctx, options),
     excludedSessions: () => diagnoseSessions.ids(),
   })
   // Partitions (global / project / session) are stored by the local and

@@ -973,6 +973,46 @@ window.__ModuleLoader__.load({
       filterProjectSessions: '{name} ({count}, {sessions} from sessions)',
       orderNewest: 'Newest first',
       orderOldest: 'Oldest first',
+      orderUpdated: 'Recently updated',
+      navProjects: 'Projects',
+      navProjectSessions: 'Session memories in this project {count}',
+      navLooseSessions: 'Session memories outside any project {count}',
+      navMissingMark: 'not found',
+      navArchivedMark: 'archived',
+      facetPinned: 'Pinned',
+      facetHighImportance: 'High importance',
+      facetNeverRecalled: 'Never recalled',
+      kindAll: 'All types',
+      kindDecision: 'Decision',
+      kindPreference: 'Preference',
+      kindProblem: 'Problem',
+      kindLesson: 'Lesson',
+      kindNone: 'Uncategorized',
+      sessionMissingTag: 'Session not found',
+      sessionArchivedTag: 'Archived session',
+      missingBanner: '{count} memories belong to sessions that can’t be found. Show them.',
+      missingBannerClose: 'Dismiss',
+      missingFilterActive: 'Showing memories whose session can’t be found.',
+      reportMissingSessions: '{memories} memories belong to {sessions} sessions that can’t be found (nothing was changed).',
+      drawerTitle: 'Memory details',
+      drawerClose: 'Close',
+      drawerLoading: 'Loading…',
+      drawerError: 'Could not load this memory',
+      drawerType: 'Type',
+      drawerImportance: 'Importance',
+      drawerCreated: 'Created',
+      drawerUpdated: 'Updated',
+      drawerRelated: 'Related memories',
+      drawerRecall: 'Recalled',
+      drawerRecallCount: '{count} times',
+      drawerRecallNone: 'Not recalled yet',
+      drawerRecallLast: 'last {time}',
+      drawerRecallSince: 'counting since {date}',
+      drawerSession: 'Source session',
+      drawerSessionMissing: 'This session can’t be found',
+      drawerSessionArchived: 'This session is archived',
+      memoryMakeProject: 'Move to its project',
+      memoryMakeProjectError: 'Could not move this memory',
       pageLine: 'Page {page} of {pages} · {count} memories',
       pageLineOpen: 'Page {page}',
       pagePrev: 'Previous',
@@ -1958,6 +1998,46 @@ window.__ModuleLoader__.load({
       filterProjectSessions: '{name}（{count}，含 {sessions} 条会话记忆）',
       orderNewest: '最新在前',
       orderOldest: '最早在前',
+      orderUpdated: '最近更新',
+      navProjects: '项目',
+      navProjectSessions: '本项目的会话记忆 {count}',
+      navLooseSessions: '不属于任何项目的会话记忆 {count}',
+      navMissingMark: '找不到',
+      navArchivedMark: '已归档',
+      facetPinned: '置顶',
+      facetHighImportance: '高重要度',
+      facetNeverRecalled: '从未召回',
+      kindAll: '全部类型',
+      kindDecision: '决策',
+      kindPreference: '偏好',
+      kindProblem: '问题',
+      kindLesson: '经验',
+      kindNone: '未分类',
+      sessionMissingTag: '找不到会话',
+      sessionArchivedTag: '已归档会话',
+      missingBanner: '有 {count} 条记忆的会话找不到了，点这里查看。',
+      missingBannerClose: '关闭',
+      missingFilterActive: '正在显示会话找不到的记忆。',
+      reportMissingSessions: '有 {memories} 条记忆属于 {sessions} 个找不到的会话（没有改动任何记忆）。',
+      drawerTitle: '记忆详情',
+      drawerClose: '关闭',
+      drawerLoading: '加载中…',
+      drawerError: '读取这条记忆失败',
+      drawerType: '类型',
+      drawerImportance: '重要度',
+      drawerCreated: '创建',
+      drawerUpdated: '更新',
+      drawerRelated: '关联记忆',
+      drawerRecall: '召回',
+      drawerRecallCount: '{count} 次',
+      drawerRecallNone: '尚未被召回',
+      drawerRecallLast: '最近 {time}',
+      drawerRecallSince: '从 {date} 开始统计',
+      drawerSession: '来源会话',
+      drawerSessionMissing: '找不到这个会话',
+      drawerSessionArchived: '这个会话已归档',
+      memoryMakeProject: '改为项目',
+      memoryMakeProjectError: '无法移动这条记忆',
       pageLine: '第 {page} / {pages} 页 · 共 {count} 条',
       pageLineOpen: '第 {page} 页',
       pagePrev: '上一页',
@@ -2297,6 +2377,25 @@ window.__ModuleLoader__.load({
       .mem0-filter-chips{display:flex;gap:4px}
       .mem0-filter-chip{border:1px solid var(--dsw-alias-border-l2);background:transparent;border-radius:999px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer;color:var(--dsw-alias-label-secondary)}
       .mem0-filter-chip[aria-pressed="true"]{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-primary);font-weight:600}
+      .mem0-explorer-main{min-width:0;display:flex;flex-direction:column;gap:10px}
+      .mem0-tree-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+      .mem0-mem-row{cursor:pointer;padding:10px 8px}
+      .mem0-mem-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+      .mem0-mem-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
+      .mem0-mem-selected,.mem0-mem-selected:hover{background:var(--dsw-alias-interactive-bg-active)}
+      .mem0-tag-warn{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary));border-color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary))}
+      .mem0-banner-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);font-size:12px}
+      .mem0-link{border:0;background:none;padding:0;color:var(--dsw-alias-brand-primary);font:inherit;cursor:pointer;text-align:left}
+      .mem0-drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,92vw);z-index:900;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);border-left:1px solid var(--dsw-alias-border-l2);box-shadow:-8px 0 30px rgba(0,0,0,.22);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto;font-size:12px}
+      .mem0-drawer-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+      .mem0-drawer-head h3{margin:0;font-size:14px}
+      .mem0-drawer-body{display:flex;flex-direction:column;gap:10px}
+      .mem0-drawer-text{white-space:pre-wrap;word-break:break-word;line-height:1.6;font-size:13px}
+      .mem0-drawer-field{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--dsw-alias-border-l1);padding-top:6px}
+      .mem0-drawer-related{display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--dsw-alias-border-l1);padding-top:6px}
+      .mem0-related-row{border:1px solid var(--dsw-alias-border-l2);background:transparent;border-radius:6px;padding:4px 8px;text-align:left;font:inherit;font-size:12px;color:var(--dsw-alias-label-primary);cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mem0-related-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+      .mem0-drawer-actions{display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--dsw-alias-border-l1);padding-top:10px}
       .mem0-mem-list{display:flex;flex-direction:column}
       .mem0-loading{opacity:.6}
       .mem0-mem{display:flex;gap:12px;padding:10px 2px;border-top:1px solid var(--dsw-alias-border-l1);align-items:flex-start;border-radius:6px}
@@ -7073,6 +7172,10 @@ window.__ModuleLoader__.load({
           { className: 'mem0-activity-meta' },
           `${t('hygieneLastReport')} · ${hygieneReason(t, report.reason)}${report.finishedAt ? ` · ${activityTime(report.finishedAt)}` : ''} · ${formatHygieneReport(t, report)}`,
         ),
+        // Memories whose session can't be found: a reminder only, nothing was changed.
+        report.missingSessions?.memories > 0
+          ? h('p', { className: 'mem0-hint mem0-warn-text' }, template(t('reportMissingSessions'), { memories: report.missingSessions.memories, sessions: report.missingSessions.sessions ?? 0 }))
+          : null,
         h(
           'details',
           { className: 'mem0-details mem0-report-details' },
@@ -7977,23 +8080,37 @@ window.__ModuleLoader__.load({
      * project with its sessions (user decision 8), or 'projects' for every
      * project when none is picked. Pure.
      */
-    function libraryPartitionKey(filter, project) {
-      if (filter === 'global') return 'global'
+    function libraryPartitionKey(filter, project, sessions = false) {
+      if (filter === 'global') return sessions ? 'sessions:none' : 'global'
       if (filter !== 'project') return ''
-      return project ? `tree:${project}` : 'projects'
+      // A project shows its own memories; its session memories are one level below.
+      if (project) return sessions ? `sessions:${project}` : `project:${project}`
+      return 'projects'
+    }
+
+    const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson']
+
+    /** The label of a memory kind; no kind reads as "uncategorized". Pure. */
+    function kindLabel(t, kind) {
+      return LIBRARY_KINDS.includes(kind) ? t(`kind${kind[0].toUpperCase()}${kind.slice(1)}`) : t('kindNone')
     }
 
     /** The request for one library page of 20 (the backend pages, PR3). Pure. */
-    function libraryUrl({ query = '', key = '', page = 1, order = 'newest', lang = '', locate = '' } = {}) {
+    function libraryUrl({ query = '', key = '', page = 1, order = 'newest', lang = '', locate = '', facets = {} } = {}) {
       // Built by hand: the page's sandbox has no URLSearchParams.
       const params = [
         ['q', String(query ?? '').trim()],
         ['limit', String(LIBRARY_PAGE_SIZE)],
         ['offset', String((Math.max(1, Math.floor(Number(page) || 1)) - 1) * LIBRARY_PAGE_SIZE)],
-        ['order', order === 'oldest' ? 'oldest' : 'newest'],
+        ['order', order === 'oldest' ? 'oldest' : order === 'updated' ? 'updated' : 'newest'],
         ['lang', String(lang ?? '')],
         ['partition', String(key ?? '')],
         ...(locate ? [['locate', String(locate)]] : []),
+        ...(facets?.pinned ? [['pinned', '1']] : []),
+        ...(facets?.high ? [['min_importance', '4']] : []),
+        ...(facets?.never ? [['never_recalled', '1']] : []),
+        ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' ? [['kind', facets.kind]] : []),
+        ...(facets?.missing ? [['missing_sessions', '1']] : []),
       ]
       return `${MEMORIES_PATH}?${params.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&')}`
     }
@@ -8248,68 +8365,233 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function MemoryRow({ t, memory, tree, expanded, flash, busy, onExpand, onPin, onMakeGlobal, onDelete }) {
+    /** One memory in the list: click (or Enter) opens its details. */
+    function MemoryRow({ t, memory, tree, selected, flash, onOpen }) {
       const text = memory.memory || '—'
-      const long = text.length > 140
       return h(
         'div',
-        { className: `mem0-mem${flash ? ' mem0-flash' : ''}`, id: `mem0-m-${memory.id}` },
+        {
+          className: `mem0-mem mem0-mem-row${flash ? ' mem0-flash' : ''}${selected ? ' mem0-mem-selected' : ''}`,
+          id: `mem0-m-${memory.id}`,
+          role: 'button',
+          tabIndex: 0,
+          'aria-pressed': selected ? 'true' : 'false',
+          onClick: onOpen,
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              onOpen()
+            }
+          },
+        },
         h(
           'div',
-          { className: `mem0-mem-body${expanded ? ' open' : ''}` },
+          { className: 'mem0-mem-body' },
           h('div', { className: 'mem0-clamp3' }, text),
-          long ? h('button', { type: 'button', className: 'mem0-more', onClick: onExpand }, expanded ? t('memoryLess') : t('memoryMore')) : null,
           h(
             'div',
             { className: 'mem0-mem-meta' },
             tree?.partitioned ? h('span', { className: 'mem0-tag' }, memoryScopeTag(t, memory, tree)) : null,
+            memory.kind ? h('span', { className: 'mem0-tag' }, kindLabel(t, memory.kind)) : null,
             memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
+            memory.sessionState === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
+            memory.sessionState === 'archived' ? h('span', { className: 'mem0-tag' }, t('sessionArchivedTag')) : null,
             memory.createdAt ? h('span', null, activityTime(memory.createdAt)) : null,
-            memory.id ? h('span', { title: memory.id }, `${t('memoryId')} ${shortId(memory.id)}`) : null,
             Number.isInteger(memory.importance) ? h('span', null, template(t('memoryImportance'), { level: memory.importance })) : null,
             typeof memory.score === 'number' ? h('span', null, `${t('memoryScore')} ${memory.score.toFixed(3)}`) : null,
             // This plugin's own memories need no source; others say where they came from.
             memory.deletable ? null : h('span', { title: memory.source ? template(t('memorySource'), { source: memory.source }) : undefined }, t('memoryFromOtherApp')),
           ),
         ),
-        h(
-          'div',
-          { className: 'mem0-mem-actions' },
-          memory.id && memory.pinnable
-            ? h('button', { type: 'button', className: 'mem0-icon-btn', onClick: onPin }, memory.pinned ? t('memoryUnpin') : t('memoryPin'))
-            : null,
-          memory.id && memory.globalizable ? h('button', { type: 'button', className: 'mem0-icon-btn', onClick: onMakeGlobal }, t('memoryMakeGlobal')) : null,
-          // Only memories this plugin wrote; the server checks again.
-          memory.id
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  className: 'mem0-icon-btn mem0-danger',
-                  disabled: !memory.deletable || busy,
-                  title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
-                  onClick: onDelete,
-                },
-                busy ? t('memoryDeleting') : t('memoryDelete'),
-              )
-            : null,
+      )
+    }
+
+    /**
+     * The left navigation: All, Global, Projects (with counts). Session
+     * memories are no group of their own: they sit one level below their
+     * project, or below Global when they belong to none, and the row
+     * shows only while its parent is open (and only when there are any).
+     * Pure rows in `navRows`.
+     */
+    function navRows(t, tree, filter, project, sessions) {
+      if (!tree?.partitioned) return []
+      const rows = [
+        { id: 'all', label: t('filterAll'), count: tree.total ?? 0, depth: 0, active: filter === 'all', pick: ['all', '', false] },
+        { id: 'global', label: t('filterGlobal'), count: tree.global ?? 0, depth: 0, active: filter === 'global' && !sessions, pick: ['global', '', false] },
+      ]
+      const sum = (list) => (Array.isArray(list) ? list : []).reduce((total, item) => total + (item.count ?? 0), 0)
+      const loose = sum(tree.sessions)
+      if (loose > 0 && filter === 'global') {
+        rows.push({ id: 'global-sessions', label: template(t('navLooseSessions'), { count: loose }), depth: 1, active: sessions, pick: ['global', '', true] })
+      }
+      const projects = Array.isArray(tree.projects) ? tree.projects : []
+      if (projects.length > 0) {
+        rows.push({ id: 'projects', label: t('navProjects'), count: projects.reduce((total, item) => total + (item.count ?? 0), 0), depth: 0, active: filter === 'project' && !project, pick: ['project', '', false] })
+      }
+      for (const item of projects) {
+        const open = filter === 'project' && project === item.id
+        rows.push({ id: `project:${item.id}`, label: projectName(t, item), count: item.count ?? 0, depth: 1, active: open && !sessions, pick: ['project', item.id, false] })
+        const inSessions = sum(item.sessions)
+        if (inSessions > 0 && open) {
+          rows.push({ id: `sessions:${item.id}`, label: template(t('navProjectSessions'), { count: inSessions }), depth: 2, active: sessions, pick: ['project', item.id, true] })
+        }
+      }
+      return rows
+    }
+
+    function LibraryNav({ t, tree, filter, project, sessions, onPick }) {
+      const rows = navRows(t, tree, filter, project, sessions)
+      if (rows.length === 0) return null
+      return h(
+        'nav',
+        { className: 'mem0-tree', 'aria-label': t('memoryBrowserTitle') },
+        rows.map((row) =>
+          h(
+            'button',
+            {
+              key: row.id,
+              type: 'button',
+              className: 'mem0-tree-row',
+              style: row.depth > 0 ? { paddingLeft: `${8 + row.depth * 12}px` } : undefined,
+              'aria-current': row.active ? 'true' : undefined,
+              title: row.label,
+              onClick: () => onPick(...row.pick),
+            },
+            h('span', { className: 'mem0-tree-label' }, row.label),
+            Number.isFinite(row.count) ? h('span', { className: 'mem0-tree-count' }, row.count.toLocaleString()) : null,
+          ),
         ),
       )
     }
 
+    /** The slide-in drawer with one memory in full (read only; the row actions live here). */
+    function MemoryDrawer({ t, drawer, busy, actions }) {
+      useEffect(() => {
+        if (!drawer || typeof document === 'undefined') return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') actions.closeDrawer()
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [drawer?.id])
+      if (!drawer) return null
+      const data = drawer.data
+      const memory = data?.memory
+      const recall = data?.recall
+      const session = data?.session
+      const field = (label, value) => (value ? h('div', { className: 'mem0-drawer-field', key: label }, h('span', { className: 'mem0-hint' }, label), h('span', null, value)) : null)
+      return h(
+        'aside',
+        { className: 'mem0-drawer', role: 'dialog', 'aria-label': t('drawerTitle') },
+        h(
+          'div',
+          { className: 'mem0-drawer-head' },
+          h('h3', null, t('drawerTitle')),
+          h('button', { type: 'button', className: 'mem0-icon-btn', onClick: actions.closeDrawer, 'aria-label': t('drawerClose') }, t('drawerClose')),
+        ),
+        drawer.phase === 'loading' && !memory ? h('p', { className: 'mem0-hint' }, t('drawerLoading')) : null,
+        drawer.phase === 'error' || (data && data.ok === false)
+          ? h('p', { className: 'mem0-error' }, `${t('drawerError')}: ${drawer.message || data?.error || ''}`)
+          : null,
+        memory
+          ? h(
+              'div',
+              { className: 'mem0-drawer-body' },
+              h('div', { className: 'mem0-drawer-text' }, memory.memory || '—'),
+              h(
+                'div',
+                { className: 'mem0-mem-meta' },
+                memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
+                memory.deletable ? null : h('span', null, t('memoryFromOtherApp')),
+              ),
+              field(t('drawerType'), kindLabel(t, memory.kind)),
+              field(t('drawerCreated'), memory.createdAt ? activityTime(memory.createdAt) : ''),
+              field(t('drawerUpdated'), memory.updatedAt ? activityTime(memory.updatedAt) : ''),
+              field(t('memoryId'), memory.id ? shortId(memory.id) : ''),
+              Number.isInteger(memory.importance) ? field(t('drawerImportance'), String(memory.importance)) : null,
+              recall
+                ? h(
+                    'div',
+                    { className: 'mem0-drawer-field' },
+                    h('span', { className: 'mem0-hint' }, t('drawerRecall')),
+                    h(
+                      'span',
+                      null,
+                      recall.count > 0
+                        ? [template(t('drawerRecallCount'), { count: recall.count }), recall.lastAt ? template(t('drawerRecallLast'), { time: activityTime(recall.lastAt) }) : ''].filter(Boolean).join(' · ')
+                        : t('drawerRecallNone'),
+                      recall.since ? h('span', { className: 'mem0-hint' }, ` (${template(t('drawerRecallSince'), { date: recall.since })})`) : null,
+                    ),
+                  )
+                : null,
+              session
+                ? h(
+                    'div',
+                    { className: 'mem0-drawer-field' },
+                    h('span', { className: 'mem0-hint' }, t('drawerSession')),
+                    h(
+                      'span',
+                      null,
+                      h('span', { title: session.id }, session.title || shortId(session.id)),
+                      session.state === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('drawerSessionMissing')) : null,
+                      session.state === 'archived' ? h('span', { className: 'mem0-tag' }, t('drawerSessionArchived')) : null,
+                    ),
+                  )
+                : null,
+              Array.isArray(data?.related) && data.related.length > 0
+                ? h(
+                    'div',
+                    { className: 'mem0-drawer-related' },
+                    h('span', { className: 'mem0-hint' }, t('drawerRelated')),
+                    data.related.map((item) =>
+                      h('button', { key: item.id, type: 'button', className: 'mem0-related-row', onClick: () => actions.openDrawer(item.id) }, item.memory || '—'),
+                    ),
+                  )
+                : null,
+              h(
+                'div',
+                { className: 'mem0-drawer-actions' },
+                memory.id && memory.pinnable
+                  ? h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.pin(memory.id, !memory.pinned) }, memory.pinned ? t('memoryUnpin') : t('memoryPin'))
+                  : null,
+                memory.id && memory.globalizable ? h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.makeGlobal(memory.id) }, t('memoryMakeGlobal')) : null,
+                memory.id && memory.projectizable ? h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.makeProject(memory.id) }, t('memoryMakeProject')) : null,
+                // Only memories this plugin wrote; the server checks again.
+                memory.id
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'mem0-icon-btn mem0-danger',
+                        disabled: !memory.deletable || busy,
+                        title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
+                        onClick: () => actions.remove(memory.id),
+                      },
+                      busy ? t('memoryDeleting') : t('memoryDelete'),
+                    )
+                  : null,
+              ),
+            )
+          : null,
+      )
+    }
+
     function MemoryLibrary({ t, backend, tree, library, actions }) {
-      const { query, filter, project, order, state, expanded, flash, notice, deleting } = library
-      const options = projectOptions(t, tree)
+      const { query, filter, project, sessions, order, state, flash, notice, deleting, facets, drawer, missingDismissed } = library
       const data = state.data
       const view = libraryView(data)
       const notes = []
       if (backend === 'server') notes.push(t('libraryServerCap'))
       // The Platform searches by meaning and keeps its own order.
       if (data?.mode === 'semantic') notes.push(t('librarySemantic'))
-      const filtered = Boolean(query.trim()) || filter !== 'all'
-      return h(
-        Card,
-        { id: 'mem0-library', title: t('memoryBrowserTitle'), meta: notes.join(' '), hint: tree?.partitioned ? t('libraryHintPartitioned') : t('libraryHint') },
+      const local = backend === 'oss'
+      const anyFacet = Boolean(facets.pinned || facets.high || facets.never || facets.kind || facets.missing)
+      const filtered = Boolean(query.trim()) || filter !== 'all' || anyFacet
+      const missingCount = tree?.sessionStatusKnown && Number.isFinite(tree?.missing?.memories) ? tree.missing.memories : 0
+      const chip = (id, label) => h('button', { key: id, type: 'button', className: 'mem0-filter-chip', 'aria-pressed': facets[id] ? 'true' : 'false', onClick: () => actions.toggleFacet(id) }, label)
+      const list = h(
+        'div',
+        { className: 'mem0-explorer-main' },
         h(
           'div',
           { className: 'mem0-lib-bar' },
@@ -8327,26 +8609,13 @@ window.__ModuleLoader__.load({
               }
             },
           }),
-          tree?.partitioned
-            ? h(
-                'div',
-                { className: 'mem0-filter-chips', role: 'group' },
-                [['all', 'filterAll', null], ['global', 'filterGlobal', tree.global], ['project', 'filterProject', null]].map(([id, key, count]) =>
-                  h(
-                    'button',
-                    { key: id, type: 'button', className: 'mem0-filter-chip', 'aria-pressed': filter === id ? 'true' : 'false', onClick: () => actions.setFilter(id) },
-                    t(key),
-                    Number.isFinite(count) ? h('span', { className: 'mem0-hint' }, ` ${count}`) : null,
-                  ),
-                ),
-              )
-            : null,
-          tree?.partitioned && filter === 'project'
+          local ? h('div', { className: 'mem0-filter-chips', role: 'group' }, chip('pinned', t('facetPinned')), chip('high', t('facetHighImportance')), chip('never', t('facetNeverRecalled'))) : null,
+          local
             ? h(
                 'select',
-                { className: 'mem0-select mem0-lib-select', value: project, 'aria-label': t('filterProject'), onChange: (event) => actions.setProject(event.target.value) },
-                h('option', { value: '' }, t('filterAllProjects')),
-                options.map((option) => h('option', { key: option.id, value: option.id }, option.label)),
+                { className: 'mem0-select mem0-lib-select', value: facets.kind || '', 'aria-label': t('drawerType'), onChange: (event) => actions.setKind(event.target.value) },
+                h('option', { value: '' }, t('kindAll')),
+                [...LIBRARY_KINDS, 'none'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
               )
             : null,
           backend === 'platform'
@@ -8355,9 +8624,27 @@ window.__ModuleLoader__.load({
                 'select',
                 { className: 'mem0-select mem0-lib-select', value: order, 'aria-label': t('orderNewest'), onChange: (event) => actions.setOrder(event.target.value) },
                 h('option', { value: 'newest' }, t('orderNewest')),
+                local ? h('option', { value: 'updated' }, t('orderUpdated')) : null,
                 h('option', { value: 'oldest' }, t('orderOldest')),
               ),
         ),
+        // Memories whose session can't be found: one dismissible line, then the filter.
+        missingCount > 0 && !missingDismissed && !facets.missing
+          ? h(
+              'div',
+              { className: 'mem0-banner-line', role: 'status' },
+              h('button', { type: 'button', className: 'mem0-link', onClick: actions.showMissing }, template(t('missingBanner'), { count: missingCount })),
+              h('button', { type: 'button', className: 'mem0-icon-btn', onClick: actions.dismissMissing, 'aria-label': t('missingBannerClose') }, t('missingBannerClose')),
+            )
+          : null,
+        facets.missing
+          ? h(
+              'div',
+              { className: 'mem0-banner-line', role: 'status' },
+              h('span', null, t('missingFilterActive')),
+              h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.toggleFacet('missing') }, t('missingBannerClose')),
+            )
+          : null,
         notice ? h('p', { className: notice.error ? 'mem0-error' : 'mem0-saved', role: 'status' }, notice.text) : null,
         state.phase === 'error' || data?.ok === false
           ? h('p', { className: 'mem0-error' }, `${t('memoryBrowserError')}: ${state.phase === 'error' ? state.message : data.error}`)
@@ -8374,13 +8661,9 @@ window.__ModuleLoader__.load({
                     t,
                     memory,
                     tree,
-                    expanded: expanded === memory.id,
+                    selected: drawer?.id === memory.id,
                     flash: flash === memory.id,
-                    busy: deleting === memory.id,
-                    onExpand: () => actions.expand(memory.id),
-                    onPin: () => actions.pin(memory.id, !memory.pinned),
-                    onMakeGlobal: () => actions.makeGlobal(memory.id),
-                    onDelete: () => actions.remove(memory.id),
+                    onOpen: () => actions.openDrawer(memory.id),
                   }),
                 ),
               )
@@ -8406,6 +8689,14 @@ window.__ModuleLoader__.load({
               ),
             )
           : null,
+      )
+      return h(
+        Card,
+        { id: 'mem0-library', title: t('memoryBrowserTitle'), meta: notes.join(' '), hint: tree?.partitioned ? t('libraryHintPartitioned') : t('libraryHint') },
+        tree?.partitioned
+          ? h('div', { className: 'mem0-explorer' }, h(LibraryNav, { t, tree, filter, project, sessions, onPick: actions.pickNav }), list)
+          : h('div', { className: 'mem0-explorer mem0-explorer-flat' }, list),
+        h(MemoryDrawer, { t, drawer, busy: Boolean(drawer?.id && deleting === drawer.id), actions }),
       )
     }
 
@@ -8818,6 +9109,13 @@ window.__ModuleLoader__.load({
       const [libraryFilter, setLibraryFilter] = useState('all')
       const [libraryProject, setLibraryProject] = useState('')
       const [libraryOrder, setLibraryOrder] = useState('newest')
+      // Under a project (or Global): its session memories only.
+      const [librarySessions, setLibrarySessions] = useState(false)
+      // Filter buttons, the type, and "session not found": { pinned, high, never, kind, missing }.
+      const [libraryFacets, setLibraryFacets] = useState({})
+      const [missingDismissed, setMissingDismissed] = useState(false)
+      // The open details drawer: { id, phase, data, message }.
+      const [drawer, setDrawer] = useState(null)
       const [libraryPage, setLibraryPage] = useState(1)
       const [expandedMemory, setExpandedMemory] = useState(null)
       const [flashMemory, setFlashMemory] = useState(null)
@@ -8938,11 +9236,11 @@ window.__ModuleLoader__.load({
       // The backend pages (PR3): one request is one page of 20; `locate`
       // asks for the page holding that memory.
       const memoryRequest = useRef(0)
-      const loadMemories = useCallback(async ({ query = '', key = '', page = 1, order = 'newest', locate = '' } = {}) => {
+      const loadMemories = useCallback(async ({ query = '', key = '', page = 1, order = 'newest', locate = '', facets = {} } = {}) => {
         const request = ++memoryRequest.current
         setMemoryState((current) => ({ phase: 'loading', data: current.data, message: '' }))
         try {
-          const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: pageLanguage(ctx), locate }))) ?? { ok: false, error: 'empty answer', memories: [] }
+          const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: pageLanguage(ctx), locate, facets }))) ?? { ok: false, error: 'empty answer', memories: [] }
           if (request !== memoryRequest.current) return null
           setMemoryState({ phase: 'ready', data, message: '' })
           return data
@@ -8953,9 +9251,9 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
-      const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree) =>
-        libraryPartitionKey(tree?.partitioned ? filter : 'all', project)
-      const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, ...overrides })
+      const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree, sessions = librarySessions) =>
+        libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
+      const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, facets: libraryFacets, ...overrides })
       // After a delete the page may be empty: step back to the one before.
       const reloadLibrary = async () => {
         const data = await loadMemories(libraryRequest())
@@ -9009,6 +9307,8 @@ window.__ModuleLoader__.load({
           setMemoryQuery('')
           setLibraryFilter('all')
           setLibraryProject('')
+          setLibrarySessions(false)
+          setLibraryFacets({})
           const data = await loadMemories({ order: libraryOrder, locate: id })
           if (!data?.located) {
             setLibraryPage(1)
@@ -9041,6 +9341,7 @@ window.__ModuleLoader__.load({
           },
         })
         setDeleteState({ id: null, outcome: result.outcome, message: result.message })
+        if (result.outcome === 'deleted') closeDrawer()
         if (result.message) setLibraryNotice({ error: result.outcome === 'error', text: result.message })
       }
 
@@ -9061,6 +9362,7 @@ window.__ModuleLoader__.load({
           })
           if (!outcome?.ok) throw new Error(outcome?.error || t('memoryPinError'))
           await reloadLibrary()
+          void openDrawer(id)
         } catch (error) {
           setLibraryNotice({ error: true, text: `${t('memoryPinError')}: ${error.message}` })
         }
@@ -9077,9 +9379,51 @@ window.__ModuleLoader__.load({
           })
           if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || t('memoryMakeGlobalError')), { reason: outcome?.reason })
           await Promise.all([reloadLibrary(), loadTree()])
+          void openDrawer(id)
         } catch (error) {
           setLibraryNotice({ error: true, text: `${t('memoryMakeGlobalError')}: ${makeGlobalReason(t, error)}` })
         }
+      }
+
+      // A memory whose session can't be found goes back to the project it was written in.
+      const makeProject = async (id) => {
+        try {
+          const outcome = await fetchJson(MEMORIES_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ id, scope: 'project' }),
+          })
+          if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || t('memoryMakeProjectError')), { reason: outcome?.reason })
+          await Promise.all([reloadLibrary(), loadTree()])
+          void openDrawer(id)
+        } catch (error) {
+          setLibraryNotice({ error: true, text: `${t('memoryMakeProjectError')}: ${error.message}` })
+        }
+      }
+
+      // The details drawer: one read-only detail request per open.
+      const drawerRequest = useRef(0)
+      const openDrawer = async (id) => {
+        const request = ++drawerRequest.current
+        setDrawer((current) => ({ id, phase: 'loading', data: current?.id === id ? current.data : null, message: '' }))
+        try {
+          const data = await fetchJson(`${MEMORIES_PATH}?detail=${encodeURIComponent(id)}&lang=${encodeURIComponent(pageLanguage(ctx))}`)
+          if (request !== drawerRequest.current) return
+          setDrawer({ id, phase: 'ready', data, message: '' })
+        } catch (error) {
+          if (request !== drawerRequest.current) return
+          setDrawer({ id, phase: 'error', data: null, message: error.message })
+        }
+      }
+      const closeDrawer = () => {
+        drawerRequest.current += 1
+        setDrawer(null)
+      }
+      // New facets, a new navigation row or order start again at page 1.
+      const reloadWith = (overrides) => {
+        setLibraryPage(1)
+        void loadMemories(libraryRequest({ page: 1, ...overrides }))
       }
 
       const libraryActions = {
@@ -9089,31 +9433,48 @@ window.__ModuleLoader__.load({
           setLibraryPage(1)
           void loadMemories(libraryRequest({ page: 1 }))
         },
-        // A new filter, project or order starts again at page 1.
-        setFilter: (filter) => {
+        // A navigation row: all / global / projects / one project, or the
+        // session memories one level below a project or Global.
+        pickNav: (filter, project, sessions) => {
           setLibraryFilter(filter)
-          setLibraryProject('')
-          setLibraryPage(1)
-          void loadMemories(libraryRequest({ key: libraryKey(filter, ''), page: 1 }))
-        },
-        setProject: (project) => {
           setLibraryProject(project)
-          setLibraryPage(1)
-          void loadMemories(libraryRequest({ key: libraryKey('project', project), page: 1 }))
+          setLibrarySessions(sessions)
+          reloadWith({ key: libraryKey(filter, project, memoryTree, sessions) })
         },
+        toggleFacet: (id) => {
+          const facets = { ...libraryFacets, [id]: !libraryFacets[id] }
+          setLibraryFacets(facets)
+          reloadWith({ facets })
+        },
+        setKind: (kind) => {
+          const facets = { ...libraryFacets, kind }
+          setLibraryFacets(facets)
+          reloadWith({ facets })
+        },
+        // "N memories' sessions can't be found": show exactly those.
+        showMissing: () => {
+          const facets = { ...libraryFacets, missing: true }
+          setLibraryFilter('all')
+          setLibraryProject('')
+          setLibrarySessions(false)
+          setLibraryFacets(facets)
+          reloadWith({ key: '', facets })
+        },
+        dismissMissing: () => setMissingDismissed(true),
         setOrder: (order) => {
           setLibraryOrder(order)
-          setLibraryPage(1)
-          void loadMemories(libraryRequest({ order, page: 1 }))
+          reloadWith({ order })
         },
         setPage: (page) => {
           setLibraryPage(page)
           void loadMemories(libraryRequest({ page }))
           setScrollTarget('mem0-library')
         },
-        expand: (id) => setExpandedMemory((current) => (current === id ? null : id)),
+        openDrawer: (id) => void openDrawer(id),
+        closeDrawer,
         pin: (id, pinned) => void pinMemory(id, pinned),
         makeGlobal: (id) => void makeGlobal(id),
+        makeProject: (id) => void makeProject(id),
         remove: (id) => void deleteMemory(id),
       }
 
@@ -10015,9 +10376,12 @@ window.__ModuleLoader__.load({
               query: memoryQuery,
               filter: libraryFilter,
               project: libraryProject,
+              sessions: librarySessions,
               order: libraryOrder,
               state: memoryState,
-              expanded: expandedMemory,
+              facets: libraryFacets,
+              drawer,
+              missingDismissed,
               flash: flashMemory,
               notice: libraryNotice,
               deleting: deleteState.outcome === 'deleting' ? deleteState.id : null,
@@ -10099,6 +10463,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_TEXT, preferredEmbeddingModel, showInstallHelp, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })
