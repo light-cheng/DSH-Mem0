@@ -6872,7 +6872,7 @@ window.__ModuleLoader__.load({
         if (result?.ok) record('embedder', result)
       }
 
-      const useService = (service) => {
+      const chooseService = (service) => {
         setEmbedder({ provider: service.provider, baseUrl: service.baseUrl, model: preferredEmbeddingModel(service), dims: '' })
         setModels((current) => ({ ...current, ...embedderModelLists(service) }))
       }
@@ -6916,7 +6916,7 @@ window.__ModuleLoader__.load({
         const found = result?.services ?? []
         setServices(found)
         const pick = probeAutofill(found, e, { before })
-        if (pick) useService(pick)
+        if (pick) chooseService(pick)
         return { found, pick }
       }
       // The automatic probe after "Let DSH install it": only on the local
@@ -7009,7 +7009,7 @@ window.__ModuleLoader__.load({
                   ? h('button', {
                       type: 'button',
                       className: 'mem0-secondary',
-                      onClick: () => useService(service),
+                      onClick: () => chooseService(service),
                     }, t('wzUse'))
                   : null,
                 service.hint ? h(ReservedPortHint, { t, hint: service.hint }) : null,
@@ -9994,7 +9994,6 @@ window.__ModuleLoader__.load({
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
       const [libraryPage, setLibraryPage] = useState(1)
-      const [expandedMemory, setExpandedMemory] = useState(null)
       const [flashMemory, setFlashMemory] = useState(null)
       const [libraryNotice, setLibraryNotice] = useState(null)
       const [memoryTree, setMemoryTree] = useState(null)

@@ -56,12 +56,6 @@ function tempEnv(t) {
   }
 }
 
-function unitVector(seed) {
-  const vec = new Array(8).fill(0)
-  vec[seed % 8] = 1
-  return vec
-}
-
 function stubEmbedder(text) {
   const s = String(text ?? '').toLowerCase()
   const vec = new Array(8).fill(0.05)
