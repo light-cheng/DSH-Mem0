@@ -11,6 +11,7 @@ import {
   isMem0OpenApi,
   probeServer,
   probeServerCandidates,
+  sameServerOrigin,
   serverProbeCandidatesFromEnv,
 } from '../lib/server-probe.js'
 import { handleServerProbe, handleServerSetupCheck } from '../lib/gui-routes.js'
@@ -398,11 +399,11 @@ test('GUI route handlers: handleServerProbe uses draft key in memory or falls ba
   const logs = []
   const ctx = { logger: { warn: (m) => logs.push(m), info: (m) => logs.push(m) } }
   const runtime = {
-    config: { apiKey: 'stored-server-key', apiKeyEnv: 'MEM0_API_KEY', userId: 'u1' },
+    config: { apiKey: 'stored-server-key', apiKeyEnv: 'MEM0_API_KEY', userId: 'u1', baseUrl: 'http://127.0.0.1:18888' },
     logger: ctx.logger,
   }
 
-  // Empty draft key falls back to stored runtime key
+  // Empty draft key falls back to stored runtime key (same server as saved)
   const storedOutcome = await handleServerProbe(
     ctx,
     runtime,
@@ -443,4 +444,53 @@ test('GUI route handlers: handleServerProbe uses draft key in memory or falls ba
   assert.deepEqual(extractEntityMemoryCount([{ type: 'user', id: 'alice', total_memories: 12 }], 'alice'), { valid: true, found: true, count: 12 })
   assert.deepEqual(extractEntityMemoryCount([{ type: 'user', id: 'bob', total_memories: 12 }], 'alice'), { valid: true, found: false, count: 0 })
   assert.equal(extractEntityMemoryCount({ unexpected: true }, 'alice').valid, false)
+})
+
+test('handleServerProbe sends the stored key only to the saved server (same scheme, host and port)', async () => {
+  const runtime = {
+    config: { apiKey: 'stored-server-key', apiKeyEnv: 'MEM0_API_KEY', userId: 'u1', baseUrl: 'http://127.0.0.1:18888' },
+    logger: { warn() {}, info() {} },
+  }
+  const sent = []
+  const recording = (inner) => async (url, init = {}) => {
+    sent.push({ url: String(url), headers: JSON.stringify(init.headers ?? {}) })
+    return inner(url, init)
+  }
+  const fetchFor = () => recording(makeServerFetch({ authMode: 'apiKey', expectedKey: 'stored-server-key', entities: { status: 200, body: [{ type: 'user', id: 'u1', total_memories: 3 }] } }))
+
+  // Another host, another port, another scheme: the stored key stays home.
+  for (const baseUrl of ['http://attacker.example:18888', 'http://127.0.0.1:9999', 'https://127.0.0.1:18888', 'http://localhost:18888']) {
+    sent.length = 0
+    const outcome = await handleServerProbe({}, runtime, { baseUrl }, { fetchImpl: fetchFor(), env: { MEM0_API_KEY: 'env-key' } })
+    assert.equal(outcome.status, 200)
+    assert.equal(outcome.body.ok, false, baseUrl)
+    assert.equal(outcome.body.reason, 'needs-key', baseUrl)
+    assert.equal(outcome.body.storedKeyWithheld, true, baseUrl)
+    assert.ok(sent.length > 0)
+    for (const request of sent) {
+      assert.equal(request.headers.includes('stored-server-key'), false, `${baseUrl}: stored key must not be sent`)
+      assert.equal(request.headers.includes('env-key'), false, `${baseUrl}: env key must not be sent`)
+    }
+  }
+
+  // A typed key goes to the address the user typed; nothing is withheld.
+  const typed = await handleServerProbe({}, runtime, { baseUrl: 'http://127.0.0.1:9999', apiKey: 'stored-server-key' }, { fetchImpl: fetchFor() })
+  assert.equal(typed.body.ok, true)
+  assert.equal('storedKeyWithheld' in typed.body, false)
+
+  // The saved server itself (a trailing slash or path does not matter).
+  sent.length = 0
+  const same = await handleServerProbe({}, runtime, { baseUrl: 'http://127.0.0.1:18888/' }, { fetchImpl: fetchFor() })
+  assert.equal(same.body.ok, true)
+  assert.equal('storedKeyWithheld' in same.body, false)
+  assert.ok(sent.some((request) => request.headers.includes('stored-server-key')))
+})
+
+test('sameServerOrigin compares scheme, host and port', () => {
+  assert.equal(sameServerOrigin('http://127.0.0.1:8888/', 'http://127.0.0.1:8888'), true)
+  assert.equal(sameServerOrigin('HTTP://LOCALHOST:8888/v1', 'http://localhost:8888'), true)
+  assert.equal(sameServerOrigin('http://127.0.0.1:8889', 'http://127.0.0.1:8888'), false)
+  assert.equal(sameServerOrigin('https://127.0.0.1:8888', 'http://127.0.0.1:8888'), false)
+  assert.equal(sameServerOrigin('http://evil.example', ''), false)
+  assert.equal(sameServerOrigin('not a url', 'http://127.0.0.1:8888'), false)
 })

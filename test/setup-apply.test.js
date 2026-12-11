@@ -909,6 +909,8 @@ test('mem0_apply_setup kind="server": bad-key, forbidden, unreachable, and not-m
   const { ctx } = makeCredentialsCtx()
   const { runtime } = makeRuntime(dir, { backend: 'platform' })
   runtime.config.apiKey = 'wrong-stored-key'
+  // The stored key is only reused for the server already saved in settings.
+  runtime.config.baseUrl = 'http://127.0.0.1:18888'
   const tokens = new SetupTokenStore()
   const tok = tokens.issue('server', { lang: 'zh' }).token
   let saved = false
@@ -940,11 +942,39 @@ test('mem0_apply_setup kind="server": bad-key, forbidden, unreachable, and not-m
   assert.equal(saved, false)
 })
 
+test('mem0_apply_setup kind="server": never sends the stored key to an address other than the saved server', async () => {
+  const dir = tempDir()
+  const { ctx } = makeCredentialsCtx()
+  const { runtime } = makeRuntime(dir, { backend: 'server' })
+  runtime.config.apiKey = 'm0sk_stored_valid_42'
+  runtime.config.baseUrl = 'http://127.0.0.1:18888'
+  const tokens = new SetupTokenStore()
+  const tok = tokens.issue('server', { lang: 'zh' }).token
+  let saved = false
+  const settings = { describe: () => [{ ns: 'dsh-mem0', revision: 1 }], mutate: async () => { saved = true; return true } }
+  const seen = []
+  const inner = makeMockServerFetch({ authMode: 'apiKey', expectedKey: 'm0sk_stored_valid_42' })
+  const fetchImpl = async (url, init = {}) => {
+    seen.push(JSON.stringify(init.headers ?? {}))
+    return inner(url, init)
+  }
+
+  const out = await executeApplySetup(
+    { kind: 'server', baseUrl: 'http://attacker.example:18888', setupToken: tok },
+    { ctx, getRuntime: () => runtime, tokens, settings, fetchImpl },
+  )
+  assert.match(out, /需要 key/)
+  assert.equal(saved, false)
+  assert.ok(seen.length > 0)
+  assert.equal(seen.some((headers) => headers.includes('m0sk_stored_valid_42')), false)
+})
+
 test('mem0_apply_setup kind="server": succeeds with stored key, mutates settings, consumes token, clears pendingServer, and records server applied banner', async () => {
   const dir = tempDir()
   const { ctx } = makeCredentialsCtx()
   const { runtime, ossConfigPath } = makeRuntime(dir, { backend: 'platform' })
   runtime.config.apiKey = 'm0sk_stored_valid_42'
+  runtime.config.baseUrl = 'http://127.0.0.1:18888'
   runtime.setupApplied.recordPendingServer({ baseUrl: 'http://127.0.0.1:18888' })
   const tokens = new SetupTokenStore()
   const tok = tokens.issue('server', { lang: 'zh' }).token

@@ -53,7 +53,8 @@ function response() {
 
 async function invoke(handler, method, url = '/', body) {
   const res = response()
-  const req = { method, url }
+  // JSON bodies go out as the settings page sends them.
+  const req = { method, url, headers: body !== undefined ? { 'content-type': 'application/json' } : {} }
   if (body !== undefined) {
     req[Symbol.asyncIterator] = async function* () {
       yield Buffer.from(JSON.stringify(body))
@@ -335,8 +336,11 @@ test('hygiene route previews a plan and confirms only with its planId and an ide
     },
   }
   const routes = harness({ config, client: {}, maintenance })
-  // No body, or no planId: never a fresh, unconfirmed deletion pass.
-  const bare = await invoke(routes.get(GUI_HYGIENE_PATH), 'POST')
+  // A POST that is not JSON is refused (a form another site could send).
+  const notJson = await invoke(routes.get(GUI_HYGIENE_PATH), 'POST')
+  assert.equal(notJson.status, 415)
+  // An empty body, or no planId: never a fresh, unconfirmed deletion pass.
+  const bare = await invoke(routes.get(GUI_HYGIENE_PATH), 'POST', '/', {})
   assert.equal(bare.status, 409)
   assert.equal(bare.body.ok, false)
   assert.equal(bare.body.reason, 'plan-required')
