@@ -26,7 +26,7 @@
     },
     {
       "path": "assets/screenshots/en/10-memory-library.png",
-      "alt": "Searchable memory library showing every memory stored for the current user"
+      "alt": "Memory library: navigation by partition, filters, session labels and the sessions-not-found notice"
     },
     {
       "path": "assets/screenshots/en/12-memory-summary.png",
