@@ -388,12 +388,28 @@ test('a store of another embedder: the self-test runs in a temporary store, vect
   untouched.close()
   assert.equal(fs.existsSync(ossConfigPath), false)
   let restarted = 0
-  const saved = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys: { embedder: 'sk', llm: 'sk' } }, { fetchImpl: providerFetch(), restart: () => { restarted += 1 } })
+  // Saving without the user's confirmation only asks: the same old → new
+  // model answer the AI path's dialog shows, and nothing is changed.
+  const asked = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys: { embedder: 'sk', llm: 'sk' } }, { fetchImpl: providerFetch(), restart: () => { restarted += 1 } })
+  assert.equal(asked.ok, false)
+  assert.equal(asked.code, 'REEMBED_CONFIRM_REQUIRED')
+  assert.equal(asked.memoryCount, 1)
+  assert.deepEqual(asked.from, { model: 'old', dims: 2 })
+  assert.deepEqual({ model: asked.to.model, dims: asked.to.dims }, { model: 'test-embed', dims: DIMS })
+  assert.equal(fs.existsSync(ossConfigPath), false, 'Cancel: no setting is written')
+  assert.deepEqual(fs.readdirSync(dir).filter((name) => name.includes('.bak-')), [], 'Cancel: no backup, no recompute')
+  const unchanged = new SqliteStore({ filePath: storePath })
+  assert.deepEqual(unchanged.embedderInfo(), { model: 'old', dims: 2 })
+  unchanged.close()
+  assert.equal(restarted, 0)
+  // Confirm: the save backs the store up, then recomputes.
+  const saved = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys: { embedder: 'sk', llm: 'sk' }, confirmReembed: true }, { fetchImpl: providerFetch(), restart: () => { restarted += 1 } })
   assert.equal(saved.ok, true)
   assert.equal(saved.reembed, 1)
   const job = await waitJob(saved.job.id)
   assert.equal(job.state, 'done', JSON.stringify(job))
   assert.equal(job.result.reembedded, 1)
+  assert.match(job.result.backupPath ?? '', /\.bak-/, 'a backup is taken before the recompute')
   assert.ok(fs.existsSync(ossConfigPath), 'oss.json written after the vectors')
   const after = new SqliteStore({ filePath: storePath })
   t.after(() => after.close())
@@ -556,4 +572,17 @@ test('a running migration can be cancelled: the job ends cancelled and leaves no
   assert.equal(fs.existsSync(`${storePath}.importing`), false)
   assert.equal(fs.existsSync(storePath), false)
   assert.equal((await handleSetupAction({ logger: {} }, runtime, { action: 'cancelJob', job: 'nope' })).code, 'UNKNOWN_JOB')
+})
+
+test('SetupWizard declares every hook before its first early return (React #310 guard)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const start = source.indexOf('function SetupWizard(')
+  const firstReturn = source.indexOf('      if (loadError) {', start)
+  const end = source.indexOf('\n    }\n', start)
+  assert.ok(start > 0 && firstReturn > start)
+  const body = source.slice(start, end)
+  const early = body.indexOf('      if (loadError) {')
+  const hooks = [...body.matchAll(/\buse(State|Effect|Memo|Ref|Callback|LayoutEffect)\(/g)]
+  assert.ok(hooks.length > 10)
+  assert.ok(hooks.every((m) => m.index < early || !/^\s{6}(const|let) /.test(body.slice(body.lastIndexOf('\n', m.index) + 1, m.index)) ), 'a top-level hook after the early return changes the hook count between renders')
 })

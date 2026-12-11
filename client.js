@@ -6598,6 +6598,8 @@ window.__ModuleLoader__.load({
       const [models, setModels] = useState({ embedder: [], embedderOther: [], llm: [] })
       const [qdrant, setQdrant] = useState({ url: '', collection: '', copyVectors: false })
       const [skipped, setSkipped] = useState(false)
+      // Declared with the other hooks, above the early returns below.
+      const [reembedAsk, setReembedAsk] = useState(null)
       // The "LLM not tested" notice was shown once for this step visit.
       const [untestedWarned, setUntestedWarned] = useState(false)
       // DSH's current model (names only), refreshed while the LLM step shows it.
@@ -7213,8 +7215,19 @@ window.__ModuleLoader__.load({
 
       const stepLabel = (name, item) => name === 'model' ? template(t('wzCheckModel'), { model: item?.model || t('wzLlmDshModelAny') }) : t({ write: 'wzCheckWrite', search: 'wzCheckSearch', delete: 'wzCheckDelete', leftover: 'wzCheckLeftover', store: 'wzStepStore', credentials: 'wzCheckCredentials' }[name] ?? 'wzCheckWrite')
 
+      // The save needs vectors recomputed: the same dialog the AI path uses
+      // (old → new model and dimensions). Cancel keeps everything as it was.
+      const closeReembedAsk = () => {
+        setReembedAsk(null)
+        record('save', null)
+      }
       const saveNow = async (extra = {}) => {
         let outcome = await post('save', extra)
+        if (outcome?.code === 'REEMBED_CONFIRM_REQUIRED') {
+          record('save', null)
+          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome })
+          return
+        }
         if (outcome?.ok && outcome.job?.id) {
           // Vectors to recompute first: a job.
           record('save', { running: true })
@@ -7408,6 +7421,18 @@ window.__ModuleLoader__.load({
         ),
         h(AssistDialog, { t, dialog: assist.dialog, on: assist.on }),
         h(AssistDialog, { t, dialog: switchAssist.dialog, on: switchAssist.on }),
+        h(ReembedDialog, {
+          t,
+          dialog: reembedAsk,
+          onConfirm: () => {
+            // The save backs the store up first, then recomputes (one job).
+            setReembedAsk(null)
+            void saveNow({ confirmReembed: true })
+          },
+          onCancelJob: () => {},
+          onRetry: closeReembedAsk,
+          onClose: closeReembedAsk,
+        }),
       )
     }
 
