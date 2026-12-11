@@ -615,6 +615,7 @@ python3 -I scripts/mem0-extraction-fixture.py mem0ai-X.Y.Z-py3-none-any.whl
 **哪些数据保存在本地**
 
 - `<DSH profile>/dsh-mem0/maintenance.json`（权限 0600）：记忆摘要文本和巡检报告。报告只保留记忆 id、数量和原因，不保留被删记忆的文本。
+- `<DSH profile>/dsh-mem0/session-titles.json`（权限 0600）：有会话记忆的那些会话的标题，会话找不到之后记忆库仍能显示它的名字。最多保留 2000 个，可直接删除该文件。
 - `<DSH profile>/dsh-mem0/failures.json`（权限 0600）：最近 20 次记忆失败（时间、类型、后端、原因、出错组件、耗时、简短消息）。消息在保存前脱敏并截短，不含 API key、token、记忆正文和用户主目录路径。可在「**最近失败**」卡片中单条删除或带轻确认一键清空（`POST /dsh-mem0/gui/failures`），也可直接删除该文件；切换存储后端时，旧后端遗留的未恢复失败会自动标为「**已切换后端**」并视觉降噪。
 - `<DSH profile>/dsh-mem0/translation-cache.json`（权限 0600，仅在开启翻译时产生）：记忆原文和译文明文。通过 `mem0_delete` 或巡检删除记忆时会同步删除对应条目；在别处删除的记忆会留到缓存淘汰为止（最多 2000 条）。删除该文件即可清空。
 - 本地后端：`~/.dsh/mem0/memory.sqlite`（macOS/Linux 上权限 0600），存记忆、向量，以及每个对话范围最近 10 条消息（Mem0 用它们作为下一次抽取的上下文）。不写 `~/.mem0`，不发送遥测。

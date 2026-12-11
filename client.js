@@ -160,7 +160,7 @@ window.__ModuleLoader__.load({
       hygieneOk: 'Hygiene completed',
       hygieneFailed: 'Hygiene failed',
       hygieneReport: 'Scanned {scanned}, duplicates {duplicates}, merged {merged}, deleted {deleted}, failed {failed}.',
-      hygieneModelOk: 'Model review: {calls} calls, {tokens} tokens.',
+      hygieneModelOk: 'Model review: {calls} {calls|call|calls}, {tokens} {tokens|token|tokens}.',
       hygieneModelOff: 'Model review is off: script checks only.',
       hygieneModelDegraded: 'This pass ran the script checks only: {reason}.',
       hygieneModelReason_NO_SERVICE: 'DSH model service not available',
@@ -182,14 +182,14 @@ window.__ModuleLoader__.load({
       hygieneModelReason_LLM_FAILED: 'the model call failed',
       hygieneModelReasonOther: 'the model call failed (code {code})',
       hygieneModelPartial: 'Calls answered before that were used.',
-      hygieneModelBad: '{count} calls answered in the wrong format and were skipped.',
-      hygieneModelSkipped: '{count} calls failed twice and are skipped until their memories change.',
+      hygieneModelBad: '{count} {count|call|calls} answered in the wrong format and {count|was|were} skipped.',
+      hygieneModelSkipped: '{count} {count|call|calls} failed twice and {count|is|are} skipped until {count|its|their} memories change.',
       hygieneModelUnmetered: 'Some calls reported no token usage; the total is incomplete.',
-      hygieneModelSuspicious: '{count} answers wanted to delete a whole group and were dropped.',
-      hygieneModelDeferred: '{count} deletes wait for the next pass (at most 20 per pass).',
-      hygienePending: '{count} new or changed memories still to review; the next pass comes in a day.',
-      hygienePendingSlow: '{count} new or changed memories still to review.',
-      hygieneMergesPending: '{count} merges are written but not confirmed yet; their sources stay until a later pass.',
+      hygieneModelSuspicious: '{count} {count|answer|answers} wanted to delete a whole group and {count|was|were} dropped.',
+      hygieneModelDeferred: '{count} {count|delete waits|deletes wait} for the next pass (at most 20 per pass).',
+      hygienePending: '{count} new or changed {count|memory|memories} still to review; the next pass comes in a day.',
+      hygienePendingSlow: '{count} new or changed {count|memory|memories} still to review.',
+      hygieneMergesPending: '{count} {count|merge is|merges are} written but not confirmed yet; {count|its|their} sources stay until a later pass.',
       hygieneScanLimited: 'Only the first {limit} memories were scanned (this backend lists one page); the safety limit is checked on the local backend only.',
       hygieneBusy: 'A hygiene pass is running. Try again when it has finished.',
       hygieneModelStarting: 'The model service is still starting. Please try again shortly.',
@@ -213,12 +213,12 @@ window.__ModuleLoader__.load({
       hygieneNoDetails: 'None',
       hygieneLegacyDetails: 'This report was created by an older version; only summary counts are available.',
       hygienePreviewing: 'Checking…',
-      hygieneConfirm: 'Hygiene will permanently delete {planned} memories written by this plugin ({merges} merges: each writes one merged memory and deletes its sources). Memories from other apps and pinned memories are never deleted. This cannot be undone. Continue?',
+      hygieneConfirm: 'Hygiene will permanently delete {planned} {planned|memory|memories} written by this plugin ({merges} {merges|merge|merges}: each writes one merged memory and deletes its sources). Memories from other apps and pinned memories are never deleted. This cannot be undone. Continue?',
       hygieneNothingToDelete: 'Nothing to delete.',
       hygieneCancelled: 'Cancelled, nothing deleted.',
       hygienePreviewTag: 'Preview, nothing deleted',
       hygienePlannedDetails: 'Would delete',
-      hygieneForeign: '{foreign} memories from other apps were left untouched.',
+      hygieneForeign: '{foreign} {foreign|memory|memories} from other apps {foreign|was|were} left untouched.',
       advanced: 'Advanced options',
       captureMaxChars: 'Capture length limit',
       captureMaxCharsHint: 'Characters per message when capturing, 50–4000.',
@@ -272,7 +272,7 @@ window.__ModuleLoader__.load({
       captureFacts: 'Extracted {facts}: added {add}, updated {update}, already known {none}',
       captureFactsDeleted: ', deleted {delete}',
       captureFactsSimilar: ' ({similar} of them close to a memory written this turn, not stored again)',
-      captureMetaDropped: '{count} sentences of the reply (memory confirmations, tool or screenshot notes) were not sent to extraction',
+      captureMetaDropped: '{count} {count|sentence|sentences} of the reply (memory confirmations, tool or screenshot notes) {count|was|were} not sent to extraction',
       recallTimings: 'Time per step: {steps}',
       recallTimingsTotal: '{total} ms in all',
       timingStep_openMs: 'store open',
@@ -361,7 +361,7 @@ window.__ModuleLoader__.load({
       configWarningRestore: '"Restore dsh-mem0 settings from the backup" brings back only this plugin\'s settings; the host settings (language, theme) and other plugins\' settings are in that backup too and have to be copied back by hand.',
       bannerRestore: 'Restore dsh-mem0 settings from the backup',
       bannerDismiss: 'Dismiss',
-      restoreDone: 'Restored {count} dsh-mem0 settings from {file}.',
+      restoreDone: 'Restored {count} dsh-mem0 {count|setting|settings} from {file}.',
       restoreApiKey: 'The backup held an API key; it was not copied: enter it again.',
       restoreNothing: '{file} holds no dsh-mem0 settings to restore.',
       restoreFailed: 'Could not restore from the backup: {error}',
@@ -402,7 +402,7 @@ window.__ModuleLoader__.load({
       wzRefReplace: "Replace {ref}",
       wzDetect: "Detect local services",
       wzDetecting: "Detecting…",
-      wzServiceUp: "{label} on port {port}: running, {count} models",
+      wzServiceUp: "{label} on port {port}: running, {count} {count|model|models}",
       wzServiceDown: "{label} on port {port}: {error}",
       wzUse: "Use",
       wzRecommended: "Suggested local models",
@@ -417,8 +417,8 @@ window.__ModuleLoader__.load({
       wzCheck: "Check",
       wzEmbedOk: "Works: {dims} dimensions.",
       wzDimsDiffer: "The server returned {actual} dimensions, not {expected}.",
-      wzStoreMismatch: "The memory file holds {memories} memories embedded with {model} ({dims} dimensions). Switch back to that model, or keep this one: saving then recomputes their vectors.",
-      wzReembedOnSave: "Saving recomputes the vectors of {memories} memories first (the text is not changed; one embedder call per 32 memories). Until then everything keeps running as it is; the self-test uses a temporary file.",
+      wzStoreMismatch: "The memory file holds {memories} {memories|memory|memories} embedded with {model} ({dims} dimensions). Switch back to that model, or keep this one: saving then recomputes {memories|its vector|their vectors}.",
+      wzReembedOnSave: "Saving recomputes the {memories|vector|vectors} of {memories} {memories|memory|memories} first (the text is not changed; one embedder call per 32 memories). Until then everything keeps running as it is; the self-test uses a temporary file.",
       wzReembedDone: "Vectors recomputed: {count}.",
       wzProgress: "Working… {done}/{total}",
       wzCancel: 'Cancel',
@@ -498,7 +498,7 @@ window.__ModuleLoader__.load({
       wzMaxTokens: "Output budget (max_tokens)",
       wzEffort: "reasoning_effort (optional)",
       wzEffortHint: "For reasoning models: \"low\", or \"none\" if the gateway supports it. Leave blank for other models.",
-      wzLlmOk: "Works: {facts} facts extracted ({stats}).",
+      wzLlmOk: "Works: {facts} {facts|fact|facts} extracted ({stats}).",
       wzLlmBad: "The answer could not be used ({reason}; {stats}).",
       wzAdviceRaise: "The answer ran into its output budget. Use max_tokens of at least 8000, or lower reasoning_effort.",
       wzAdviceEffort: "This is a reasoning model: its thinking counts against max_tokens. Keep max_tokens at 8000 or more, or set reasoning_effort to \"low\" (\"none\" if supported).",
@@ -506,7 +506,7 @@ window.__ModuleLoader__.load({
       wzLlmPassed: "Test passed",
       wzLlmFailed: "Test failed",
       wzLlmUntestedBadge: "Not tested yet",
-      wzLlmFacts: "{facts} facts extracted from the sample conversation",
+      wzLlmFacts: "{facts} {facts|fact|facts} extracted from the sample conversation",
       wzLlmFinish: "finish_reason: {reason}",
       wzLlmOutput: "output {used} / {max} tokens",
       wzLlmReasoning: " ({tokens} of them reasoning)",
@@ -539,7 +539,7 @@ window.__ModuleLoader__.load({
       wzStoreSync: "{path} is inside a {provider} folder. Synced folders damage SQLite files; choose a local folder.",
       wzStoreNetwork: "{path} is on a network drive. SQLite needs a local disk; choose a local folder.",
       wzStoreNotWritable: "{path}: {error}",
-      wzStoreHas: "The memory file already holds {count} memories.",
+      wzStoreHas: "The memory file already holds {count} {count|memory|memories}.",
       wzSelfTestHint: "Writes one probe memory for the test user {user}, finds it, deletes it and checks nothing is left. Your own memories are not touched. Saving needs a passed self-test.",
       wzRunSelfTest: "Run self-test",
       wzCheckWrite: "write",
@@ -561,15 +561,15 @@ window.__ModuleLoader__.load({
       wzQdrantHint: "Default 127.0.0.1:6333; on Windows often 127.0.0.1:15333.",
       wzCollection: "Collection",
       wzPreflight: "Check Qdrant",
-      wzPreflightOk: "Found {points} memories of {user} ({dims} dimensions).",
+      wzPreflightOk: "Found {points} {points|memory|memories} of {user} ({dims} dimensions).",
       wzCopyVectors: "Copy the vectors as they are (same model {model}, {dims} dimensions)",
       wzRecompute: "The vectors will be recomputed with {model}: the old ones came from another model or dimension.",
       wzMigrate: "Move memories",
       wzMigrating: "Moving… {phase} {done}/{total}",
       wzPhaseRead: "reading",
       wzPhaseEmbed: "computing vectors",
-      wzMigrated: "Moved {imported} memories ({vectors}; {skipped} already there, {empty} without text). The old data is still in Qdrant and no longer used: you may delete it or stop the Qdrant service.",
-      wzForeign: "{count} points whose user id is stored in another form (for example as a number) were left out.",
+      wzMigrated: "Moved {imported} {imported|memory|memories} ({vectors}; {skipped} already there, {empty} without text). The old data is still in Qdrant and no longer used: you may delete it or stop the Qdrant service.",
+      wzForeign: "{count} {count|point|points} whose user id is stored in another form (for example as a number) {count|was|were} left out.",
       wzMigrateAgain: "Move again (memories deleted since the first move come back)",
       wzLegacyPossible: "If you used the local mode before, your memories may still be in Qdrant ({endpoint}): move them in step 5.",
       wzRefusedSummary: "Not running: {list}. If one of them is running, its port may lie in a range Windows reserved:",
@@ -630,7 +630,7 @@ window.__ModuleLoader__.load({
       reembedRetrying: "Rate limited or transient error — retrying ({attempt}/{max}) in {seconds} s…",
       reembedCancelling: "Cancelling…",
       reembedCancelled: "Cancelled; nothing was changed.",
-      reembedDone: "Recomputed {count} vectors with {model} ({dims} dims).",
+      reembedDone: "Recomputed {count} {count|vector|vectors} with {model} ({dims} dims).",
       reembedBackupSaved: "Snapshot backup saved at: {path}",
       reembedFailed: "Vector migration failed: {error}",
       failureDelete: "Delete",
@@ -642,7 +642,7 @@ window.__ModuleLoader__.load({
       wzSkip: "Skip, start empty",
       wzSkipHint: "Skipping leaves the old memories in Qdrant and recall starts from an empty store. You can still move them later from this wizard.",
       wzSkipped: "Migration skipped.",
-      wzAlreadyMigrated: "Moved on {at}: {imported} memories from {endpoint}.",
+      wzAlreadyMigrated: "Moved on {at}: {imported} {imported|memory|memories} from {endpoint}.",
       wzNeedEnable: "Save and switch on the local backend first (step 4).",
       wzSwitchMissing: "The local backend is not set up yet ({missing} missing).",
       wzSwitchOpen: "Open wizard",
@@ -744,7 +744,7 @@ window.__ModuleLoader__.load({
       srvAdvancedMeta: 'Authentication · API key environment variable',
       srvPendingKeyNotice: 'The AI setup session staged {url}, which requires an API key. Enter the API key above and click "Test connection" to save.',
       srvRecheckFound: 'Detected a Mem0 Server on this computer ({url}) when you came back. The address is filled in below — enter the API key if needed and click "Test connection".',
-      srvResOk: 'Connected, {count} memories found. Authentication: {auth}{auto}.',
+      srvResOk: 'Connected, {count} {count|memory|memories} found. Authentication: {auth}{auto}.',
       srvResOkCapped: 'Connected, 1000+ memories found. Authentication: {auth}{auto}.',
       srvResOkNoCount: 'Connected. Authentication: {auth}{auto}.',
       srvResAuthAuto: ' (auto-detected)',
@@ -838,11 +838,11 @@ window.__ModuleLoader__.load({
       dockShortPaused: 'Paused',
       dockShortIdle: 'Ready',
       dockShortDisabled: 'Off',
-      dockFullRecalled: 'Recalled {count} memories',
-      dockFullSaved: 'Saved {count} new memories',
+      dockFullRecalled: 'Recalled {count} {count|memory|memories}',
+      dockFullSaved: 'Saved {count} new {count|memory|memories}',
       dockFullSavedUpdated: '{update} updated',
-      dockFullUpdated: 'Updated {count} memories',
-      dockFullSavedCount: 'Saved {count} memories',
+      dockFullUpdated: 'Updated {count} {count|memory|memories}',
+      dockFullSavedCount: 'Saved {count} {count|memory|memories}',
       dockFullFailed: 'Memory failed: {reason}',
       dockFullPaused: 'Memory paused · {left}',
       dockPopTitle: 'Mem0 · Latest activity',
@@ -910,7 +910,7 @@ window.__ModuleLoader__.load({
       scopeAskMoveBody: 'Other {name} sessions will no longer use the {count} selected.',
       scopeAskBack: 'This session has {count} memories that only it can use. Move them back to the project too?',
       scopeAskBackOne: 'This session has 1 memory that only it can use. Move it back to the project too?',
-      scopeAskBackBody: 'Other {name} sessions will be able to use these {count}. Only what this session saved is moved; existing project memories stay as they are.',
+      scopeAskBackBody: 'Other {name} sessions will be able to use {count|this memory|these memories}. Only what this session saved is moved; existing project memories stay as they are.',
       scopeAskProject: 'project',
       scopeAskLeave: 'Leave in project',
       scopeAskMoveYes: 'Move them too',
@@ -940,7 +940,7 @@ window.__ModuleLoader__.load({
       memoryMakeGlobalNotFound: 'the memory no longer exists',
       memoryMakeGlobalOtherUser: 'the memory belongs to another Mem0 user',
       tokUnit: 'tok',
-      sessionAt: 'Session · {time}',
+      sessionAt: 'Session · {time} · {id}',
       memorySource: 'source {source}',
       treeAll: 'All',
       treeProjects: 'Projects',
@@ -983,7 +983,7 @@ window.__ModuleLoader__.load({
       memoryScore: 'score',
       memoryId: 'ID',
       statusOff: 'Off',
-      statusMemoryCount: '{count} memories',
+      statusMemoryCount: '{count} {count|memory|memories}',
       statusStoredAt: 'stored at',
       masterSwitch: 'Memory on',
       tabMemories: 'Memories',
@@ -1048,11 +1048,11 @@ window.__ModuleLoader__.load({
       sourceExternal: 'Written elsewhere',
       sessionMissingTag: 'Session not found',
       sessionArchivedTag: 'Archived session',
-      missingBanner: '{count} memories belong to sessions that can’t be found. Show them.',
+      missingBanner: '{count} {count|memory belongs|memories belong} to sessions that can’t be found. Show {count|it|them}.',
       missingBannerClose: 'Dismiss',
       missingFilterActive: 'Showing memories whose session can’t be found.',
       missingFilterClear: 'Show all',
-      reportMissingSessions: '{memories} memories belong to {sessions} sessions that can’t be found (nothing was changed).',
+      reportMissingSessions: '{memories} {memories|memory belongs|memories belong} to {sessions} {sessions|session|sessions} that can’t be found (nothing was changed).',
       drawerTitle: 'Memory details',
       drawerClose: 'Close',
       drawerLoading: 'Loading…',
@@ -1063,7 +1063,7 @@ window.__ModuleLoader__.load({
       drawerUpdated: 'Updated',
       drawerRelated: 'Related memories',
       drawerRecall: 'Recalled',
-      drawerRecallCount: '{count} times',
+      drawerRecallCount: '{count} {count|time|times}',
       drawerRecallNone: 'Not recalled yet',
       drawerRecallLast: 'last {time}',
       drawerRecallSince: 'counting since {date}',
@@ -1081,17 +1081,17 @@ window.__ModuleLoader__.load({
       sessionFilterAll: 'All',
       sessionFilterMissing: 'Session not found',
       sessionFilterArchived: 'Archived',
-      archivedBanner: '{count} memories belong to archived sessions. Show them.',
+      archivedBanner: '{count} {count|memory belongs|memories belong} to archived sessions. Show {count|it|them}.',
       archivedFilterActive: 'Showing memories of archived sessions.',
-      reportArchivedSessions: '{memories} memories belong to {sessions} archived sessions. Show them.',
+      reportArchivedSessions: '{memories} {memories|memory belongs|memories belong} to {sessions} archived {sessions|session|sessions}. Show {memories|it|them}.',
       reportShowMissing: 'Show them',
-      groupSession: 'Session {id}',
       groupOther: 'Not from a session',
       batchMoveProject: 'Move to project…',
       batchMoveOwn: 'Move to project',
       batchMoveGlobal: 'Move to global',
       batchDelete: 'Delete',
-      batchDeleteTitle: 'Delete {count} memories?',
+      batchDeleteTitle: 'Delete {count} {count|memory|memories}?',
+      batchDeleteTitleNone: 'These memories can’t be deleted',
       batchDeleteMore: '{count} more',
       batchDeleteForeign: '{foreign} written by other apps will be skipped, so {actual} will be deleted.',
       batchDeleteNothing: 'No memories to delete: the selected ones were all written by other apps.',
@@ -1099,9 +1099,9 @@ window.__ModuleLoader__.load({
       batchIrreversible: 'This can’t be undone.',
       batchArchivedWarn: 'Once these sessions are restored, these memories won’t come back either.',
       batchDeleteConfirm: 'Delete {count}',
-      batchMoveTitleProject: 'Move {count} memories to a project?',
-      batchMoveTitleOwn: 'Move {count} memories back to their projects?',
-      batchMoveTitleGlobal: 'Move {count} memories to global?',
+      batchMoveTitleProject: 'Move {count} {count|memory|memories} to a project?',
+      batchMoveTitleOwn: 'Move {count} {count|memory|memories} back to {count|its project|their projects}?',
+      batchMoveTitleGlobal: 'Move {count} {count|memory|memories} to global?',
       batchMoveBody: 'The text stays the same and the memories no longer belong to a session. Memories written by other apps are skipped.',
       batchMovePick: 'Project',
       batchMovePickNone: 'Pick a project…',
@@ -1120,19 +1120,18 @@ window.__ModuleLoader__.load({
       batchSkip_session_exists: 'its session still exists',
       batchSkip_not_session: 'not a session memory',
       batchSkip_not_project: 'not a project memory',
-      pageLine: 'Page {page} of {pages} · {count} memories',
+      pageLine: 'Page {page} of {pages} · {count} {count|memory|memories}',
       pageLineOpen: 'Page {page}',
       pagePrev: 'Previous',
       pageNext: 'Next',
       memoryMore: 'Show more',
       memoryLess: 'Show less',
       memoryFromOtherApp: 'From another app',
-      scopeSessionShort: 'session',
       deleteTitle: 'Delete this memory?',
       deleteBody: 'This can’t be undone. The memory summary is rebuilt at the next check.',
       deleteCancel: 'Cancel',
-      summaryMeta: 'Global summary · {items} items · {tokens} tok',
-      summaryProjects: '{count} project summaries',
+      summaryMeta: 'Global summary · {items} {items|item|items} · {tokens} tok',
+      summaryProjects: '{count} project {count|summary|summaries}',
       commonTitle: 'Common switches',
       storageTitle: 'Storage backend',
       recallCaptureTitle: 'Recall and capture',
@@ -2071,7 +2070,7 @@ window.__ModuleLoader__.load({
       memoryMakeGlobalNotFound: '这条记忆已经不存在',
       memoryMakeGlobalOtherUser: '这条记忆属于另一个 Mem0 用户',
       tokUnit: 'token',
-      sessionAt: '会话 · {time}',
+      sessionAt: '会话 · {time} · {id}',
       memorySource: '来源 {source}',
       treeAll: '全部',
       treeProjects: '项目',
@@ -2216,13 +2215,13 @@ window.__ModuleLoader__.load({
       archivedFilterActive: '正在显示已归档会话的记忆。',
       reportArchivedSessions: '有 {memories} 条记忆属于 {sessions} 个已归档的会话，点这里查看。',
       reportShowMissing: '点这里查看',
-      groupSession: '会话 {id}',
       groupOther: '非会话记忆',
       batchMoveProject: '改为项目…',
       batchMoveOwn: '改为项目',
       batchMoveGlobal: '改为全局',
       batchDelete: '删除',
       batchDeleteTitle: '删除 {count} 条记忆？',
+      batchDeleteTitleNone: '无法删除所选记忆',
       batchDeleteMore: '还有 {count} 条',
       batchDeleteForeign: '其中 {foreign} 条由其他应用写入，将跳过，实际删除 {actual} 条。',
       batchDeleteNothing: '没有可删的记忆：选中的都由其他应用写入。',
@@ -2258,7 +2257,6 @@ window.__ModuleLoader__.load({
       memoryMore: '展开',
       memoryLess: '收起',
       memoryFromOtherApp: '来自其他应用',
-      scopeSessionShort: '会话',
       deleteTitle: '删除这条记忆？',
       deleteBody: '删除后不能恢复。巡检摘要会在下次巡检时重建。',
       deleteCancel: '取消',
@@ -2967,8 +2965,11 @@ window.__ModuleLoader__.load({
       return date.toLocaleString()
     }
 
+    /** `{name}` → its value; `{count|memory|memories}` → the word for that number. */
     function template(text, values) {
-      return String(text).replace(/\{(\w+)\}/g, (_, key) => String(values?.[key] ?? ''))
+      return String(text).replace(/\{(\w+)(?:\|([^|{}]*)\|([^|{}]*))?\}/g, (_, key, one, many) =>
+        many === undefined ? String(values?.[key] ?? '') : Number(values?.[key]) === 1 ? one : many,
+      )
     }
 
     /** 950 ms → "950 ms", 75 s → "1 min 15 s", 3 h → "3 h 0 min". */
@@ -3211,15 +3212,23 @@ window.__ModuleLoader__.load({
 
     // Rows of the memory page's tree: all, global, projects (with their
     // sessions), sessions without a project. Headers are not selectable.
-    // A session node: the time of its latest memory, else its short id.
+    // A session node: its title, else the time of its latest memory and its
+    // short id (the short id alone without a time).
     function sessionLabel(t, session) {
       if (session?.title) return session.title
       const date = session?.newest ? new Date(session.newest) : null
       if (date && !Number.isNaN(date.getTime())) {
         const pad = (value) => String(value).padStart(2, '0')
-        return template(t('sessionAt'), { time: `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}` })
+        return template(t('sessionAt'), { id: shortId(session?.id), time: `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}` })
       }
       return template(t('scopeSession'), { id: shortId(session?.id) })
+    }
+
+    /** A session of the library by its id, named as the navigation names it; `title` as a memory row knows it. Pure. */
+    function sessionName(t, tree, id, title) {
+      const lists = [tree?.sessions, ...(Array.isArray(tree?.projects) ? tree.projects : []).map((project) => project.sessions)]
+      const node = lists.flatMap((list) => (Array.isArray(list) ? list : [])).find((item) => item.id === id)
+      return sessionLabel(t, { id, title: title || node?.title, newest: node?.newest })
     }
 
     // The localized reason a move to global was refused.
@@ -8735,11 +8744,12 @@ window.__ModuleLoader__.load({
       return { error: done === 0 && (failed.length > 0 || skipped.length > 0), text: parts.join(' ') }
     }
 
-    /** The partition chip of a library row: global, a project, or "project › session". Pure. */
+    /** The partition chip of a library row: global, a project, or "project › session title". Pure. */
     function memoryScopeTag(t, memory, tree) {
       if (memory?.scope === 'session') {
         const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
-        return project ? `${projectName(t, project)} › ${t('scopeSessionShort')}` : template(t('scopeSession'), { id: memory.sessionTitle || shortId(memory.sessionId) })
+        const name = sessionName(t, tree, memory.sessionId, memory.sessionTitle)
+        return project ? `${projectName(t, project)} › ${name}` : memory.sessionTitle ? template(t('scopeSession'), { id: name }) : name
       }
       if (memory?.scope === 'project') {
         const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
@@ -9022,7 +9032,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'mem0-mem-meta' },
-            tree?.partitioned ? h('span', { className: 'mem0-tag' }, memoryScopeTag(t, memory, tree)) : null,
+            tree?.partitioned ? h('span', { className: 'mem0-tag', title: memoryScopeTag(t, memory, tree) }, memoryScopeTag(t, memory, tree)) : null,
             memory.kind ? h('span', { className: 'mem0-tag' }, kindLabel(t, memory.kind)) : null,
             memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
             memory.sessionState === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
@@ -9062,8 +9072,7 @@ window.__ModuleLoader__.load({
     /** "Project › Session title" (or "Global › …") of the session picked in the navigation. Pure. */
     function sessionCrumb(t, tree, project, sessionId) {
       const owner = (Array.isArray(tree?.projects) ? tree.projects : []).find((item) => item.id === project)
-      const node = (owner ? owner.sessions : tree?.sessions)?.find?.((item) => item.id === sessionId)
-      return `${owner ? projectName(t, owner) : t('scopeGlobal')} › ${node ? sessionLabel(t, node) : template(t('scopeSession'), { id: shortId(sessionId) })}`
+      return `${owner ? projectName(t, owner) : t('scopeGlobal')} › ${sessionName(t, tree, sessionId)}`
     }
 
     function navRows(t, tree, filter, project, sessions) {
@@ -9121,7 +9130,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The slide-in drawer with one memory in full (read only; the row actions live here). */
-    function MemoryDrawer({ t, drawer, busy, actions }) {
+    function MemoryDrawer({ t, drawer, tree, busy, actions }) {
       useEffect(() => {
         if (!drawer || typeof document === 'undefined') return undefined
         const onKey = (event) => {
@@ -9188,7 +9197,7 @@ window.__ModuleLoader__.load({
                     h(
                       'span',
                       null,
-                      h('span', { title: session.id }, session.title || shortId(session.id)),
+                      h('span', { title: session.id }, sessionName(t, tree, session.id, session.title)),
                       session.state === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('drawerSessionMissing')) : null,
                       session.state === 'archived' ? h('span', { className: 'mem0-tag' }, t('drawerSessionArchived')) : null,
                     ),
@@ -9233,7 +9242,7 @@ window.__ModuleLoader__.load({
     }
 
     /** A session's header in selection mode: tick the whole group at once. */
-    function BatchGroupHead({ t, group, selected, onToggle }) {
+    function BatchGroupHead({ t, group, tree, selected, onToggle }) {
       const ticked = group.rows.filter((memory) => selected?.[memory.id]).length
       return h(
         'label',
@@ -9247,7 +9256,7 @@ window.__ModuleLoader__.load({
           },
           onChange: onToggle,
         }),
-        h('b', { title: group.sessionId || undefined }, group.sessionId ? group.title || template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')),
+        h('b', { title: group.sessionId || undefined }, group.sessionId ? sessionName(t, tree, group.sessionId, group.title) : t('groupOther')),
         group.state === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
         group.state === 'archived' ? h('span', { className: 'mem0-tag' }, t('sessionArchivedTag')) : null,
         h('span', { className: 'mem0-hint' }, `${group.rows.length}`),
@@ -9289,7 +9298,7 @@ window.__ModuleLoader__.load({
       const projects = Array.isArray(tree?.projects) ? tree.projects : []
       const groups = batchGroups(rows)
       const preview = rows.slice(0, 5)
-      const title = del ? template(t('batchDeleteTitle'), { count }) : template(t(dialog.kind === 'project' ? 'batchMoveTitleProject' : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
+      const title = nothing ? t('batchDeleteTitleNone') : del ? template(t('batchDeleteTitle'), { count: count - foreign }) : template(t(dialog.kind === 'project' ? 'batchMoveTitleProject' : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
       const needProject = dialog.kind === 'project' && !dialog.projectId
       return h(
         'div',
@@ -9299,7 +9308,7 @@ window.__ModuleLoader__.load({
           { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-batch-title' },
           h('h3', { id: 'mem0-batch-title' }, title),
           groups.length > 1 || groups[0]?.sessionId
-            ? h('div', { className: 'mem0-hint' }, groups.map((group) => `${group.sessionId ? group.title || template(t('groupSession'), { id: shortId(group.sessionId) }) : t('groupOther')} · ${group.rows.length}`).join('  ·  '))
+            ? h('div', { className: 'mem0-hint' }, groups.map((group) => `${group.sessionId ? sessionName(t, tree, group.sessionId, group.title) : t('groupOther')} · ${group.rows.length}`).join('  ·  '))
             : null,
           h(
             'div',
@@ -9486,7 +9495,7 @@ window.__ModuleLoader__.load({
                   h(
                     React.Fragment,
                     { key: group.key },
-                    group.plain ? null : h(BatchGroupHead, { t, group, selected, onToggle: () => actions.toggleGroup(group.rows) }),
+                    group.plain ? null : h(BatchGroupHead, { t, group, tree, selected, onToggle: () => actions.toggleGroup(group.rows) }),
                     group.rows.map((memory, index) =>
                       h(MemoryRow, {
                         key: memory.id ?? index,
@@ -9533,7 +9542,7 @@ window.__ModuleLoader__.load({
         tree?.partitioned
           ? h('div', { className: 'mem0-explorer' }, h(LibraryNav, { t, tree, filter, project, sessions, onPick: actions.pickNav }), list)
           : h('div', { className: 'mem0-explorer mem0-explorer-flat' }, list),
-        h(MemoryDrawer, { t, drawer, busy: Boolean(drawer?.id && deleting === drawer.id), actions }),
+        h(MemoryDrawer, { t, drawer, tree, busy: Boolean(drawer?.id && deleting === drawer.id), actions }),
       )
     }
 
