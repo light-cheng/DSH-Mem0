@@ -307,7 +307,7 @@ test('a cloud-embedder mem0_apply_setup keeps a draft for the wizard: settings u
   const gw = gateway(() => ({ status: 200, body: vector(3072) }))
   const { ctx } = credentialsCtx()
   const text = await executeApplySetup({ kind: 'embedder', provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: 3072, setupToken: token }, { ctx, getRuntime: () => runtime, tokens, fetchImpl: gw.fetchImpl })
-  assert.match(text, /^草稿已存（只是草稿，正式配置没改，key 没读）：http:\/\/127\.0\.0\.1:43110\/v1 · google\/models\/gemini-embedding-2，3072 维，凭据名 DSH_MEM0_EMBEDDER_API_KEY。/)
+  assert.match(text, /^草稿已存（只是草稿，正式配置没改，key 不显示也不保存）：http:\/\/127\.0\.0\.1:43110\/v1 · google\/models\/gemini-embedding-2，3072 维，凭据名 DSH_MEM0_EMBEDDER_API_KEY。/)
   assert.match(text, /向导会自动载入草稿再测一次/)
   assert.equal(text.includes(TEST_KEY), false)
   assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'oss.json unchanged')
