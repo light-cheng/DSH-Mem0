@@ -11,6 +11,7 @@
  * automatic capture of completed turns. It works without a Web Client bundle;
  * configuration comes from the profile patch.
  */
+import { attachKindBackfill } from './lib/kind-routes.js'
 import path from 'node:path'
 import { CircuitBreaker } from './lib/http.js'
 import { Mem0NativeClient } from './lib/native-client.js'
@@ -334,6 +335,8 @@ export async function apply(ctx, rawConfig) {
   runtime.lifecycle = lifecycle
   runtime.maintenance = maintenance
   runtime.projects = projects
+  // Classifying memories that have no kind (manual run and patrol).
+  attachKindBackfill(runtime, { logger })
 
   ctx.effect(() => () => {
     lifecycle.dispose()
