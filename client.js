@@ -741,6 +741,17 @@ window.__ModuleLoader__.load({
       asstSwitchCopy: 'Copy prompt',
       asstSwitchFailed: 'Could not start the conversation ({reason}). Use Copy prompt and paste it into a new conversation instead.',
       asstSwitchCopied: 'Prompt copied. Paste it into a new DSH conversation and send it; when you come back here, the settings page asks you to confirm if vectors have to be recomputed.',
+      asstCloudAsk: 'Not sure what to fill in?',
+      asstCloudButton: 'Let DSH set it up',
+      asstCloudFixButton: 'Let DSH find out why',
+      asstCloudIntro: 'A new DSH conversation starts with this address, model and error. The key is not sent.',
+      asstCloudStart: 'Start',
+      asstCloudCopy: 'Copy prompt',
+      asstCloudFailed: 'Could not start the conversation ({reason}). Use Copy prompt and paste it into a new conversation instead.',
+      asstCloudCopied: 'Prompt copied. Paste it into a new DSH conversation and send it; once DSH keeps a draft, come back here and the wizard loads and tests it.',
+      wzDshDraftTesting: 'DSH filled in a draft; testing it…',
+      wzDshDraftOk: 'This is the draft DSH filled in; the test passed.',
+      wzDshDraftFailed: 'This is the draft DSH filled in; the test did not pass, see below.',
       reembedPendingNote: 'Tested in a DSH conversation but not applied yet. Click the button to switch to the new model and recompute the vectors; Cancel keeps your current settings.',
       wzErr_PENDING_EMBEDDER_GONE: 'The new embedding model is no longer waiting for confirmation (it was used, cancelled or expired). Ask DSH to switch it again.',
       wzErr_PENDING_EMBEDDER_INVALID: 'The pending embedding setup can no longer be applied. Ask DSH to switch it again.',
@@ -1909,6 +1920,17 @@ window.__ModuleLoader__.load({
       asstSwitchCopy: '复制提示词',
       asstSwitchFailed: '会话没能打开（{reason}）。可以用「复制提示词」，粘贴到新会话里发送。',
       asstSwitchCopied: '提示词已复制。新开一个 DSH 会话，粘贴后发送；如果需要重算向量，回到设置页会请你确认。',
+      asstCloudAsk: '不知道怎么填？',
+      asstCloudButton: '让 DSH 帮我配',
+      asstCloudFixButton: '让 DSH 帮我排查',
+      asstCloudIntro: '新开一个 DSH 会话，带上这次的地址、模型和报错，不带 key。',
+      asstCloudStart: '开始',
+      asstCloudCopy: '复制提示词',
+      asstCloudFailed: '会话没能打开（{reason}）。可以用「复制提示词」，粘贴到新会话里发送。',
+      asstCloudCopied: '提示词已复制。新开一个 DSH 会话，粘贴后发送；DSH 存好草稿后回到这里，向导会自动载入并测试。',
+      wzDshDraftTesting: 'DSH 已填好草稿，正在自动测试…',
+      wzDshDraftOk: '这是 DSH 填好的草稿，测试已通过。',
+      wzDshDraftFailed: '这是 DSH 填好的草稿，测试没通过，原因见下面。',
       reembedPendingNote: '这是在 DSH 会话里测好、还没生效的新模型。点按钮才会换成新模型并重算向量；取消则保持现有配置不变。',
       wzErr_PENDING_EMBEDDER_GONE: '待确认的新嵌入模型已经不在了（已用过、已取消或已过期）。请让 DSH 重新换一次。',
       wzErr_PENDING_EMBEDDER_INVALID: '待确认的嵌入配置已经无法应用。请让 DSH 重新换一次。',
@@ -2567,6 +2589,14 @@ window.__ModuleLoader__.load({
       .mem0-wz-switch{grid-column:1/-1;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
       .mem0-linkish{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--dsw-alias-accent,var(--dsw-alias-label-secondary));text-decoration:underline;cursor:pointer}
       .mem0-linkish:disabled{opacity:.5;cursor:default}
+      .mem0-wz-ask{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .mem0-wz-ask .mem0-link{font-size:12px}
+      .mem0-wz-draft{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}
+      .mem0-wz-draft[data-phase="ok"]{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
+      .mem0-wz-draft[data-phase="failed"]{border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,transparent)}
+      .mem0-dot.busy{background:var(--dsw-alias-state-warn-primary,#d97706)}
+      .mem0-assist-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 4px}
+      .mem0-assist-chips .mem0-chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .mem0-wz-assist-text{font-size:12px;color:var(--dsw-alias-label-secondary)}
       .mem0-wz-span{grid-column:1/-1;margin:0}
       .mem0-wz-found{grid-column:1/-1;display:flex;gap:8px;align-items:center;margin:0;padding:9px 12px;border-radius:10px;font-size:12px;color:var(--dsw-alias-label-primary);border:1px solid color-mix(in srgb,var(--dsw-alias-state-success-primary) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,transparent)}
@@ -5949,6 +5979,8 @@ window.__ModuleLoader__.load({
     /** The kind behind the self-hosted server page's "Let DSH set it up". */
     const ASSIST_SELF_HOSTED_SERVER = 'self-hosted-server'
     const ASSIST_SWITCH_EMBEDDER = 'switch-embedder'
+    /** The kind behind the cloud API page's "Let DSH set it up" and a failed test's "Let DSH find out why". */
+    const ASSIST_CLOUD_EMBEDDER = 'cloud-embedder'
 
     /** Dictionary keys of each kind: button, dialog intro, start, copy, failure, copied. */
     const ASSIST_TEXT = {
@@ -5967,6 +5999,16 @@ window.__ModuleLoader__.load({
         copy: 'asstSwitchCopy',
         failed: 'asstSwitchFailed',
         copied: 'asstSwitchCopied',
+      },
+      [ASSIST_CLOUD_EMBEDDER]: {
+        title: 'asstCloudButton',
+        // Opened from a failed test (`context.entry: 'failure'`).
+        titleFailure: 'asstCloudFixButton',
+        intro: 'asstCloudIntro',
+        start: 'asstCloudStart',
+        copy: 'asstCloudCopy',
+        failed: 'asstCloudFailed',
+        copied: 'asstCloudCopied',
       },
       [ASSIST_SELF_HOSTED_SERVER]: {
         title: 'asstServerButton',
@@ -6063,9 +6105,10 @@ window.__ModuleLoader__.load({
     }
 
     /** The dialog state for a prepared assisted session. Pure. */
-    function assistDialogState({ services, prepared, models, kind, before }) {
+    function assistDialogState({ services, prepared, models, kind, before, context = null }) {
       return {
         kind,
+        context,
         before: Array.isArray(before) ? before : [],
         prepared,
         view: 'form',
@@ -6075,6 +6118,41 @@ window.__ModuleLoader__.load({
         workspace: DIAGNOSE_WORKSPACE,
         models: prepared?.keepsDefaultModel ? models : null,
         model: models?.defaultKey || models?.options?.[0]?.value || '',
+      }
+    }
+
+    /** The dialog title of a kind: a failed test's entry has its own. Pure. */
+    function assistTitleKey(words, context) {
+      return context?.entry === 'failure' && words.titleFailure ? words.titleFailure : words.title
+    }
+
+    /**
+     * What a cloud-embedder session takes along, as chips for the dialog
+     * (3a): address, model and the HTTP status. `[]` without context, else
+     * `[chips]`. Pure.
+     */
+    function assistContextChips(context) {
+      if (!context) return []
+      const chips = [context.baseUrl, context.model, context.status ? `HTTP ${context.status}` : ''].map((value) => String(value ?? '').trim()).filter(Boolean)
+      return chips.length ? [chips] : []
+    }
+
+    /**
+     * The context a cloud-embedder session starts with: `entry` ('failure'
+     * from a failed test: question 1 is skipped; 'setup' otherwise), the
+     * address and model in the wizard, and the last test's raw error and
+     * status. Never the key. Pure.
+     */
+    function cloudAssistContext(entry, embedder, result) {
+      const failed = entry === 'failure' && result && result.ok !== true
+      const failure = failed ? result.failure : null
+      const error = failed ? [failure?.status ? `HTTP ${failure.status}` : '', failure?.detail || result.error || ''].filter(Boolean).join(' · ') : ''
+      return {
+        entry: failed ? 'failure' : 'setup',
+        baseUrl: String(embedder?.baseUrl ?? '').trim(),
+        model: String(embedder?.model ?? '').trim(),
+        ...(error ? { error } : {}),
+        ...(failure?.status ? { status: failure.status } : {}),
       }
     }
 
@@ -6142,8 +6220,9 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-assist-title' },
-          h('h3', { id: 'mem0-assist-title' }, t(words.title)),
+          h('h3', { id: 'mem0-assist-title' }, t(assistTitleKey(words, dialog.context))),
           h('p', { className: 'mem0-section-hint' }, t(words.intro)),
+          ...assistContextChips(dialog.context).map((chips) => h('div', { key: 'chips', className: 'mem0-assist-chips' }, chips.map((text, i) => h('span', { key: i, className: 'mem0-chip' }, text)))),
           ...body,
         ),
       )
@@ -6169,8 +6248,8 @@ window.__ModuleLoader__.load({
           if (answer?.ok === false) throw new Error(answer.error || 'refused')
           return answer
         })
-      const prepare = (issueToken = true) =>
-        post({ action: 'prepare-assist', kind, lang: pageLanguage(ctx), ...(issueToken === false ? { issueToken: false } : {}) })
+      const prepare = (issueToken = true, context = null) =>
+        post({ action: 'prepare-assist', kind, lang: pageLanguage(ctx), ...(issueToken === false ? { issueToken: false } : {}), ...(context ? { context } : {}) })
       const copyText = async (text, before) => {
         try {
           if (!text) throw new Error(t('diagnoseReason_prepare'))
@@ -6181,23 +6260,23 @@ window.__ModuleLoader__.load({
           setNotice({ phase: 'error', message: template(t('asstCopyFailed'), { reason: error?.message || '?' }) })
         }
       }
-      const open = async (before = []) => {
+      const open = async (before = [], context = null) => {
         if (busy.current) return
         setNotice(null)
         if (!services) {
           try {
-            const prepared = await prepare(true)
+            const prepared = await prepare(true, context)
             await copyText(prepared.text, before)
           } catch (error) {
             setNotice({ phase: 'error', message: template(t('asstCopyFailed'), { reason: error?.message || '?' }) })
           }
           return
         }
-        setDialog({ kind, view: 'loading', phase: 'idle' })
+        setDialog({ kind, context, view: 'loading', phase: 'idle' })
         try {
           // Defer minting the one-time setup token until the user actually clicks "Start installing".
-          const [prepared, models] = await Promise.all([prepare(false), diagnoseModelOptions(services)])
-          setDialog(assistDialogState({ services, prepared, models, kind, before }))
+          const [prepared, models] = await Promise.all([prepare(false, context), diagnoseModelOptions(services)])
+          setDialog(assistDialogState({ services, prepared, models, kind, before, context }))
         } catch (error) {
           console.warn('dsh-mem0: could not prepare the assisted session', error)
           setDialog(null)
@@ -6214,7 +6293,7 @@ window.__ModuleLoader__.load({
         let fresh = null
         try {
           // Mint a fresh one-time setup token right as the install session starts.
-          fresh = await prepare(true)
+          fresh = await prepare(true, dialog.context ?? null)
           patch({ prepared: fresh })
           await runAssistSession({ services, prepared: fresh, choice: { workspace: dialog.workspace, model: picked, defaultModel: fallback }, post })
           rechecks.arm(kind, dialog.before)
@@ -6836,7 +6915,7 @@ window.__ModuleLoader__.load({
      * address fix, "Save and migrate" or its reminder, a failure's buttons,
      * and Details (collapsed).
      */
-    function EmbedTestResult({ t, view, busy, details, onAction, onSaveMigrate }) {
+    function EmbedTestResult({ t, view, busy, details, onAction, onSaveMigrate, assist = null }) {
       if (!view) return null
       const migrate = view.ok ? view.migrate : null
       return h('div', { className: 'mem0-wz-result', 'data-ok': view.ok ? 'true' : 'false', role: 'status', 'aria-live': 'polite' },
@@ -6850,10 +6929,12 @@ window.__ModuleLoader__.load({
             )
           : null,
         migrate?.mode === 'remind' ? h('p', { className: 'mem0-wz-result-line' }, template(t('wzRemindMigrate'), { count: migrate.count })) : null,
-        !view.ok && (view.primary || view.secondary)
+        !view.ok && (view.primary || view.secondary || assist)
           ? h('div', { className: 'mem0-wz-row' },
               view.primary ? h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy), onClick: () => onAction(view.primary) }, view.primary.label) : null,
               view.secondary ? h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => onAction(view.secondary) }, view.secondary.label) : null,
+              // Every failure on the cloud page: "Let DSH find out why" (2a-2e).
+              assist ? h('button', { type: 'button', className: 'mem0-secondary', 'data-assist': 'cloud', disabled: Boolean(busy || assist.busy), onClick: assist.onOpen }, `✦ ${assist.label}`) : null,
             )
           : null,
         h(WizardDetails, { label: details, rows: view.details }),
@@ -6876,7 +6957,39 @@ window.__ModuleLoader__.load({
       return h('p', { className: 'mem0-wz-change' }, t('wzModelChange'), h('code', null, label(from)), ' → ', h('code', null, label(to)))
     }
 
-    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump }) {
+    /**
+     * The draft a cloud-embedder session kept (lib/setup-apply.js
+     * stageDraftEmbedder), when the wizard has not loaded it yet: the
+     * pending embedder marked `wizard`, else null. Pure.
+     */
+    function dshDraftToLoad(state, seenAt) {
+      const pending = state?.pendingEmbedderSetup
+      if (!pending?.wizard || !pending.at || pending.at === seenAt || !pending.baseUrl || !pending.model) return null
+      return pending
+    }
+
+    /** The embedder fields of the wizard with DSH's draft filled in (key name kept, no key). Pure. */
+    function dshDraftEmbedder(current, pending) {
+      const local = pending.provider === 'ollama'
+      return {
+        ...current,
+        mode: local ? 'local' : 'cloud',
+        provider: pending.provider === 'ollama' ? 'ollama' : 'openai',
+        baseUrl: pending.baseUrl,
+        model: pending.model,
+        dims: '',
+        apiKeyRef: pending.apiKeyRef || current?.apiKeyRef || '',
+      }
+    }
+
+    /** The line above the cloud page while DSH's draft shows (3d / 3e). `{ phase, key }` or null. Pure. */
+    function dshDraftLine(dshDraft) {
+      if (!dshDraft?.phase) return null
+      const key = dshDraft.phase === 'testing' ? 'wzDshDraftTesting' : dshDraft.phase === 'ok' ? 'wzDshDraftOk' : 'wzDshDraftFailed'
+      return { phase: dshDraft.phase, key }
+    }
+
+    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump, draftAt = null }) {
       const [state, setState] = useState(null)
       const [loadError, setLoadError] = useState('')
       const [step, setStep] = useState('embedder')
@@ -7007,6 +7120,8 @@ window.__ModuleLoader__.load({
         setDraft((current) => ({ ...current, embedder: { ...current.embedder, ...patch } }))
         record('embedder', null)
         record('selftest', null)
+        // An edit makes it the user's draft, no longer DSH's.
+        record('dshDraft', null)
       }
       const setLlm = (patch) => {
         setDraft((current) => ({ ...current, llm: { ...current.llm, ...patch } }))
@@ -7018,8 +7133,44 @@ window.__ModuleLoader__.load({
       const assist = useAssist(ctx, t, ASSIST_LOCAL_EMBEDDER)
       // "Let DSH switch the embedding model": a service is already there. No recheck of its own is read here (the switch sets nothing the probe could find).
       const switchAssist = useAssist(ctx, t, ASSIST_SWITCH_EMBEDDER)
+      // "Let DSH set it up" (cloud page) and "Let DSH find out why" (a failed test).
+      const cloudAssist = useAssist(ctx, t, ASSIST_CLOUD_EMBEDDER)
       const recheckRef = useRef(null)
       const wizardReady = Boolean(state && draft)
+      // Back from a cloud-embedder session with a draft (3d → 3e): load it
+      // into the embedder step and test it at once; "Save and migrate" then
+      // follows the test result (6a / 6b). The pending draft is used up
+      // here, so it loads once.
+      const dshDraftSeenRef = useRef(null)
+      const testEmbedderRef = useRef(null)
+      const loadDshDraft = (data) => {
+        const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
+        if (!pending || !draftRef.current) return false
+        dshDraftSeenRef.current = pending.at
+        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending) }
+        setDraft(next)
+        setStep('embedder')
+        setKeys((current) => ({ ...current, embedder: '' }))
+        record('dshDraft', { at: pending.at, phase: 'testing' })
+        void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder' }) }).catch(() => {})
+        void Promise.resolve(testEmbedderRef.current?.(next)).then((result) => {
+          setResults((current) => (current.dshDraft?.at === pending.at ? { ...current, dshDraft: { at: pending.at, phase: result?.ok ? 'ok' : 'failed' } } : current))
+        })
+        return true
+      }
+      useEffect(() => {
+        if (wizardReady) loadDshDraft(state)
+      }, [wizardReady, state?.pendingEmbedderSetup?.at])
+      const draftCheckRef = useRef(null)
+      draftCheckRef.current = async () => {
+        if (!wizardReady) return
+        const fresh = await load()
+        if (fresh) loadDshDraft(fresh)
+      }
+      // The page saw a new draft while the wizard was open already.
+      useEffect(() => {
+        if (draftAt && wizardReady && draftAt !== dshDraftSeenRef.current) void draftCheckRef.current?.()
+      }, [draftAt, wizardReady])
       // Back from the install session (the page mounted again): if
       // mem0_apply_setup already saved, clear the recheck marker so no
       // duplicate State D banner pops up; otherwise open the local page and
@@ -7049,7 +7200,9 @@ window.__ModuleLoader__.load({
         const again = () => {
           clearTimeout(timer)
           timer = setTimeout(() => {
-            if (elementShown(rootRef.current)) void recheckRef.current?.()
+            if (!elementShown(rootRef.current)) return
+            void recheckRef.current?.()
+            void draftCheckRef.current?.()
           }, 50)
         }
         const onVisible = () => {
@@ -7205,7 +7358,9 @@ window.__ModuleLoader__.load({
         record('keyAttention', keyAttentionFor(result))
         record('urlStripped', false)
         record('embedder', result)
+        return result
       }
+      testEmbedderRef.current = testEmbedderNow
       // The buttons of a failed test (lib/embed-endpoints.js actions).
       const runEmbedAction = (item) => {
         if (!item) return
@@ -7342,6 +7497,22 @@ window.__ModuleLoader__.load({
           ),
           h('p', { key: 'mode-hint', className: 'mem0-hint' }, e.mode === 'cloud' ? t('wzCloudHint') : isMac ? t('wzLocalHintMac') : t('wzLocalHint')),
         ]
+        // 1a: always on the cloud page.
+        if (e.mode === 'cloud') {
+          body.push(h('div', { key: 'cloud-assist', className: 'mem0-wz-ask' },
+            h('span', null, t('asstCloudAsk')),
+            h('button', { type: 'button', className: 'mem0-link', 'data-assist': 'cloud-setup', disabled: Boolean(cloudAssist.busy), onClick: () => void cloudAssist.open([], cloudAssistContext('setup', e, null)) }, `✦ ${cloudAssist.canOpen ? t('asstCloudButton') : t('asstCloudCopy')}`),
+          ))
+          if (cloudAssist.notice) body.push(h('p', { key: 'cloud-assist-notice', className: cloudAssist.notice.phase === 'error' ? 'mem0-error mem0-wz-span' : 'mem0-hint mem0-wz-span', role: 'status' }, cloudAssist.notice.message))
+        }
+        // 3d / 3e: DSH's draft, loaded and tested.
+        const draftLine = dshDraftLine(results.dshDraft)
+        if (draftLine) {
+          body.push(h('p', { key: 'dsh-draft', className: 'mem0-wz-draft', 'data-phase': draftLine.phase, role: 'status' },
+            h('span', { className: `mem0-dot${draftLine.phase === 'ok' ? ' ok' : draftLine.phase === 'failed' ? ' error' : ' busy'}` }),
+            h('span', null, t(draftLine.key)),
+          ))
+        }
         if (e.mode === 'cloud') {
           body.push(
             h(SelectField, {
@@ -7457,7 +7628,10 @@ window.__ModuleLoader__.load({
         )
         if (result) {
           const view = embedResultView({ t, lang, knowledge, result, migrate, credential: e.mode === 'cloud' || e.keyTyped ? e.apiKeyRef : '' })
-          body.push(h(EmbedTestResult, { key: 'result', t, view, busy, details: L('details'), onAction: runEmbedAction, onSaveMigrate: jumpToMigrate }))
+          const fixAssist = e.mode === 'cloud' && !result.ok
+            ? { busy: cloudAssist.busy, label: cloudAssist.canOpen ? t('asstCloudFixButton') : t('asstCloudCopy'), onOpen: () => void cloudAssist.open([], cloudAssistContext('failure', e, result)) }
+            : null
+          body.push(h(EmbedTestResult, { key: 'result', t, view, busy, details: L('details'), onAction: runEmbedAction, onSaveMigrate: jumpToMigrate, assist: fixAssist }))
           if (!result.ok) {
             body.push(omlxActions('embedder', result.failure))
             if (result.hint) body.push(h(ReservedPortHint, { key: 'hint', t, hint: result.hint }))
@@ -7866,6 +8040,7 @@ window.__ModuleLoader__.load({
         ),
         h(AssistDialog, { t, dialog: assist.dialog, on: assist.on }),
         h(AssistDialog, { t, dialog: switchAssist.dialog, on: switchAssist.on }),
+        h(AssistDialog, { t, dialog: cloudAssist.dialog, on: cloudAssist.on }),
         h(ReembedDialog, {
           t,
           dialog: reembedAsk,
@@ -11132,11 +11307,17 @@ window.__ModuleLoader__.load({
       // Back from "Let DSH switch the embedding model" with a tested embedder
       // waiting (30 minutes): the confirmation dialog opens by itself, once
       // per kept embedder. Cancel or Close drops it; expired ones never show.
+      // A cloud-embedder draft (`wizard`) opens the wizard instead, which
+      // loads and tests it, then saves and migrates (never mixed vectors).
       const pendingEmbedderSeenRef = useRef(null)
       useEffect(() => {
         const pending = status.data?.pendingEmbedderSetup
         if (!loaded || !pending?.at || pendingEmbedderSeenRef.current === pending.at) return
         pendingEmbedderSeenRef.current = pending.at
+        if (pending.wizard) {
+          openWizard()
+          return
+        }
         void openReembed({ pending: true })
       }, [loaded, status.data?.pendingEmbedderSetup?.at])
 
@@ -11819,6 +12000,7 @@ window.__ModuleLoader__.load({
               onAppliedChange: () => void refreshStatus({ translate: false }),
               onPendingModel: setWizardPending,
               jump: wizardJump,
+              draftAt: status.data?.pendingEmbedderSetup?.wizard ? status.data.pendingEmbedderSetup.at : null,
             }),
           )
         : null
@@ -12030,6 +12212,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })
