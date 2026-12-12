@@ -20,7 +20,7 @@
 - **自动保存与过滤**：回合正常完成后，把本轮的用户消息和助手的最终回复（不含工具调用之间的中间叙述）交给 Mem0 做事实抽取并写入，工具调用很多的长回合也会被保存；中断、失败、被拒绝的回合不会保存。默认的启发式过滤会跳过问候、简短确认和纯命令回合，减少无价值记忆。
 - **可编辑的记忆摘要**：从已存记忆中按置顶/重要度元数据、再按新鲜度（越新越靠前，约 90 天衰减；文本长度只用于平局判定）提取一份结构化摘要，在相关记忆之前注入；它有独立 token 预算，可以直接在设置页编辑，也可以由 agent 通过 `mem0_profile_get` / `mem0_profile_update` / `mem0_profile_reset` 读取或改写。手动编辑不会被周巡检覆盖；「从记忆重建」可恢复自动生成版本。
 - **记忆预算与以模型为主的周巡检**：召回记忆和画像各有 token 预算；默认每 7 天巡检一次。脚本先删掉完全相同的重复项，再由你当前在 DSH 配置的模型分小组审阅新增和改过的记忆，提出合并、删除过时记忆和重要度（1–5），脚本逐条校验。巡检只会删除或合并本插件写入的记忆（`metadata.source: "dsh"`），不碰置顶的记忆；在你于设置页确认一次手动巡检之前，自动巡检只出预览。模型调用的费用记在你在 DSH 配置的 provider 上，不计入 DSH 的用量统计；每份报告都显示用了多少 token，「模型巡检」开关可以关掉它。不会因为条数多而删除记忆。
-- **显式工具**：`mem0_search`、`mem0_add`、`mem0_get`、`mem0_update`、`mem0_delete`、`mem0_pin`、`mem0_status`、`mem0_apply_setup`（由一次性令牌保护，供 AI 安装会话写入本地配置），以及记忆摘要的 `mem0_profile_get`、`mem0_profile_update`、`mem0_profile_reset`。
+- **显式工具**：`mem0_search`、`mem0_add`、`mem0_get`、`mem0_update`、`mem0_delete`、`mem0_pin`、`mem0_status`、`mem0_apply_setup` 和 `mem0_test_embedder`（由一次性令牌保护，供 AI 配置会话使用），以及记忆摘要的 `mem0_profile_get`、`mem0_profile_update`、`mem0_profile_reset`。
 - **后端可切换**：Platform、自托管 server、本地 SQLite 后端共用同一套工具与自动记忆逻辑。
 - **可验证的记忆活动**：设置页显示自动保存 / 自动召回的最后状态，列出最近写入的记忆（文本、ID、时间），并可打开「记忆库」搜索当前用户的全部记忆；「上次召回的记忆」显示最近一次召回实际命中的文本。
 - **前台状态图标**：对话输入框下方是一个 18 像素的点阵小球（[dissolve](https://github.com/rs-4/dissolve) 的 ThinkingOrb，MIT 许可），显示记忆在做什么：待命时缓慢转动，召回时是雷达扫描的圆盘，保存时分成三道倾斜的环，召回或保存成功后变成浅蓝色的对勾，失败时圆点落下并变红。浅色主题下是黑点，深色主题用浅色点；系统开启「减少动态效果」时保持静止。
@@ -306,6 +306,10 @@ config:
    探测到本地服务时，服务列表下方有「让 DSH 帮我换嵌入模型」：会话会先列出服务和当前的 embedder，问你要换成哪个模型，测试通过后把新配置存成草稿；回到设置页会为这份草稿弹出重算确认（见下文「更换 embedding 模型」）。「列出模型」对 OpenAI 兼容网关还会多查一次 `/models?kind=embedding`，嵌入模型排在前面，其余的放在「其他模型（可能不是嵌入模型）」里。
 
    ![探测到本地服务：让 DSH 帮我换嵌入模型，「列出模型」里嵌入模型排在前面](assets/screenshots/24-switch-embedder.png)
+
+   「云端 API」页签上有「不知道怎么填？让 DSH 帮我配」，每次测试失败还会出现「让 DSH 帮我排查」。两者都会新开一个 DSH 会话，带上地址、模型和最近一次报错（不带 key）。会话最多问四个小问题（想做什么、key 从哪来、用哪个模型、凭据名；从测试失败进来时跳过第一个），用 `mem0_test_embedder` 测试（只测不存），说明失败原因和该去哪里改，最后留下一份**草稿**。回到设置页，向导载入草稿并再测一次（「DSH 已填好草稿，正在自动测试…」→「这是 DSH 填好的草稿，测试已通过。」），按下「保存并迁移」之前什么都不会改。会话本身不写正式配置，也不迁移记忆。
+
+   ![云端 API 页签：测试失败时的「让 DSH 帮我排查」和「让 DSH 帮我配」](assets/screenshots/25-cloud-assist.png)
 2. **抽取 LLM。** 填地址、模型和 key；用 Mem0 的 prompt 和一段固定示例试抽一次，并给出 `max_tokens`（推理模型至少 8000）和 `reasoning_effort` 的建议。
 3. **记忆文件。** 只显示，不用选：默认是 `~/.dsh/mem0/memory.sqlite`，要改在「高级」里改。检查能写入，且不在网络盘（Windows 的 UNC 路径和映射盘、macOS `/Volumes` 下的 SMB/NFS/AFP 共享、Linux 的网络文件系统）或同步目录（iCloud、OneDrive、Dropbox、Google Drive 等）上，这些位置会损坏 SQLite 文件。判断不出类型的卷需要你确认。
 4. **自测并保存。** 用测试用户 `dsh-mem0-wizard-selftest` 写入一条探针记忆，检索到它，再删掉，并确认这个用户没有残留。通过后才把 key 存进 DSH 凭据库（默认名 `DSH_MEM0_EMBEDDER_API_KEY`、`DSH_MEM0_LLM_API_KEY`），写入 `oss.json` 的 `dsh_mem0` 段（原文件备份为 `oss.json.bak-<时间>`，只保留最新 5 份），并启用本地后端。失败时什么都不改。你选择移走的明文 key 会从 `oss` 段删除；备份文件里仍有，确认一切正常后请删掉备份。
@@ -566,6 +570,7 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 | `mem0_pin` | 置顶或取消置顶一条记忆（本地与自建 server 后端）；巡检不会删除或合并置顶的记忆 |
 | `mem0_status` | 检查后端连接和存储状态 |
 | `mem0_apply_setup` | 供 AI 安装/搭建会话写入 Mem0 配置：支持 `kind: "embedder"`（本地 embedding 服务）与 `kind: "server"`（自建 Mem0 REST Server）。必须携带发起会话时生成的一次性 `setupToken`（30 分钟有效、仅可使用一次；无有效令牌时对模型不可见）。写入前先跑向导自测（`embedder`）或只测不存的 Server 探测（`server`）；`server` 遇到需要 key 时不保存而暂存非敏感地址供用户回设置页补填；**拒绝接受任何 API key / 密钥 / JWT 字段**（key 请用户到 Mem0 设置页填写） |
+| `mem0_test_embedder` | 供 AI 配置会话测试嵌入接口（`action: "test"` 或 `"list"`）：只收地址、模型和凭据名，不收 key；key 按凭据名读取，只发给已保存服务的同源地址或回环地址。返回维度，或失败类别和建议。什么都不保存；需要一个有效的一次性 `setupToken`（不会用掉） |
 | `mem0_profile_get` | 读取可编辑的记忆摘要 |
 | `mem0_profile_update` | 替换记忆摘要文本；空字符串表示清空 |
 | `mem0_profile_reset` | 按已存事实重建记忆摘要 |
