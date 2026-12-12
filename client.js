@@ -2350,7 +2350,7 @@ window.__ModuleLoader__.load({
       kindEditSaved: '类型已保存。',
       kindEditFailed: '没能保存类型',
       kmTitle: '分类模型',
-      kmHint: '给记忆归类（决策 / 偏好 / 问题 / 经验 / 事实 / 结论）的模型。它只看到记忆正文。',
+      kmHint: '给记忆归类（决策、偏好、问题、经验、事实 / 结论）的模型。它只看到记忆正文。',
       kmModeAuto: '自动',
       kmModeModel: '指定模型',
       kmModeCustom: '自定义端点',
