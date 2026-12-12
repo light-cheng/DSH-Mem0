@@ -2,13 +2,11 @@
 // importance weighting, and `projectRecallBoost` stored and restored via
 // Mem0 `metadata` (`dsh_scope`, `dsh_project_id`, `dsh_session_id`,
 // `dsh_pinned`, `dsh_importance`), while `platform` mode remains untouched.
-import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { randomUUID } from 'node:crypto'
 import { apply } from '../index.js'
 import { Mem0RestClient, Mem0RestError } from '../lib/rest-client.js'
 import { createMem0Tools, callerMetadata } from '../lib/tools.js'
@@ -678,14 +676,19 @@ localServerTest('apply() on backend=server wires ProjectResolver, mem0_pin, guid
       assert.ok(registeredTools.get('mem0_add').parameters.properties.scope)
       assert.ok(registeredTools.get('mem0_search').parameters.properties.scope)
 
-      // mem0_pin tool pins and unpins on server
-      const pinOut = await registeredTools.get('mem0_pin').execute({ memory_id: 'p1', pinned: true }, {})
-      assert.match(pinOut, /Pinned memory p1/)
-      assert.equal(store.get('p1').metadata.dsh_pinned, true)
+      // mem0_pin tool pins and unpins on server (a caller outside any
+      // project reaches global memories only)
+      const pinOut = await registeredTools.get('mem0_pin').execute({ memory_id: 'g1', pinned: true }, {})
+      assert.match(pinOut, /Pinned memory g1/)
+      assert.equal(store.get('g1').metadata.dsh_pinned, true)
 
-      const unpinOut = await registeredTools.get('mem0_pin').execute({ memory_id: 'p1', pinned: false }, {})
-      assert.match(unpinOut, /Unpinned memory p1/)
-      assert.equal(store.get('p1').metadata.dsh_pinned, false)
+      const unpinOut = await registeredTools.get('mem0_pin').execute({ memory_id: 'g1', pinned: false }, {})
+      assert.match(unpinOut, /Unpinned memory g1/)
+      assert.equal(store.get('g1').metadata.dsh_pinned, false)
+
+      const refused = await registeredTools.get('mem0_pin').execute({ memory_id: 'p1', pinned: true }, {})
+      assert.match(refused, /belongs to another project/)
+      assert.notEqual(store.get('p1').metadata.dsh_pinned, true)
 
       // gui-routes: tree, partition filter, pin and makeGlobal invalidate libraryCache
       const client = new Mem0RestClient({ mode: 'server', baseUrl, authType: 'none', userId: USER, agentId: AGENT })

@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { SESSION_SCOPES_FILE, SessionScopes, readSessionAdds, sessionMemories, withoutOtherSessions } from '../lib/session-scope.js'
-import { recallPartitions } from '../lib/project-scope.js'
+import { inPartitions, recallPartitions } from '../lib/project-scope.js'
 import { SqliteStore } from '../lib/store-sqlite.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
@@ -398,8 +398,10 @@ test('mem0_get / mem0_update / mem0_delete / mem0_pin by id reach only what the 
   const maintenance = { invalidateMemories: (ids) => dropped.push(...ids) }
   const tools = createMem0Tools(client, { userId: USER, agentId: 'dsh', backend: 'oss' }, { projects, sessionScopes: scopes, maintenance })
   const run = (name, id, session = fakeSession(), extra = { text: 'New text' }) => tools.find((tool) => tool.name === name).execute({ memory_id: id, ...extra }, { agent: { session } })
+  let otherProject = []
   const reach = async (session) => {
     const seen = []
+    otherProject = []
     for (const id of rows.keys()) {
       written.length = 0
       dropped.length = 0
@@ -415,6 +417,16 @@ test('mem0_get / mem0_update / mem0_delete / mem0_pin by id reach only what the 
       }
       assert.deepEqual([written, dropped], [[], []], `${id}: nothing was written`)
       if (id === 'other-user') continue
+      if (got.includes('belongs to another project')) {
+        // Another project's memory: refused with the reason, never changed.
+        otherProject.push(id)
+        assert.equal(got, `Memory ${id} belongs to another project. Read it with scope "all" only when the user asks about that project.`)
+        const because = `memory ${id} belongs to another project; open that project to change it`
+        assert.equal(updated, `mem0_update failed: ${because}`)
+        for (const answer of [pinned, unpinned]) assert.equal(answer, `mem0_pin failed: ${because}`)
+        assert.equal(deleted, `mem0_delete failed: ${because}`)
+        continue
+      }
       // The same answers as for an id that does not exist.
       assert.equal(got, `Memory not found: ${id}`)
       assert.equal(updated, `mem0_update failed: memory not found: ${id}`)
@@ -423,17 +435,50 @@ test('mem0_get / mem0_update / mem0_delete / mem0_pin by id reach only what the 
     }
     return seen
   }
-  assert.deepEqual(await reach(), ['g', 'p', 'q', 's'])
+  // The session's project (pA) and global, never project pB.
+  assert.deepEqual(await reach(), ['g', 'p', 's'])
+  assert.deepEqual(otherProject, ['q'])
   scopes.set('s1', 'global')
-  assert.deepEqual(await reach(), ['g', 'p', 'q', 's'])
+  assert.deepEqual(await reach(), ['g', 'p', 's'])
   scopes.set('s1', 'session')
   assert.deepEqual(await reach(), ['g', 's'])
+  assert.deepEqual(otherProject, [])
   // A subagent of the session is bound by the main session's choice; a fork is not.
   assert.deepEqual(await reach(fakeSession('sub1', { origin: 'subagent', parentSession: 's1' })), ['g', 's'])
-  assert.deepEqual(await reach(fakeSession('fork1', { parentSession: 's1' })), ['g', 'p', 'q'])
+  assert.deepEqual(await reach(fakeSession('fork1', { parentSession: 's1' })), ['g', 'p'])
+  // Asked for, another project's memory can be read, but not another session's.
+  const getAll = (id) => tools.find((tool) => tool.name === 'mem0_get').execute({ memory_id: id, scope: 'all' }, { agent: { session: fakeSession('s2') } })
+  assert.match(await getAll('q'), /row q text/)
+  assert.equal(await getAll('x'), 'Memory not found: x')
   assert.equal(await run('mem0_get', 'missing'), 'Memory not found: missing')
   // Without a session no private memory is readable.
   assert.equal(await tools.find((tool) => tool.name === 'mem0_get').execute({ memory_id: 's' }, {}), 'Memory not found: s')
+})
+
+test('mem0_get lists the own partitions of the session unless asked for every project', async () => {
+  const rows = [
+    { id: 'g', memory: 'row g', user_id: USER },
+    { id: 'p', memory: 'row p', user_id: USER, scope: 'project', project_id: 'pA' },
+    { id: 'q', memory: 'row q', user_id: USER, scope: 'project', project_id: 'pB' },
+    { id: 'x', memory: 'row x', user_id: USER, scope: 'session', session_id: 's9', project_id: 'pA' },
+  ]
+  const asked = []
+  const client = {
+    get: async (id) => rows.find((row) => row.id === id) ?? null,
+    async list(filters, options) {
+      asked.push(options.partitions)
+      return { results: options.partitions ? rows.filter((row) => inPartitions(row, options.partitions)) : rows }
+    },
+    async setScope() {},
+  }
+  const tools = createMem0Tools(client, { userId: USER, agentId: 'dsh', backend: 'oss' }, { projects, sessionScopes: new SessionScopes() })
+  const list = (args = {}) => tools.find((tool) => tool.name === 'mem0_get').execute(args, { agent: { session: fakeSession() } })
+  const ids = (text) => [...text.matchAll(/\[mem0:([^\]]+)\]/g)].map((match) => match[1])
+  assert.deepEqual(ids(await list()), ['g', 'p'])
+  assert.deepEqual(asked.at(-1), [GLOBAL, { scope: 'project', project_id: 'pA' }, { scope: 'project', project_id: 'pOld' }, { scope: 'session', session_id: 's1' }])
+  assert.deepEqual(ids(await list({ scope: 'global' })), ['g'])
+  // Every project when asked, but never another session's private memory.
+  assert.deepEqual(ids(await list({ scope: 'all' })), ['g', 'p', 'q'])
 })
 
 test('the progressive tools show a session that keeps to itself only itself and global', async (t) => {

@@ -683,6 +683,69 @@ test('a later successful recall does not carry the previous error', async () => 
   assert.equal('error' in activity.recall, false)
 })
 
+test('a failed recall is not asked again for the same question in the same turn', async () => {
+  const activity = { recall: null, capture: null }
+  let searches = 0
+  let fail = true
+  const engine = engineWith(fakeClient({
+    async search() {
+      searches += 1
+      if (fail) throw new Error('request timed out after 5000ms')
+      return { results: [{ id: 'm1', memory: 'Likes tea', score: 0.9 }] }
+    },
+  }), { activity, breaker: new CircuitBreaker({ threshold: 100 }) })
+  const session = fakeSession({ messages: [userMessage('What do I drink?')] })
+  const step = () => engine.onSystemPromptAssemble(assembly(), { agent: { session } }, async () => assembly())
+  await step()
+  await step()
+  await step()
+  // Each agent step of the turn would otherwise wait out the timeout again.
+  assert.equal(searches, 1)
+  assert.equal(activity.recall.status, 'error')
+  // A new turn asks again.
+  fail = false
+  engine.onSessionEvent(session, { type: 'turn/start', data: { turn: 2 } })
+  const next = await step()
+  assert.equal(searches, 2)
+  assert.match(next.contexts[0].text, /Likes tea/)
+})
+
+test('a recall that hit a booting sidecar or a user abort may search again next step', async () => {
+  let searches = 0
+  const engine = engineWith(fakeClient({
+    async search() {
+      searches += 1
+      if (searches === 1) throw Object.assign(new Error('sidecar starting'), { code: 'STARTING' })
+      return { results: [] }
+    },
+  }))
+  const session = fakeSession({ messages: [userMessage('What do I drink?')] })
+  await engine.onSystemPromptAssemble(assembly(), { agent: { session } }, async () => assembly())
+  await engine.onSystemPromptAssemble(assembly(), { agent: { session } }, async () => assembly())
+  assert.equal(searches, 2)
+})
+
+test('the breaker is half-open after its cooldown: one more failure opens it again at once', () => {
+  let now = 0
+  const breaker = new CircuitBreaker({ threshold: 5, cooldownMs: 120_000, now: () => now })
+  for (let index = 0; index < 5; index += 1) breaker.recordFailure()
+  assert.equal(breaker.isOpen(), true)
+  now += 120_000
+  assert.equal(breaker.isOpen(), false)
+  // A single failed trial reopens it for another cooldown.
+  assert.equal(breaker.recordFailure(), true)
+  assert.equal(breaker.isOpen(), true)
+  assert.equal(breaker.openUntil, now + 120_000)
+  now += 120_000
+  assert.equal(breaker.isOpen(), false)
+  // A success after the cooldown closes it fully: five failures again.
+  breaker.recordSuccess()
+  for (let index = 0; index < 4; index += 1) breaker.recordFailure()
+  assert.equal(breaker.isOpen(), false)
+  breaker.recordFailure()
+  assert.equal(breaker.isOpen(), true)
+})
+
 test('circuit-open skips say when the breaker closes and which failure opened it', async () => {
   let now = 1_000_000
   const breaker = new CircuitBreaker({ threshold: 1, cooldownMs: 120_000, now: () => now })
