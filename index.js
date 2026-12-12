@@ -37,7 +37,7 @@ import { APPLY_SETUP_TOOL, SETUP_APPLIED_FILE, SetupAppliedStore, applySetupTool
 import { dshDefaultWorkspaces, ProjectResolver, SESSION_PROJECTS } from './lib/project-scope.js'
 import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/mem0-context.js'
 import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
-import { mem0Family } from './lib/family-status.js'
+import { mem0Family, strataBudgetFor } from './lib/family-status.js'
 
 export const name = 'dsh-mem0'
 export const inject = ['tools', 'systemPrompt']
@@ -319,7 +319,9 @@ export async function apply(ctx, rawConfig) {
     failures,
     // dsh-strata's optional `strataBudget` service (interop §2). Looked up on
     // every recall, never injected: Strata may load later or not at all.
-    budget: () => ctx.get?.('strataBudget'),
+    // Read through the family check: a newer Strata keeps working unless it
+    // says it no longer serves v2 readers (compat, lib/family.js).
+    budget: () => strataBudgetFor(ctx),
     // DSH's session registry, for folds that carry only a session id.
     sessions: () => ctx.get?.('sessions') ?? ctx.sessions,
     // No automatic recall or capture in diagnosis sessions.
