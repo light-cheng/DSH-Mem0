@@ -19,6 +19,46 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.1 — 2026-12-12
+
+A patch release focused on data safety, recall reliability, security hardening, and cross-plugin forward compatibility. Memories removed or merged by hygiene checks are now kept in a 30-day local recycle bin with one-click restore on the Maintenance tab, stored server keys are no longer sent to unfamiliar probe addresses, very long memories no longer stall system-prompt assembly, SQLite FTS5 deletions use a fast rowid map, `backend: auto` keeps existing local OSS setups local when `MEM0_API_KEY` is only in the environment, and the shared `family.js` contract keeps linking with newer compatible Strata and Slate versions.
+
+No breaking changes and nothing to configure. SQLite schema stays on version 2, and existing memories, partitions, and settings remain intact.
+
+#### Upgrading from 0.6.0
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Local OSS store:** on first open, the FTS5 index adds a `memories_fts_rowid` helper table and upgrades its triggers automatically (no schema version bump; older versions can still read the file).
+
+#### What changes for you
+
+**Hygiene recycle bin & security hardening (#97, #102)**
+
+- **30-day recycle bin with one-click restore.** Memories merged or deleted by hygiene checks are saved in a local 30-day recycle bin (`mode 0600`) and listed under **Recently removed by checks** on the **Maintenance** tab (`POST /dsh-mem0/gui/hygiene` actions `recycle-bin` / `restore`). Restored memories are protected from being removed by later checks. Hygiene also re-checks live state before deleting so memories pinned or edited concurrently are never lost.
+- **Stored key origin guard & CSRF checks.** Testing a self-hosted server address in settings or `mem0_apply_setup` now sends the stored API key only to the saved server origin or loopback; unfamiliar addresses require typing the key explicitly. Settings-page write routes enforce same-origin `Sec-Fetch-Site` / `Origin` checks.
+- **Maintenance documentation & screenshots refreshed (#102).** Updated `09-maintenance.png` (English and Chinese) and both READMEs to show the 30-day recycle bin and restore controls.
+
+**Recall performance, partition boundaries & FTS5 speed (#98, #99)**
+
+- **Long memories no longer stall recall (#98).** Individual lines inside the injected recall block are capped at 1,500 characters (tools still return full text) and clipped via binary search without splitting UTF-16 surrogate pairs, eliminating multi-second stalls on pasted documents.
+- **Per-turn failed-query cache & breaker probe fix (#99).** A failed recall query is not retried on every agent step within the same turn, and circuit-breaker half-open probe counting after cooldown is fixed.
+- **Stricter cross-project tool boundaries (#99).** `mem0_update` and `mem0_delete` reject IDs belonging to another project with a clear `other-project` error; `mem0_get` adds an optional `scope` parameter (`current` by default, `all` for read-only cross-project lookup).
+- **Faster SQLite FTS5 deletes & lint gate (#99).** Added `memories_fts_rowid` so deleting or editing memories no longer scans the entire FTS5 table under the write lock, skipped reading ~4 KB `embedding` BLOBs on item list queries, and added `eslint` (`npm run lint`) to CI.
+
+**Auto backend, backup hygiene, redaction & slimmer npm package (#100)**
+
+- **Local OSS takes priority over env-only `MEM0_API_KEY`.** Under `backend: auto`, an `MEM0_API_KEY` set only in the environment no longer overrides an existing local OSS setup (`oss.json` or `memory.sqlite`); keys stored in DSH credentials still select the Platform.
+- **Concurrent `oss.json` locking & automatic backup rotation.** Added `lib/file-lock.js` to prevent concurrent setup-wizard / settings-mirror writes from racing, created SQLite `VACUUM INTO` snapshots with `0o600` permissions from the start, and rotated backups automatically (keeping the 5 newest `oss.json.bak-*` and 3 newest `memory.sqlite.bak-*`).
+- **Stronger secret redaction & slimmer npm tarball.** Expanded redaction for quoted secrets, `Authorization: Basic`, and additional provider tokens; excluded README screenshots (`assets/screenshots/**`, `screenshots.json`) from the published npm package while keeping them in the repository.
+
+**Cross-plugin forward compatibility (#101)**
+
+- **Shared `family.js` & `compat: 1`.** Synced `lib/family.js` with the forward-compatible family rule shared by DSH-Slate and DSH-Strata: newer service versions keep linking whenever `compat <= known` and the required shape holds. `mem0Context` and `mem0Recall` declare `compat: 1`, and `strataBudget` consumption is unified behind `STRATA_BUDGET_CONTRACT`.
+
+#### Included PRs
+
+#97 hygiene 30-day recycle bin, concurrent pin/edit guard, stored-key origin boundary, and write-route CSRF checks · #98 binary-search recall clipping for long memories · #99 per-turn failed-query cache, cross-project tool boundaries, FTS5 `memories_fts_rowid` map, and `eslint` CI gate · #100 `backend: auto` env precedence, `oss.json` file lock, private snapshot creation & backup rotation, stronger redaction, and slimmer npm package · #101 shared forward-compatible `family.js`, `compat: 1`, and unified `strataBudget` contract · #102 refreshed Maintenance screenshots & READMEs for the recycle bin
+
 ### v0.6.0 — 2026-12-11
 
 A minor release. The memory library becomes an explorer: memories are browsed by global, project and session, can be filtered by type, source, recall count and session state, and memories of sessions that are gone can be deleted or moved in batches. The status bar gets a three-way menu (project / global / this session only), the agent can optionally read memory in layers, and the local setup wizard finds embedding models on gateways that list them separately (#89) and can switch the embedding model from a DSH conversation (#90). Recent messages used for extraction are now kept per project, so one project's conversation no longer reaches another project's extraction.
@@ -506,6 +546,46 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.1 — 2026-12-12
+
+小版本更新，重点增强数据安全、召回稳定性、安全边界与三插件前向兼容性。巡检合并或删除的记忆现自动进入 30 天本地回收站并可在「维护」页一键恢复；探测自建 Server 时不再向陌生地址发送已存密钥；超长单条记忆不再阻塞系统提示词拼装；SQLite FTS5 删除引入 `rowid` 映射表消除大库写锁卡顿；`backend: auto` 在已有本地 OSS 时不再被环境变量里的 `MEM0_API_KEY` 覆盖；三件套共享 `family.js` 升级为前向兼容契约，可与更新的兼容版 Strata / Slate 持续联动。
+
+无破坏性变更，无需修改配置：SQLite 数据库 schema 保持版本 2 不变，原有记忆、分区与设置均不受影响。
+
+#### 从 0.6.0 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **本地 OSS 数据库：** 首次打开时会自动补建 `memories_fts_rowid` 辅助映射表并升级 FTS5 触发器（不升 schema 版本，旧版仍可读库）。
+
+#### 有什么变化
+
+**巡检 30 天回收站与安全边界加固（#97、#102）**
+
+- **巡检删除可恢复（30 天回收站）。** 巡检合并或删除的记忆会先保存在本地回收站（`0600` 权限，保留 30 天），并在「**维护**」页展示「**巡检最近删掉的记忆**」列表与一键「**恢复**」按钮（`POST /dsh-mem0/gui/hygiene` 新增 `recycle-bin` / `restore`）。恢复后的记忆不会再被后续巡检删除；巡检执行删除前同时复核实时状态，避免误删刚被置顶或编辑的记忆。
+- **已存密钥同源保护与写路由 CSRF 校验。** 在设置页或 `mem0_apply_setup` 测试自建 Server 地址时，已保存的 API Key 仅发送给设置中保存的同源地址或本机 loopback，测试陌生地址须手动输入 key；全部设置页写路由补齐同源 `Sec-Fetch-Site` / `Origin` 校验。
+- **维护页截图与文档刷新（#102）。** 刷新中英双语 `09-maintenance.png` 并同步更新双语 README，完整展示 30 天回收站与恢复入口。
+
+**召回性能、跨项目分区边界与 FTS5 删除提速（#98、#99）**
+
+- **超长单条记忆不再卡死召回（#98）。** 自动注入召回块内单条记忆上限 1,500 字符（工具读取仍返回全文），裁剪由逐字循环改为二分查找且不拆 UTF-16 代理对，彻底消除超长粘贴文档导致的主线程数秒至分钟级卡顿。
+- **同轮失败查询缓存与熔断探针修复（#99）。** 同一轮内同一查询真失败后不再每步重复等待超时，修复熔断器冷却后的半开探针计数。
+- **收紧跨项目工具写边界（#99）。** `mem0_update` / `mem0_delete` 禁止跨项目按 ID 修改并返回明确 `other-project` 报错；`mem0_get` 新增可选 `scope` 参数（默认 `current`，支持 `all` 跨项目只读）。
+- **FTS5 删除优化与 ESLint 门禁（#99）。** 新增 `memories_fts_rowid` 映射表避免删改记忆时全表扫描 FTS5，列表查询跳过约 4 KB 的 `embedding` 列，并在 CI 中接入 `npm run lint`。
+
+**`auto` 后端优先级、备份轮转、脱敏加固与 npm 瘦身（#100）**
+
+- **环境变量 `MEM0_API_KEY` 不再覆盖已有本地 OSS。** 在 `backend: auto` 下，仅存在于环境变量的 `MEM0_API_KEY` 在本机已有 `oss.json` 或 `memory.sqlite` 时不再自动切往云端 Platform（存入 DSH 凭据库的 key 仍优先 Platform）。
+- **`oss.json` 并发写锁与备份自动轮转。** 新增 `lib/file-lock.js` 避免向导与镜像并发写冲突；SQLite `VACUUM INTO` 快照从创建起即保持 `0600` 权限；自动轮转旧备份（`oss.json.bak-*` 保留最新 5 份、`memory.sqlite.bak-*` 保留最新 3 份）。
+- **脱敏规则增强与 npm 包瘦身。** 补齐 JSON/代码引号内密钥、`Authorization: Basic` 及更多平台 token 脱敏；npm 发布包剔除 `assets/screenshots/**` 与 `screenshots.json`（保留在仓库中供文档与市场读取），显著减小安装包体积。
+
+**三插件前向兼容契约（#101）**
+
+- **共享 `family.js` 与 `compat: 1`。** 同步三件套共享的 `lib/family.js` 前向兼容规则：更高版本的兄弟服务只要 `compat <= known` 且满足所需接口形状即可继续联动；`mem0Context` 与 `mem0Recall` 显式声明 `compat: 1`，读取 Strata `strataBudget` 统一收敛至 `STRATA_BUDGET_CONTRACT`。
+
+#### 包含的 PR
+
+#97 巡检 30 天回收站与恢复、并发置顶/编辑保护、已存密钥同源保护与写路由 CSRF 校验 · #98 超长记忆召回二分裁剪防阻塞 · #99 同轮失败查询缓存、工具跨项目分区收紧、FTS5 `memories_fts_rowid` 映射表与 `eslint` CI 门禁 · #100 `backend: auto` 优先级调整、`oss.json` 并发写锁、私有快照创建与备份轮转、脱敏加固与 npm 包瘦身 · #101 共享前向兼容 `family.js`、`compat: 1` 与统一 `strataBudget` 契约 · #102 维护页 30 天回收站中英截图与文档刷新
 
 ### v0.6.0 — 2026-12-11
 
