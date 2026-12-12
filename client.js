@@ -10574,7 +10574,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function SettingsTab({ t, draft, setField, backend, connection, storePlaceholder, family, server }) {
+    function SettingsTab({ t, draft, saved, setField, backend, connection, storePlaceholder, family, server }) {
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const recallCount = visibleFields([...SETTINGS_LAYOUT.recallCaptureToggles, ...SETTINGS_LAYOUT.recallCaptureFields], draft.backend).length
       const backendHint = draft.backend === 'platform' ? t('backendPlatformHint') : draft.backend === 'server' ? t('backendServerHint') : draft.backend === 'oss' ? t('backendOssHint') : t('backendAutoHint')
@@ -10633,7 +10633,7 @@ window.__ModuleLoader__.load({
             : null,
         ),
         h(Card, { title: t('identityTitle') }, h('div', { className: 'mem0-grid' }, fields('identity'))),
-        draft.backend === 'oss' || draft.backend === 'auto' ? h(KindModelCard, { t, draft, setField }) : null,
+        draft.backend === 'oss' || draft.backend === 'auto' ? h(KindModelCard, { t, draft, saved, setField }) : null,
         h(
           FoldCard,
           { title: t('recallCaptureTitle'), meta: template(t('settingsCount'), { count: recallCount }) },
@@ -10692,14 +10692,47 @@ window.__ModuleLoader__.load({
       return `${name} · ${origin}`
     }
 
+    /** A type-model selection as the plugin stores it: trimmed, a typed Magpie name trimmed too. Pure. */
+    function kindSelectionKey(selection) {
+      const text = typeof selection === 'string' ? selection.trim() : ''
+      return text.startsWith('magpie-decision::') ? `magpie-decision::${text.slice('magpie-decision::'.length).trim()}` : text
+    }
+
+    /**
+     * Whether the type model in the draft differs from the saved settings in a
+     * way that changes which model runs: the mode, the picked model (Specify),
+     * or address / model / credential name (Custom). Compared as the plugin
+     * stores them (trimmed). Pure.
+     */
+    function kindModelUnsaved(draft, saved) {
+      if (!draft || !saved) return false
+      const mode = (value) => (value === 'model' || value === 'custom' ? value : 'auto')
+      const text = (value) => (typeof value === 'string' ? value.trim() : '')
+      const draftMode = mode(draft.kindModelMode)
+      if (draftMode !== mode(saved.kindModelMode)) return true
+      if (draftMode === 'model') return kindSelectionKey(draft.kindModelSelection) !== kindSelectionKey(saved.kindModelSelection)
+      if (draftMode === 'custom') return ['kindBaseUrl', 'kindModel', 'kindApiKeyRef'].some((field) => text(draft[field]) !== text(saved[field]))
+      return false
+    }
+
     /** Where in Magpie a user lets a gateway key ask a decision model (Magpie's own menu wording). */
     function magpieSwitchPath(t) {
       return t('kmMagpiePath')
     }
 
     /** The settings card for the type model: Auto, a chosen model, or a custom endpoint. */
-    function KindModelCard({ t, draft, setField }) {
+    function KindModelCard({ t, draft, saved, setField }) {
       const kind = useKindState({ models: true })
+      // After a save the plugin applies the new settings a moment later: read "In use" again then.
+      const savedKey = saved ? JSON.stringify([saved.kindModelMode, kindSelectionKey(saved.kindModelSelection), saved.kindBaseUrl, saved.kindModel, saved.kindApiKeyRef]) : ''
+      const firstSavedKey = useRef(savedKey)
+      const reloadKind = kind.reload
+      useEffect(() => {
+        if (savedKey === firstSavedKey.current) return undefined
+        firstSavedKey.current = savedKey
+        const timers = [600, 2500].map((ms) => setTimeout(() => void reloadKind(), ms))
+        return () => timers.forEach((timer) => clearTimeout(timer))
+      }, [savedKey, reloadKind])
       const [keyValue, setKeyValue] = useState('')
       const [keyState, setKeyState] = useState({ phase: 'idle', text: '' })
       const info = kind.data?.info ?? null
@@ -10725,7 +10758,7 @@ window.__ModuleLoader__.load({
       const manualMagpie = selection === 'magpie-manual' || (Boolean(magpieName) && !listedDecision)
       const selectionListed = !selection || manualMagpie || models.some((model) => model.value === selection) || listedDecision
       const magpieState = kind.data?.magpie?.state
-      const savedMode = info?.mode
+      const unsaved = kindModelUnsaved(draft, saved)
       return h(
         Card,
         { id: 'mem0-kind-model', title: t('kmTitle'), hint: t('kmHint') },
@@ -10783,7 +10816,7 @@ window.__ModuleLoader__.load({
                 'data-testid': 'magpie-name',
                 placeholder: 'google/gemini-decision-1',
                 value: magpieName,
-                onChange: (event) => setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value}` : 'magpie-manual'),
+                onChange: (event) => setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value.trimStart()}` : 'magpie-manual'),
               }),
             )
           : null,
@@ -10820,7 +10853,7 @@ window.__ModuleLoader__.load({
               info.note === 'custom-incomplete' ? ` · ${t('kmCustomIncomplete')}` : '',
             )
           : null,
-        info && savedMode !== mode ? h('p', { className: 'mem0-hint mem0-warn-text' }, t('kmSaveToApply')) : null,
+        unsaved ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-save-to-apply' }, t('kmSaveToApply')) : null,
       )
     }
 
@@ -12516,6 +12549,7 @@ window.__ModuleLoader__.load({
         body = h(SettingsTab, {
           t,
           draft,
+          saved: initial,
           setField,
           backend: {
             choose: (id) => void chooseBackend(id),
@@ -12718,6 +12752,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, KindModelCard, KindBackfillCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, KindModelCard, KindBackfillCard } }
   },
 })

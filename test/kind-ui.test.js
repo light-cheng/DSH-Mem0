@@ -239,3 +239,18 @@ test('route: another user\'s memory cannot be edited, and a key goes to credenti
   assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'bad name', value: 'k' })).status, 400)
   assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'OK_NAME', value: '' })).status, 400)
 })
+
+test('"Save to apply" compares the draft with the saved settings, as the plugin stores them', () => {
+  const saved = draftOf({ kindModelMode: 'model', kindModelSelection: 'magpie-decision::sample/decision' })
+  assert.equal(client.kindModelUnsaved(saved, saved), false)
+  assert.equal(client.kindModelUnsaved({ ...saved, kindModelSelection: 'magpie-decision:: sample/decision ' }, saved), false)
+  assert.equal(client.kindModelUnsaved({ ...saved, kindModelSelection: 'magpie-decision::sample/other' }, saved), true)
+  assert.equal(client.kindModelUnsaved({ ...saved, kindModelMode: 'auto' }, saved), true)
+  // Auto runs the same model whatever is left in the other modes' fields.
+  const auto = draftOf()
+  assert.equal(client.kindModelUnsaved({ ...auto, kindModelSelection: 'p::m', kindBaseUrl: 'http://127.0.0.1:9/v1' }, auto), false)
+  const custom = draftOf({ kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:9/v1', kindModel: 'm', kindApiKeyRef: 'REF' })
+  assert.equal(client.kindModelUnsaved({ ...custom, kindModel: ' m ' }, custom), false)
+  assert.equal(client.kindModelUnsaved({ ...custom, kindApiKeyRef: 'OTHER' }, custom), true)
+  assert.equal(client.kindModelUnsaved(custom, null), false)
+})
