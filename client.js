@@ -749,6 +749,7 @@ window.__ModuleLoader__.load({
       srvResOkNoCount: 'Connected. Authentication: {auth}{auto}.',
       srvResAuthAuto: ' (auto-detected)',
       srvResNeedsKey: 'This server needs an API key: enter it above and click "Test connection". Create a key on the Mem0 dashboard (usually http://localhost:3000) under API Keys.',
+      srvResKeyWithheld: 'The saved key was not sent, because this address is neither the server saved in settings nor on this computer. To use it here, enter the key above.',
       srvResBadKey: 'Invalid API key: the server rejected this key (tried both X-API-Key and Bearer). Create a new one in the Mem0 dashboard.',
       srvResBadKeyManual: 'Invalid API key: the server rejected this key with {auth}. Check the key or switch Authentication under Advanced.',
       srvResForbidden: 'The key is valid, but this account does not have permission to read memories for this user ID.',
@@ -1140,6 +1141,19 @@ window.__ModuleLoader__.load({
       advancedMeta: 'Timeouts',
       hygieneTitle: 'Memory check',
       hygieneSettingsTitle: 'Check settings',
+      recycleTitle: 'Recently removed by checks',
+      recycleHint: 'Memories that checks merged or deleted are kept here for 30 days. Restore one to bring it back; a restored memory is not removed by later checks.',
+      recycleEmpty: 'Nothing removed by checks in the last 30 days.',
+      recycleCount: '{count} can be restored',
+      recycleRestore: 'Restore',
+      recycleRestoring: 'Restoring…',
+      recycleRestored: 'Restored.',
+      recycleQueued: 'Restore queued; it appears once the server saves it.',
+      recycleFailed: 'Could not restore',
+      recycleLoad: 'Show',
+      recycleReasonMerged: 'merged',
+      recycleReasonDuplicate: 'duplicate',
+      recycleReasonModel: 'outdated',
       localTitle: 'Local setup and migration',
       localHint: 'Embedding model, extraction LLM, and moving memories from older versions (Qdrant).',
       localEmbedder: 'Embedding',
@@ -1879,6 +1893,7 @@ window.__ModuleLoader__.load({
       srvResOkNoCount: '连上了。认证方式：{auth}{auto}。',
       srvResAuthAuto: '（自动试出）',
       srvResNeedsKey: '这个服务要 key：在上面填 API Key，再点「测试连接」。Key 在 Mem0 控制台（通常是 http://localhost:3000）的 API Keys 页创建。',
+      srvResKeyWithheld: '已保存的 key 没有发出去，因为这个地址既不是设置里保存的服务，也不在本机。要在这里用，请在上面填 key。',
       srvResBadKey: 'key 不对：服务拒绝了这个 key（X-API-Key 和 Bearer 都试过）。到 Mem0 控制台重新创建一个。',
       srvResBadKeyManual: 'key 不对：服务拒绝了这个 key（使用 {auth}）。请检查 key 或在「高级」中更换认证方式。',
       srvResForbidden: 'key 有效，但这个账号没有权限读这个用户 ID 的记忆。',
@@ -2270,6 +2285,19 @@ window.__ModuleLoader__.load({
       advancedMeta: '超时',
       hygieneTitle: '巡检',
       hygieneSettingsTitle: '巡检设置',
+      recycleTitle: '巡检最近删掉的记忆',
+      recycleHint: '巡检合并或删除的记忆会在这里保留 30 天。点「恢复」可以找回；恢复后的记忆不会再被巡检删掉。',
+      recycleEmpty: '最近 30 天巡检没有删掉记忆。',
+      recycleCount: '{count} 条可恢复',
+      recycleRestore: '恢复',
+      recycleRestoring: '正在恢复…',
+      recycleRestored: '已恢复。',
+      recycleQueued: '已提交恢复，服务端保存后就会出现。',
+      recycleFailed: '恢复失败',
+      recycleLoad: '查看',
+      recycleReasonMerged: '已合并',
+      recycleReasonDuplicate: '重复',
+      recycleReasonModel: '已过时',
       localTitle: '本地配置和迁移',
       localHint: 'embedding 模型、抽取 LLM，以及从旧版本（Qdrant）迁移记忆。',
       localEmbedder: 'embedding',
@@ -2363,6 +2391,9 @@ window.__ModuleLoader__.load({
       .mem0-activity-meta{font-size:11px;color:var(--dsw-alias-label-tertiary);margin:0;line-height:1.5;word-break:break-word}
       .mem0-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:12px;color:var(--dsw-alias-label-secondary);margin:8px 0}
       .mem0-report-details-list{display:flex;flex-direction:column;gap:8px}
+      .mem0-recycle-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+      .mem0-recycle-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+      .mem0-recycle-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mem0-report-block strong{display:block;font-size:12px;margin-bottom:2px}
       .mem0-report-list{margin:0;padding-left:18px;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5;word-break:break-word}
       @media(max-width:640px){.mem0-report-grid{grid-template-columns:1fr}}
@@ -7837,7 +7868,7 @@ window.__ModuleLoader__.load({
       }
       switch (probe.reason) {
         case 'needs-key':
-          return { tone: 'warn', text: t('srvResNeedsKey') }
+          return { tone: 'warn', text: probe.storedKeyWithheld ? `${t('srvResNeedsKey')} ${t('srvResKeyWithheld')}` : t('srvResNeedsKey') }
         case 'bad-key':
           return {
             tone: 'error',
@@ -9824,6 +9855,74 @@ window.__ModuleLoader__.load({
     }
 
     /** The maintenance tab: memory check, its settings, local setup and migration, diagnostics. */
+    /**
+     * What checks merged or deleted in the last 30 days, with a Restore
+     * button each. Loads only when the user asks (the list holds memory text).
+     */
+    function RecycleBinCard({ t, count }) {
+      const [entries, setEntries] = useState(null)
+      const [busy, setBusy] = useState('')
+      const [message, setMessage] = useState(null)
+      const load = useCallback(async () => {
+        try {
+          const response = await fetchJson(HYGIENE_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'recycle-bin' }) })
+          setEntries(Array.isArray(response?.entries) ? response.entries : [])
+        } catch (error) {
+          setMessage({ error: true, text: `${t('recycleFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        }
+      }, [t])
+      const restore = async (binId) => {
+        setBusy(binId)
+        setMessage(null)
+        try {
+          const response = await fetchJson(HYGIENE_PATH, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'restore', binId }),
+            retry: false,
+          })
+          if (Array.isArray(response?.entries)) setEntries(response.entries)
+          if (!response?.ok) throw new Error(response?.error || t('recycleFailed'))
+          setMessage({ error: false, text: response.restored?.queued ? t('recycleQueued') : t('recycleRestored') })
+        } catch (error) {
+          setMessage({ error: true, text: `${t('recycleFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const total = Number(count ?? 0)
+      const reasonLabel = (reason) => t(reason === 'merged' ? 'recycleReasonMerged' : reason === 'duplicate' ? 'recycleReasonDuplicate' : 'recycleReasonModel')
+      return h(
+        FoldCard,
+        { id: 'mem0-recycle', title: t('recycleTitle'), meta: total > 0 ? template(t('recycleCount'), { count: total }) : t('recycleEmpty') },
+        h('p', { className: 'mem0-section-hint' }, t('recycleHint')),
+        entries === null
+          ? total > 0
+            ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-sm', onClick: load }, t('recycleLoad')))
+            : null
+          : entries.length === 0
+            ? h('p', { className: 'mem0-hint' }, t('recycleEmpty'))
+            : h(
+                'ul',
+                { className: 'mem0-recycle-list' },
+                entries.map((entry) =>
+                  h(
+                    'li',
+                    { key: entry.binId, className: 'mem0-recycle-item' },
+                    h('span', { className: 'mem0-recycle-text', title: entry.preview }, entry.preview),
+                    h('span', { className: 'mem0-hint' }, `${reasonLabel(entry.reason)} · ${activityTime(entry.deletedAt)}`),
+                    h(
+                      'button',
+                      { type: 'button', className: 'mem0-sm', disabled: Boolean(busy), onClick: () => restore(entry.binId) },
+                      busy === entry.binId ? t('recycleRestoring') : t('recycleRestore'),
+                    ),
+                  ),
+                ),
+              ),
+        message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint' }, message.text) : null,
+      )
+    }
+
     function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
@@ -9863,6 +9962,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
+        maintenance ? h(RecycleBinCard, { t, count: maintenance.recycleBin }) : null,
         h(
           FoldCard,
           { title: t('hygieneSettingsTitle'), meta: settingsMeta },

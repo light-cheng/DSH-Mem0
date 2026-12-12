@@ -1006,7 +1006,8 @@ function routes(runtime) {
 
 async function call(handler, method, url, body) {
   const res = { statusCode: 200, headers: {}, body: '', setHeader(name, value) { this.headers[name] = value }, end(value = '') { this.body = value } }
-  const req = { method, url }
+  // JSON bodies go out as the settings page sends them.
+  const req = { method, url, headers: body !== undefined ? { 'content-type': 'application/json' } : {} }
   if (body !== undefined) req[Symbol.asyncIterator] = async function* () { yield Buffer.from(JSON.stringify(body)) }
   await handler(req, res)
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : undefined }

@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRecallBlock, countsTowardBreaker, latestUserText, MemoryLifecycle, retryMaxTokens } from '../lib/memory-lifecycle.js'
+import {
+  buildRecallBlock,
+  countsTowardBreaker,
+  latestUserText,
+  MemoryLifecycle,
+  RECALL_MAX_MEMORY_CHARS,
+  recallLine,
+  retryMaxTokens,
+} from '../lib/memory-lifecycle.js'
 import { estimateTokens } from '../lib/memory-maintenance.js'
 
 function config(overrides = {}) {
@@ -111,6 +119,45 @@ test('buildRecallBlock enforces the token budget for CJK text', () => {
   )
   assert.ok(block.length > 0)
   assert.ok(estimateTokens(block) <= 100)
+})
+
+test('a very long memory is clipped to one line and does not crowd out the rest', () => {
+  const started = performance.now()
+  const block = buildRecallBlock(
+    [
+      { id: 'long', memory: 'word '.repeat(40_000) },
+      { id: 'm2', memory: 'Likes tea' },
+    ],
+    new Set(),
+  )
+  assert.ok(performance.now() - started < 500, 'recall block took too long')
+  const lines = block.split('\n')
+  const longLine = lines.find((line) => line.includes('[mem0:long]'))
+  assert.ok(longLine.length <= RECALL_MAX_MEMORY_CHARS)
+  assert.ok(longLine.endsWith('…'))
+  assert.match(block, /Likes tea/)
+})
+
+test('fitting a long first memory into a tight budget counts tokens a few times only', () => {
+  let calls = 0
+  const counter = (text) => {
+    calls += 1
+    return estimateTokens(text)
+  }
+  const block = buildRecallBlock([{ id: 'm1', memory: '很长的中文记忆'.repeat(5_000) }], new Set(), 100_000, 120, counter)
+  assert.ok(block.length > 0)
+  assert.ok(estimateTokens(block) <= 120)
+  assert.ok(calls < 40, `token counter called ${calls} times`)
+  // Not clipped shorter than needed: one more character would not fit.
+  assert.ok(estimateTokens(block) >= 115)
+})
+
+test('recall lines never split a surrogate pair', () => {
+  const line = recallLine({ id: 'e', memory: '😀'.repeat(5_000) }, 0)
+  assert.ok(line.length <= RECALL_MAX_MEMORY_CHARS)
+  assert.doesNotMatch(line, /[\ud800-\udbff](?![\udc00-\udfff])/)
+  const tight = buildRecallBlock([{ id: 'e', memory: '😀'.repeat(5_000) }], new Set(), 100_000, 50)
+  assert.doesNotMatch(tight, /[\ud800-\udbff](?![\udc00-\udfff])/)
 })
 
 test('auto recall injects a context block and caches the same query', async () => {
