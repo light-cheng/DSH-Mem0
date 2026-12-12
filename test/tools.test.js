@@ -71,6 +71,7 @@ test('registers the memory tools with the expected names', () => {
     'mem0_profile_update',
     'mem0_search',
     'mem0_status',
+    'mem0_test_embedder',
     'mem0_update',
   ])
   // mem0_pin only where the backend stores pins (the local one).

@@ -33,7 +33,7 @@ import { SESSION_TITLES_FILE, SessionTitles } from './lib/session-titles.js'
 import { diagnoseDirectoryPath, registerDiagnoseRoutes } from './lib/diagnose-routes.js'
 import { registerDiagnoseSkill } from './lib/diagnose-kb.js'
 import { createDiagnoseTools, diagnoseToolOptions, latestRuntime, setLatestRuntime } from './lib/diagnose-tools.js'
-import { APPLY_SETUP_TOOL, SETUP_APPLIED_FILE, SetupAppliedStore, applySetupToolOptions, executeApplySetup, setupTokens } from './lib/setup-apply.js'
+import { APPLY_SETUP_TOOL, SETUP_APPLIED_FILE, SetupAppliedStore, TEST_EMBEDDER_TOOL, applySetupToolOptions, executeApplySetup, executeTestEmbedder, setupTokens, testEmbedderToolOptions } from './lib/setup-apply.js'
 import { dshDefaultWorkspaces, ProjectResolver, SESSION_PROJECTS } from './lib/project-scope.js'
 import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/mem0-context.js'
 import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
@@ -381,10 +381,11 @@ export async function apply(ctx, rawConfig) {
     sessionScopes,
     onExplicitAdd: (session, rows) => lifecycle.noteExplicitAdd(session, rows),
     applySetup: (args) => executeApplySetup(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
+    testEmbedderTool: (args) => executeTestEmbedder(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
   })
   ctx.effect(() => {
     const disposers = tools.map((tool) =>
-      ctx.tools.register(tool, tool.name === APPLY_SETUP_TOOL ? applySetupToolOptions(setupTokens) : undefined),
+      ctx.tools.register(tool, tool.name === APPLY_SETUP_TOOL ? applySetupToolOptions(setupTokens) : tool.name === TEST_EMBEDDER_TOOL ? testEmbedderToolOptions(setupTokens) : undefined),
     )
     return () => {
       for (const dispose of disposers) dispose()
