@@ -1096,9 +1096,15 @@ window.__ModuleLoader__.load({
       kmGroupChat: 'Chat models',
       kmItemSlate: 'from Slate',
       kmItemMagpie: 'from Magpie',
-      kmMagpieSwitch: 'Magpie is running but lists no decision model for this key. In Magpie, open {path}.',
-      kmMagpiePath: 'Gateway keys › the key\'s ⋯ menu › Models › pick the decision model',
-      kmMagpieGone: "That Magpie decision model is no longer listed; Auto is used.",
+      kmMagpieManualOption: 'Magpie decision model (type a name)',
+      kmMagpieNameLabel: 'Magpie decision model name',
+      kmMagpieNameHint: 'Asked at Magpie\'s /v1/systemone, on the gateway address Mem0 found on this machine. The key is the one saved for that gateway.',
+      kmMagpieNone: 'No Magpie decision model was detected. Type a name below (Magpie › Models / Gateway › Connect › System One shows the model names you can use).',
+      kmMagpieKeyHint: 'If the gateway key is limited to some models, also tick the model under {path}.',
+      kmMagpiePath: 'Magpie › Gateway keys › this key › Models',
+      kmMagpieNameMissing: 'Type a Magpie model name; Auto is used until then.',
+      kmMagpieFailed: 'Magpie could not be asked that model at /v1/systemone; Auto\'s next choice is used.',
+      kmMagpieGone: "No Magpie gateway address is known on this machine; Auto is used.",
       kmSrcMagpie: 'Magpie decision model',
       kmItemDsh: 'from DSH',
       kmSlateGone: "Slate's decision model is no longer available; Auto is used.",
@@ -2347,9 +2353,15 @@ window.__ModuleLoader__.load({
       kmGroupChat: '对话模型',
       kmItemSlate: '来自 Slate',
       kmItemMagpie: '来自 Magpie',
-      kmMagpieSwitch: '检测到 Magpie 在运行，但这把 key 没有列出决策模型。请在 Magpie 里打开：{path}。',
-      kmMagpiePath: 'Gateway keys › 这把 key 的 ⋯ 菜单 › Models › 勾选决策模型',
-      kmMagpieGone: '这个 Magpie 决策模型已不在列表里，已改用「自动」。',
+      kmMagpieManualOption: 'Magpie 决策模型（手填名称）',
+      kmMagpieNameLabel: 'Magpie 决策模型名称',
+      kmMagpieNameHint: '调用 Magpie 的 /v1/systemone，地址用 Mem0 在本机探测到的网关，key 用该网关已保存的那把。',
+      kmMagpieNone: '没有探测到 Magpie 的决策模型。可以在下面手填名称（在 Magpie『模型 / 网关』→ 接入 → System One 里能看到可用的模型名）。',
+      kmMagpieKeyHint: '如果这把 key 限定了模型，还要到 {path} 里勾选它。',
+      kmMagpiePath: 'Magpie › Gateway keys › 这把 key › Models',
+      kmMagpieNameMissing: '请填一个 Magpie 模型名称，填之前先用「自动」。',
+      kmMagpieFailed: '没能在 Magpie 的 /v1/systemone 上问到这个模型，已按「自动」的顺序改用下一个。',
+      kmMagpieGone: '本机没有已知的 Magpie 网关地址，已改用「自动」。',
       kmSrcMagpie: 'Magpie 决策模型',
       kmItemDsh: '来自 DSH',
       kmSlateGone: 'Slate 的决策模型已不可用，已改用「自动」。',
@@ -10708,7 +10720,11 @@ window.__ModuleLoader__.load({
         }
       }
       const selection = draft.kindModelSelection
-      const selectionListed = !selection || models.some((model) => model.value === selection) || decisionModels.some((model) => model.value === selection)
+      const magpieName = typeof selection === 'string' && selection.startsWith('magpie-decision::') ? selection.slice('magpie-decision::'.length) : ''
+      const listedDecision = decisionModels.some((model) => model.value === selection)
+      const manualMagpie = selection === 'magpie-manual' || (Boolean(magpieName) && !listedDecision)
+      const selectionListed = !selection || manualMagpie || models.some((model) => model.value === selection) || listedDecision
+      const magpieState = kind.data?.magpie?.state
       const savedMode = info?.mode
       return h(
         Card,
@@ -10727,29 +10743,49 @@ window.__ModuleLoader__.load({
               { label: t('kmSelectLabel') },
               h(
                 'select',
-                { className: 'mem0-select', value: selection || '', onChange: (event) => setField('kindModelSelection', event.target.value) },
+                { className: 'mem0-select', value: manualMagpie ? 'magpie-manual' : selection || '', onChange: (event) => setField('kindModelSelection', event.target.value) },
                 h('option', { value: '' }, t('kmSelectPlaceholder')),
-                !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('magpie-decision::', 'Magpie / ').replace('::', ' / ')) : null,
-                decisionModels.length > 0
-                  ? h(
-                      'optgroup',
-                      { key: 'decision', label: t('kmGroupDecision') },
-                      decisionModels.map((model) => h('option', { key: model.value, value: model.value }, decisionOptionLabel(t, model))),
-                    )
-                  : null,
-                models.length > 0 && decisionModels.length > 0
+                !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('::', ' / ')) : null,
+                h(
+                  'optgroup',
+                  { key: 'decision', label: t('kmGroupDecision') },
+                  decisionModels.map((model) => h('option', { key: model.value, value: model.value }, decisionOptionLabel(t, model))),
+                  h('option', { key: 'magpie-manual', value: 'magpie-manual' }, t('kmMagpieManualOption')),
+                ),
+                models.length > 0
                   ? h(
                       'optgroup',
                       { key: 'chat', label: t('kmGroupChat') },
                       models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
                     )
                   : null,
-                decisionModels.length > 0 ? null : models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
               ),
             )
           : null,
-        mode === 'model' && kind.data?.magpie?.state === 'needs-switch'
-          ? h('p', { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-switch' }, template(t('kmMagpieSwitch'), { path: magpieSwitchPath(t) }))
+        mode === 'model' && manualMagpie
+          ? h(
+              Field,
+              { label: t('kmMagpieNameLabel'), hint: t('kmMagpieNameHint') },
+              h('input', {
+                className: 'mem0-input',
+                type: 'text',
+                autoComplete: 'off',
+                spellCheck: false,
+                'data-testid': 'magpie-name',
+                placeholder: 'google/gemini-decision-1',
+                value: magpieName,
+                onChange: (event) => setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value}` : 'magpie-manual'),
+              }),
+            )
+          : null,
+        mode === 'model' && magpieState !== 'models'
+          ? h(
+              'p',
+              { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-none' },
+              t('kmMagpieNone'),
+              ' ',
+              template(t('kmMagpieKeyHint'), { path: magpieSwitchPath(t) }),
+            )
           : null,
         mode === 'custom'
           ? h(
@@ -10780,6 +10816,7 @@ window.__ModuleLoader__.load({
               info.note === 'selected-missing' ? ` · ${t('kmSelectMissing')}` : '',
               info.note === 'slate-unavailable' ? ` · ${t('kmSlateGone')}` : '',
               info.note === 'magpie-unavailable' ? ` · ${t('kmMagpieGone')}` : '',
+              info.note === 'magpie-name-missing' ? ` · ${t('kmMagpieNameMissing')}` : '',
               info.note === 'custom-incomplete' ? ` · ${t('kmCustomIncomplete')}` : '',
             )
           : null,
@@ -10873,6 +10910,7 @@ window.__ModuleLoader__.load({
               { className: 'mem0-wz-result', role: 'status', 'aria-live': 'polite' },
               h('div', { className: 'mem0-wz-progress' }, h('i', { style: { width: `${Math.min(100, Math.round((running.processed / Math.max(1, running.total)) * 100))}%` } })),
               h('p', { className: 'mem0-hint' }, template(t('kbProgress'), { done: running.processed, total: running.total, changed: running.changed })),
+              running.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-notice' }, t('kmMagpieFailed')) : null,
             )
           : null,
         !running && last && last.state !== 'running'

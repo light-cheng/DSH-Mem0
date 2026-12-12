@@ -1,7 +1,8 @@
 // Magpie's decision models in the type model picker: finding them on a gateway
 // that lists them only for the `X-Magpie-Deciders` header, the three states
 // (listed / needs the key to name them / no Magpie), their place in the group
-// and in Auto, and asking one at /v1/decisions with the key read for the call.
+// and in Auto, a name typed by hand, and asking one at /v1/systemone (batched
+// choice questions, the key read for the call, a 404 falling back to Auto).
 // A fake fetch plays the gateway (a random high port in the address, no socket,
 // never port 3425); nothing here touches a real gateway, key or profile.
 import test from 'node:test'
@@ -9,7 +10,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
 import { SLATE_SELECTION, createKindClassifier, decisionModelOptions, inspectKindModel } from '../lib/kind-classifier.js'
-import { MAGPIE_DEFAULT_BASE_URL, buildDecisionRequest, describeMagpie, magpieCandidates, magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
+import { MAGPIE_DEFAULT_BASE_URL, MAGPIE_MANUAL_SELECTION, SYSTEMONE_BATCH, buildSystemOneRequest, describeMagpie, magpieCandidates, magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
 import { kindState } from '../lib/kind-routes.js'
 
 const BASE = 'http://127.0.0.1:51873/v1'
@@ -31,7 +32,7 @@ function gateway({ rows = [], decide, requireKey } = {}) {
       const data = [chatRow('chat/model-a'), ...rows.filter((row) => row.kind !== 'decision' || headers['x-magpie-deciders'] === '1')]
       return new Response(JSON.stringify({ object: 'list', data }), { status: 200 })
     }
-    if (String(url).endsWith('/decisions')) return decide(calls.at(-1))
+    if (String(url).endsWith('/systemone')) return decide ? decide(calls.at(-1)) : new Response('{"error":{"message":"no such decision model"}}', { status: 404 })
     return new Response('nope', { status: 404 })
   }
   return { fetchImpl, calls }
@@ -58,12 +59,14 @@ test('probe: decision models listed, none listed (needs the key to name them), n
 
   // another OpenAI-compatible server: not Magpie
   const other = async () => new Response(JSON.stringify({ data: [{ id: 'gpt-x', object: 'model' }] }), { status: 200 })
-  assert.deepEqual(await probeMagpie({ candidates: [candidate()], fetchImpl: other }), { state: 'none' })
+  const none = (found) => [found.state, found.baseUrl]
+  assert.deepEqual(none(await probeMagpie({ candidates: [candidate()], fetchImpl: other })), ['none', BASE], 'no Magpie: the address a typed name would go to is kept')
   // nothing listening / not JSON / HTTP error
   const refused = async () => { throw new TypeError('fetch failed') }
-  assert.deepEqual(await probeMagpie({ candidates: [candidate()], fetchImpl: refused }), { state: 'none' })
-  assert.deepEqual(await probeMagpie({ candidates: [candidate()], fetchImpl: async () => new Response('x', { status: 500 }) }), { state: 'none' })
+  assert.deepEqual(none(await probeMagpie({ candidates: [candidate()], fetchImpl: refused })), ['none', BASE])
+  assert.deepEqual(none(await probeMagpie({ candidates: [candidate()], fetchImpl: async () => new Response('x', { status: 500 }) })), ['none', BASE])
   assert.deepEqual(await probeMagpie({ candidates: [], fetchImpl: refused }), { state: 'none' })
+  assert.deepEqual(describeMagpie(await probeMagpie({ candidates: [candidate()], fetchImpl: refused })), { state: 'none', baseUrl: BASE })
 })
 
 test('probe: the key is sent as a bearer token and never shows up in the result', async () => {
@@ -71,7 +74,7 @@ test('probe: the key is sent as a bearer token and never shows up in the result'
   const found = await probeMagpie({ candidates: [candidate(BASE, FAKE_KEY)], fetchImpl: gw.fetchImpl })
   assert.equal(found.state, 'models')
   assert.ok(!JSON.stringify(describeMagpie(found)).includes(FAKE_KEY))
-  assert.deepEqual(await probeMagpie({ candidates: [candidate(BASE, 'wrong')], fetchImpl: gw.fetchImpl }), { state: 'none' })
+  assert.equal((await probeMagpie({ candidates: [candidate(BASE, 'wrong')], fetchImpl: gw.fetchImpl })).state, 'none')
 })
 
 test('candidates: the addresses Mem0 already has (loopback only), Magpie\'s default, never another local service', () => {
@@ -127,27 +130,39 @@ test('Auto: Magpie\'s decision model before DSH\'s and the extraction model; a c
   assert.deepEqual([picked.source, picked.model, picked.note], ['magpie-decision', 'my-decider', undefined])
   assert.equal(picked.magpie.state, 'models')
 
-  const gone = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('retired') }, services: llm, magpie })
-  assert.equal(gone.note, 'magpie-unavailable')
-  assert.equal(gone.source, 'magpie-decision', 'Auto\'s order: Magpie\'s first listed model')
-  const noMagpie = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('retired') }, services: llm, magpie: { state: 'none' } })
-  assert.deepEqual([noMagpie.note, noMagpie.source], ['magpie-unavailable', 'slate-decision'])
+  // a name that is not listed is a name typed by hand: asked at the gateway address as typed
+  const typed = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('google/gemini-decision-1') }, services: llm, magpie })
+  assert.deepEqual([typed.source, typed.model, typed.baseUrl, typed.note, typed.magpieTyped], ['magpie-decision', 'google/gemini-decision-1', BASE, undefined, true])
+  // a typed name when nothing listed: still goes to the address Mem0 knows (needs-switch or no Magpie answering)
+  for (const state of [{ state: 'needs-switch', baseUrl: BASE, models: [] }, { state: 'none', baseUrl: BASE }]) {
+    const hand = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('my-name') }, services: llm, magpie: state })
+    assert.deepEqual([hand.source, hand.model, hand.baseUrl], ['magpie-decision', 'my-name', BASE])
+  }
+  // no address at all, or the name not typed yet: Auto's order with a note
+  const noAddress = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('retired') }, services: llm, magpie: { state: 'none' } })
+  assert.deepEqual([noAddress.note, noAddress.source], ['magpie-unavailable', 'slate-decision'])
+  const empty = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: MAGPIE_MANUAL_SELECTION }, services: llm, magpie })
+  assert.deepEqual([empty.note, empty.source], ['magpie-name-missing', 'magpie-decision'])
+  assert.equal(inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: MAGPIE_MANUAL_SELECTION }, services: llm, magpie: { state: 'none', baseUrl: BASE } }).source, 'slate-decision', 'Auto does not use a typed name')
 })
 
 // ---------------------------------------------------------------- calling it
 
-test('classifying: one /decisions request per memory, the key read for the call, redacted text, answers parsed', async () => {
+/** A System One answer for a request: each question answered from its memory's text. */
+function systemOneAnswer(call, { confidence = 0.95, omitConfidence = false } = {}) {
+  const answers = {}
+  for (const name of Object.keys(call.body.questions)) {
+    const text = call.body.state[name.replace('kind_', 'memory_')]
+    const choice = /pnpm/.test(text) ? 'decision' : /crash/.test(text) ? 'problem' : /maybe/.test(text) ? 'lesson' : /refuse/.test(text) ? '' : 'none'
+    const unsure = /maybe/.test(text)
+    answers[name] = /refuse/.test(text) ? { type: 'refusal' } : { type: 'choice', choice, ...(omitConfidence ? {} : { confidence: unsure ? 0.2 : confidence }), probabilities: { [choice]: unsure ? 0.2 : confidence } }
+  }
+  return new Response(JSON.stringify({ model: call.body.model, answers, usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 })
+}
+
+test('classifying: memories go as choice questions of one /systemone request, the key read for the call, redacted text, answers parsed', async () => {
   const seen = []
-  const gw = gateway({
-    rows: [decisionRow('typesafe/jev-latest')],
-    decide: (call) => {
-      seen.push(call)
-      const text = call.body.input
-      const choice = /pnpm/.test(text) ? 'decision' : /crash/.test(text) ? 'problem' : /maybe/.test(text) ? 'lesson' : 'none'
-      const confidence = /maybe/.test(text) ? 0.2 : 0.95
-      return new Response(JSON.stringify({ model: call.body.model, answers: [{ type: 'choice', name: 'kind', choice, confidence }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 })
-    },
-  })
+  const gw = gateway({ rows: [decisionRow('typesafe/jev-latest')], decide: (call) => (seen.push(call), systemOneAnswer(call)) })
   let keyReads = 0
   const probe = await probeMagpie({ candidates: [{ baseUrl: BASE, resolveKey: async () => { keyReads += 1; return FAKE_KEY } }], fetchImpl: gw.fetchImpl })
   const classifier = await createKindClassifier({ config: {}, services: null, magpie: probe, fetchImpl: gw.fetchImpl, logger: quiet })
@@ -158,28 +173,77 @@ test('classifying: one /decisions request per memory, the key read for the call,
     { id: 'b', text: 'The build will crash on Windows' },
     { id: 'c', text: 'maybe a lesson' },
     { id: 'd', text: 'The office is in Berlin. key sk-abcdefghijklmnopqrstuvwxyz0123456789' },
+    { id: 'e', text: 'please refuse this one' },
   ])
   assert.equal(keyReads, before + 1, 'the key is read again for each classify call')
-  assert.deepEqual(out.results, [{ kind: 'decision' }, { kind: 'problem' }, null, { kind: null, none: true }])
+  assert.deepEqual(out.results, [{ kind: 'decision' }, { kind: 'problem' }, null, { kind: null, none: true }, null])
   assert.equal(out.via, 'magpie-decision')
-  assert.deepEqual(out.usage, { input_tokens: 40, output_tokens: 8 })
-  assert.equal(seen.length, 4)
-  assert.equal(seen[0].url, `${BASE}/decisions`)
-  assert.equal(seen[0].method, 'POST')
-  assert.equal(seen[0].headers.authorization, `Bearer ${FAKE_KEY}`)
-  assert.equal(seen[0].body.model, 'typesafe/jev-latest')
-  assert.deepEqual(seen[0].body, buildDecisionRequest('typesafe/jev-latest', 'We chose pnpm over npm'))
-  assert.equal(seen[0].body.questions[0].type, 'choice')
-  assert.deepEqual(seen[0].body.questions[0].choices.map((item) => item.value), ['decision', 'preference', 'problem', 'lesson', 'none'])
-  assert.ok(!JSON.stringify(seen[3].body).includes('abcdefghijklmnopqrstuvwxyz'), 'secrets are redacted before sending')
+  assert.deepEqual(out.usage, { input_tokens: 10, output_tokens: 2 })
+  assert.equal(seen.length, 1, 'five memories fit one request')
+  const call = seen[0]
+  assert.equal(call.url, `${BASE}/systemone`)
+  assert.equal(call.method, 'POST')
+  assert.equal(call.headers.authorization, `Bearer ${FAKE_KEY}`)
+  assert.equal(call.body.model, 'typesafe/jev-latest')
+  assert.deepEqual(Object.keys(call.body.questions), ['kind_1', 'kind_2', 'kind_3', 'kind_4', 'kind_5'])
+  assert.equal(call.body.state.memory_1, 'We chose pnpm over npm')
+  assert.equal(call.body.questions.kind_1.type, 'choice')
+  assert.deepEqual(Object.keys(call.body.questions.kind_1.criteria), ['decision', 'preference', 'problem', 'lesson', 'none'])
+  assert.match(call.body.questions.kind_2.instructions, /state\.memory_2/)
+  assert.ok(!JSON.stringify(call.body).includes('abcdefghijklmnopqrstuvwxyz'), 'secrets are redacted before sending')
   assert.ok(!JSON.stringify(classifier.info).includes(FAKE_KEY))
+  assert.deepEqual(buildSystemOneRequest('m', ['x']), { model: 'm', state: { memory_1: 'x' }, questions: { kind_1: call.body.questions.kind_1 } })
 })
 
-test('classifying: a gateway error names the status, not the key', async () => {
+test('classifying: a long list goes in several requests; a missing confidence is read from the probabilities', async () => {
+  const seen = []
+  const gw = gateway({ decide: (call) => (seen.push(call), systemOneAnswer(call, { omitConfidence: true })) })
+  const classifier = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('typed-name') }, magpie: { state: 'none', baseUrl: BASE, resolveKey: async () => '' }, fetchImpl: gw.fetchImpl, logger: quiet })
+  const items = Array.from({ length: SYSTEMONE_BATCH * 2 + 3 }, (_, index) => ({ id: String(index), text: index % 2 ? 'The build will crash' : 'We chose pnpm' }))
+  const out = await classifier.classify(items)
+  assert.equal(seen.length, 3)
+  assert.deepEqual(seen.map((call) => Object.keys(call.body.questions).length), [SYSTEMONE_BATCH, SYSTEMONE_BATCH, 3])
+  assert.equal(seen[0].body.model, 'typed-name')
+  assert.deepEqual(out.results.map((item) => item.kind), items.map((_, index) => (index % 2 ? 'problem' : 'decision')))
+})
+
+test('classifying: a 403 names the status, not the key', async () => {
   const gw = gateway({ rows: [decisionRow('m')], decide: () => new Response(`bad key ${FAKE_KEY}`, { status: 403 }) })
   const probe = await probeMagpie({ candidates: [candidate(BASE, '')], fetchImpl: gw.fetchImpl })
   const classifier = await createKindClassifier({ config: {}, magpie: { ...probe, resolveKey: async () => FAKE_KEY }, fetchImpl: gw.fetchImpl, logger: quiet })
-  await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => /HTTP 403/.test(error.message) && !error.message.includes(FAKE_KEY))
+  await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => /HTTP 403/.test(error.message) && /Gateway keys/.test(error.message) && !error.message.includes(FAKE_KEY))
+})
+
+test('classifying: /v1/systemone answering 404 (too old, or no such model) falls back to Auto and says so once', async () => {
+  const warned = []
+  const gw = gateway({ rows: [] }) // no decide: 404 at /systemone
+  const classifier = await createKindClassifier({
+    config: { kindModelMode: 'model', kindModelSelection: magpieSelection('google/gemini-decision-1') },
+    magpie: { state: 'needs-switch', baseUrl: BASE, models: [], resolveKey: async () => FAKE_KEY },
+    fetchImpl: gw.fetchImpl,
+    logger: { ...quiet, warn: (message) => warned.push(message) },
+  })
+  assert.equal(classifier.info.model, 'google/gemini-decision-1')
+  // Auto's next choice: with no DSH model or extraction endpoint here, the keyword rules.
+  const first = await classifier.classify([{ id: 'a', text: 'We decided to use pnpm instead of npm.' }])
+  assert.match(first.notice, /404.*google\/gemini-decision-1.*no decision model by that name|too old/s)
+  assert.ok(!first.notice.includes(FAKE_KEY))
+  assert.equal(classifier.info.source, 'rules')
+  assert.equal(classifier.info.note, 'magpie-systemone-failed')
+  assert.equal(warned.length, 1)
+  const callsBefore = gw.calls.filter((call) => call.url.endsWith('/systemone')).length
+  const second = await classifier.classify([{ id: 'b', text: 'We decided to use yarn instead.' }])
+  assert.equal(second.notice, first.notice)
+  assert.equal(gw.calls.filter((call) => call.url.endsWith('/systemone')).length, callsBefore, 'Magpie is not asked again for this run')
+  assert.equal(warned.length, 1)
+
+  // 400 is the same; 500 is a plain failure, no fallback
+  const bad = gateway({ decide: () => new Response('{"error":{"message":"not a System One request"}}', { status: 400 }) })
+  const c400 = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('m') }, magpie: { state: 'none', baseUrl: BASE }, fetchImpl: bad.fetchImpl, logger: quiet })
+  assert.match((await c400.classify([{ id: 'a', text: 'x' }])).notice, /400/)
+  const boom = gateway({ decide: () => new Response('upstream down', { status: 502 }) })
+  const c502 = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('m') }, magpie: { state: 'none', baseUrl: BASE }, fetchImpl: boom.fetchImpl, logger: quiet })
+  await assert.rejects(() => c502.classify([{ id: 'a', text: 'x' }]), /HTTP 502/)
 })
 
 test('the classifier probes Magpie only in Auto or when a Magpie model is chosen', async () => {
@@ -213,8 +277,9 @@ test('the picker route: Magpie\'s group, the three states, no key in the page st
   assert.deepEqual([needs.magpie.state, needs.decisionModels.map((item) => item.source)], ['needs-switch', ['dsh']])
   assert.equal('resolveKey' in needs.magpie, false)
 
-  const none = await kindState({ ...base, probeMagpie: async () => ({ state: 'none' }) }, { models: true })
-  assert.deepEqual([none.magpie, none.decisionModels.map((item) => item.source)], [{ state: 'none' }, ['dsh']])
+  const none = await kindState({ ...base, probeMagpie: async () => ({ state: 'none', baseUrl: BASE, resolveKey: async () => FAKE_KEY }) }, { models: true })
+  assert.deepEqual([none.magpie, none.decisionModels.map((item) => item.source)], [{ state: 'none', baseUrl: BASE }, ['dsh']])
+  assert.ok(!JSON.stringify(none).includes(FAKE_KEY))
   // with no probe injected and the test guard on, nothing is requested at all
   let fetched = 0
   const real = await kindState({ ...base, fetchImpl: async () => { fetched += 1; throw new Error('no') } }, { models: true })
@@ -247,10 +312,12 @@ function loadClient() {
 test('page text: "from Magpie" labels, the one-sentence switch hint and the in-use line, in both languages', () => {
   const client = loadClient()
   const t = (lang) => (key) => client[lang][key] ?? key
-  for (const key of ['kmItemMagpie', 'kmMagpieSwitch', 'kmMagpiePath', 'kmMagpieGone', 'kmSrcMagpie']) assert.ok(client.en[key] && client.zh[key], key)
+  for (const key of ['kmItemMagpie', 'kmMagpieManualOption', 'kmMagpieNameLabel', 'kmMagpieNone', 'kmMagpieKeyHint', 'kmMagpiePath', 'kmMagpieGone', 'kmMagpieNameMissing', 'kmMagpieFailed', 'kmSrcMagpie']) assert.ok(client.en[key] && client.zh[key], key)
   assert.equal(client.decisionOptionLabel(t('zh'), { source: 'magpie', model: 'typesafe/jev-latest' }), 'typesafe/jev-latest · 来自 Magpie')
   assert.equal(client.decisionOptionLabel(t('en'), { source: 'magpie', model: 'typesafe/jev-latest' }), 'typesafe/jev-latest · from Magpie')
   assert.match(client.zh.kmMagpiePath, /Gateway keys.*Models/)
-  assert.match(client.en.kmMagpieSwitch, /\{path\}/)
+  assert.match(client.en.kmMagpieKeyHint, /\{path\}/)
+  assert.equal(client.zh.kmMagpieNone, '没有探测到 Magpie 的决策模型。可以在下面手填名称（在 Magpie『模型 / 网关』→ 接入 → System One 里能看到可用的模型名）。')
+  assert.match(client.zh.kmMagpieManualOption, /手填名称/)
   assert.equal(client.kindModelLine(t('zh'), { source: 'magpie-decision', label: 'my-decider' }), '当前使用：my-decider（Magpie 决策模型）'.replace('（', '（'))
 })
