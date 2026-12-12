@@ -375,6 +375,24 @@ test('assistant meta filter: memory confirmations, tool and screenshot notes go;
   assert.deepEqual(stripAssistantMeta('好的，我已经记住了。'), { text: '', dropped: 1 })
 })
 
+test('assistant meta filter keeps decisions that only name mem0, memory or screenshots', () => {
+  for (const sentence of [
+    '我用 mem0_search 查了一下。',
+    '从截图看，按钮在右上角。',
+    'The screenshot shows a red banner.',
+    'I ran mem0_add with the fact.',
+  ]) assert.equal(isAssistantMeta(sentence), true, sentence)
+  for (const sentence of [
+    'mem0 的全文索引改成按 rowid 删除。',
+    'We decided Mem0 stores memories in SQLite.',
+    'README 里的截图不再打包进 npm。',
+    'The screenshots are only used by the plugin market.',
+    '工具调用超时改成 30 秒。',
+    'Tool calls now time out after 30 seconds.',
+    '记忆系统的召回块按 1500 字截断。',
+  ]) assert.equal(isAssistantMeta(sentence), false, sentence)
+})
+
 test('captureConversation keeps user messages whole and only filters the reply', () => {
   const { conversation, dropped } = captureConversation(
     [{ seq: 0, role: 'user', content: '记住：我习惯截图保存每一步。' }],

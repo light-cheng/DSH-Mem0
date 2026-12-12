@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
       backendChoiceAutoCredentials: 'Auto: {env} is stored in DSH credentials, so memories are sent to the Mem0 Platform ({endpoint}).',
       backendChoiceAutoUrl: 'Auto: a custom server address is configured ({endpoint}).',
       backendChoiceAutoOss: 'Auto: a local Mem0 OSS config was found; memories stay on this machine.',
+      backendChoiceAutoOssEnv: 'Auto: a local Mem0 OSS config was found; memories stay on this machine. {env} is set in the environment but is not used; pick Mem0 Platform below to use it.',
       backendChoiceAutoDefault: 'Auto: nothing else is configured, so the Mem0 Platform ({endpoint}) is used. It needs an API key.',
       translateMemories: 'Translate memories on this page',
       translateMemoriesHint: 'Off by default. When on, memory text shown here is sent to DSH’s current default model (which may be a cloud model) for translation, and translations are cached in the profile folder.',
@@ -116,6 +117,7 @@ window.__ModuleLoader__.load({
       ossConfigHint: 'The embedding model and the extraction LLM are set with the local setup wizard; it writes the "dsh_mem0" block of ~/.dsh/mem0/oss.json and stores keys in DSH credentials.',
       identityTitle: 'Memory owner',
       userId: 'User ID',
+      userIdHint: 'Memories belong to this id (default dsh-user). If several people share one Mem0 Platform project or server, give each person their own id. Changing it later hides the memories stored under the old id.',
       agentId: 'Agent ID',
       autoRecall: 'Automatic recall',
       autoRecallHint: 'Search relevant memories before each model request.',
@@ -621,7 +623,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "Estimated batches",
       reembedSummaryBatchesValue: "{batches} batch(es) ({batchSize} memories per batch)",
       reembedSummaryStore: "Memory database",
-      reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. Memory text and metadata will not be modified.",
+      reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. The 3 newest snapshots are kept. Memory text and metadata will not be modified.",
       reembedConfirm: "Start rebuilding vectors",
       reembedCancel: "Cancel",
       reembedClose: "Close",
@@ -1192,6 +1194,7 @@ window.__ModuleLoader__.load({
       backendChoiceAutoCredentials: '自动：DSH 凭据里存有 {env}，因此记忆会发送到 Mem0 Platform（{endpoint}）。',
       backendChoiceAutoUrl: '自动：已配置自定义服务器地址（{endpoint}）。',
       backendChoiceAutoOss: '自动：找到了本地 Mem0 OSS 配置，记忆留在本机。',
+      backendChoiceAutoOssEnv: '自动：找到了本地 Mem0 OSS 配置，记忆留在本机。环境变量 {env} 已设置，但不会因此改用云端；要用 Mem0 Platform 请在下方明确选择。',
       backendChoiceAutoDefault: '自动：没有其他配置，因此使用 Mem0 Platform（{endpoint}），需要 API Key。',
       translateMemories: '在本页翻译记忆',
       translateMemoriesHint: '默认关闭。开启后，本页显示的记忆原文会发送给 DSH 当前默认模型（可能是云端模型）进行翻译，译文缓存在 profile 目录中。',
@@ -1260,6 +1263,7 @@ window.__ModuleLoader__.load({
       ossConfigHint: 'embedding 模型和抽取 LLM 用本地配置向导设置：向导写入 ~/.dsh/mem0/oss.json 的 "dsh_mem0" 段，key 存进 DSH 凭据库。',
       identityTitle: '记忆归属',
       userId: '用户 ID',
+      userIdHint: '记忆按这个 ID 归属（默认 dsh-user）。多人共用一个 Mem0 Platform 项目或服务器时，请每人设置自己的 ID。之后再改会看不到旧 ID 下的记忆。',
       agentId: 'Agent ID',
       autoRecall: '自动召回',
       autoRecallHint: '每次模型请求前搜索相关记忆。',
@@ -1765,7 +1769,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "预计请求批次数",
       reembedSummaryBatchesValue: "约 {batches} 批（每批 {batchSize} 条）",
       reembedSummaryStore: "记忆数据库",
-      reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），不会修改记忆正文与元数据。",
+      reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），只保留最新的 3 份。不会修改记忆正文与元数据。",
       reembedConfirm: "开始重建向量",
       reembedCancel: "取消",
       reembedClose: "关闭",
@@ -3318,6 +3322,8 @@ window.__ModuleLoader__.load({
           return template(t('backendChoiceAutoUrl'), values)
         case 'auto-oss-config':
           return t('backendChoiceAutoOss')
+        case 'auto-oss-config-env':
+          return template(t('backendChoiceAutoOssEnv'), values)
         case 'auto-default':
           return template(t('backendChoiceAutoDefault'), values)
         default:
@@ -7545,7 +7551,7 @@ window.__ModuleLoader__.load({
       embedderColdStartTimeoutMs: { kind: 'number', label: 'embedderColdStartTimeoutMs', hint: 'embedderColdStartTimeoutMsHint', oss: true },
       captureTurnDedupThreshold: { kind: 'number', label: 'captureTurnDedupThreshold', hint: 'captureTurnDedupThresholdHint', oss: true },
       embedderKeepAlive: { kind: 'text', label: 'embedderKeepAlive', hint: 'embedderKeepAliveHint', trim: true, oss: true },
-      userId: { kind: 'text', label: 'userId' },
+      userId: { kind: 'text', label: 'userId', hint: 'userIdHint' },
       agentId: { kind: 'text', label: 'agentId' },
       apiKeyEnv: { kind: 'text', label: 'apiKeyEnv', hint: 'apiKeyEnvHint' },
       authType: {
