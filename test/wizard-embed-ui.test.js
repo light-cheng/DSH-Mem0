@@ -102,6 +102,14 @@ test('address box: one line "up to /v1"; a pasted /embeddings is cut back (1a, 1
   assert.deepEqual(plain(client.stripEmbedPath('', knowledge)), { url: '', stripped: false })
 })
 
+test('suggested service: "Other" empties address and model so the choice sticks; a preset fills them', () => {
+  const cloud = plain(knowledge.services).flatMap((service) => service.models.map((model) => ({ id: model.id, baseUrl: service.baseUrl, model: model.model, dims: model.dims })))
+  assert.deepEqual(plain(client.presetPatch('custom', cloud)), { provider: 'openai', baseUrl: '', model: '', dims: '' })
+  const google = cloud.find((item) => item.id === 'google-gemini-embedding-2')
+  assert.deepEqual(plain(client.presetPatch(google.id, cloud)), { provider: 'openai', baseUrl: google.baseUrl, model: google.model, dims: 3072 })
+  assert.equal(client.presetPatch('no-such-preset', cloud), null)
+})
+
 test('a 404 retried with /v1: works, the address line says so, request and first request go to Details (1c, 1d)', () => {
   const result = { ok: true, dims: 3072, request: { method: 'POST', url: `${GATEWAY}/v1/embeddings`, model: MODEL }, baseUrlFixed: { from: GATEWAY, to: `${GATEWAY}/v1`, firstStatus: 404 } }
   const view = client.embedResultView({ t, lang: 'zh', knowledge, result, credential: 'DSH_MEM0_EMBEDDER_API_KEY' })
