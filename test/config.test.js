@@ -111,11 +111,14 @@ test('Config is volatile so the settings page can edit it live', () => {
   assert.equal(resolveConfig(parsed).backend, 'platform')
 })
 
-test('auto backend records that an inherited API key chose the Platform', () => {
+test('auto backend records that an inherited API key chose the Platform', (t) => {
   const saved = process.env.DSH_MEM0_TEST_KEY
   process.env.DSH_MEM0_TEST_KEY = 'm0sk_fromenvironment'
+  // No local setup: a missing oss.json and store, whatever this computer has.
+  const ossConfigPath = tempOss(t)
+  const storePath = path.join(path.dirname(ossConfigPath), 'memory.sqlite')
   try {
-    const config = resolveConfig({ apiKeyEnv: 'DSH_MEM0_TEST_KEY' })
+    const config = resolveConfig({ apiKeyEnv: 'DSH_MEM0_TEST_KEY', storePath }, { ossConfigPath })
     assert.equal(config.backend, 'platform')
     assert.equal(config.backendSource, 'auto-api-key-env')
     assert.equal(config.apiKeySource, 'env')
@@ -132,6 +135,25 @@ test('auto backend records that an inherited API key chose the Platform', () => 
     if (saved === undefined) delete process.env.DSH_MEM0_TEST_KEY
     else process.env.DSH_MEM0_TEST_KEY = saved
   }
+})
+
+test('auto backend keeps a computer with a local setup local when the key only comes from the environment', (t) => {
+  const saved = process.env.DSH_MEM0_TEST_KEY
+  process.env.DSH_MEM0_TEST_KEY = 'm0sk_fromenvironment'
+  t.after(() => {
+    if (saved === undefined) delete process.env.DSH_MEM0_TEST_KEY
+    else process.env.DSH_MEM0_TEST_KEY = saved
+  })
+  const ossConfigPath = tempOss(t)
+  const storePath = path.join(path.dirname(ossConfigPath), 'memory.sqlite')
+  fs.writeFileSync(storePath, '')
+  const config = resolveConfig({ apiKeyEnv: 'DSH_MEM0_TEST_KEY', storePath }, { ossConfigPath })
+  assert.equal(config.backend, 'oss')
+  assert.equal(config.backendSource, 'auto-oss-config-env')
+  assert.match(describeBackendChoice(config), /DSH_MEM0_TEST_KEY is set in the environment but does not move them/)
+  // A key in the settings still chooses the Platform, and so does an explicit backend.
+  assert.equal(resolveConfig({ apiKey: 'm0sk_x', storePath }, { ossConfigPath }).backend, 'platform')
+  assert.equal(resolveConfig({ backend: 'platform', apiKeyEnv: 'DSH_MEM0_TEST_KEY', storePath }, { ossConfigPath }).backend, 'platform')
 })
 
 test('memory translation is off unless enabled', () => {

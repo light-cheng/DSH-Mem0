@@ -27,6 +27,7 @@ jobs:
       - run: node --version
       - run: pnpm install --ignore-scripts --frozen-lockfile
       - run: npm run check
+      - run: npm run lint
       # node:sqlite tests are never skipped: a platform without it fails here.
       - run: npm test
       # The local store end to end in a temporary HOME: open, write, search,

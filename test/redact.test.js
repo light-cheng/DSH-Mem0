@@ -73,3 +73,33 @@ test('truncates long text at a sentence boundary when possible', () => {
   assert.ok(result.length <= 300)
   assert.ok(result.endsWith('。'))
 })
+
+test('redacts quoted values in JSON and code, keeping the quotes', () => {
+  assert.equal(redactSecrets('{"api_key": "abc123secret", "model": "x"}'), '{"api_key": "[REDACTED]", "model": "x"}')
+  assert.equal(redactSecrets("config = {'password': 'hunter2', 'user': 'me'}"), "config = {'password': '[REDACTED]', 'user': 'me'}")
+  assert.equal(redactSecrets('PASSWORD="p@ss \\"q\\" w" next'), 'PASSWORD="[REDACTED]" next')
+  assert.equal(redactSecrets('client_secret: "zzz-yyy"'), 'client_secret: "[REDACTED]"')
+  assert.equal(redactSecrets(JSON.stringify({ password: 'hunter2' })), '{"password":"[REDACTED]"}')
+  assert.equal(redactSecrets({ apiKey: 'm0-plain-value' }), '{"apiKey":"[REDACTED]"}')
+})
+
+// Fake tokens are put together at run time, so no token-shaped literal is in the repository.
+const fake = (prefix, body) => `${prefix}${body}`
+
+test('redacts Basic authorization and Groq, Hugging Face, Stripe and GitLab keys', () => {
+  assert.equal(redactSecrets('Authorization: Basic dXNlcjpwYXNzd29yZA=='), 'Authorization: Basic [REDACTED]')
+  assert.equal(redactSecrets(`groq ${fake('gsk_', 'FAKE'.repeat(10))} done`), 'groq [REDACTED] done')
+  assert.equal(redactSecrets(`token ${fake('hf_', 'Fake'.repeat(8))} here`), 'token [REDACTED] here')
+  assert.equal(redactSecrets(`stripe ${fake('sk_live_', 'fake'.repeat(4))}`), 'stripe [REDACTED]')
+  assert.equal(redactSecrets(`gitlab ${fake('glpat-', 'fake'.repeat(5))}`), 'gitlab [REDACTED]')
+})
+
+test('quoted and prefixed patterns leave ordinary text alone', () => {
+  for (const text of [
+    'The password field is required.',
+    'set "password": "" to clear it',
+    'hf_hub_download is a function',
+    'Use sk_live only in production.',
+    'Basic authentication is off.',
+  ]) assert.equal(redactSecrets(text), text)
+})

@@ -7,7 +7,6 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { spawn } from 'node:child_process'
 import { localServerTest } from './fixtures/local-listen.js'
-import http from 'node:http'
 import {
   attributeFailure,
   classifyFailure,

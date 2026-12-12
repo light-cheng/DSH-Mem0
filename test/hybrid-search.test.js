@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { FTS_META_KEY, FTS_TABLE, HYBRID_ALPHA, SCHEMA_VERSION, SqliteStore, ftsPhrase, lexicalScore, lexicalTerms } from '../lib/store-sqlite.js'
+import { FTS_META_KEY, FTS_ROWID_TABLE, FTS_TABLE, HYBRID_ALPHA, SCHEMA_VERSION, SqliteStore, ftsPhrase, lexicalScore, lexicalTerms } from '../lib/store-sqlite.js'
 import { resolveConfig } from '../lib/config.js'
 
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
@@ -103,6 +103,76 @@ test('index sync: insert, text update, delete and an unrelated column update kee
   const db = new DatabaseSync(store.filePath, { readOnly: true })
   assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM ${FTS_TABLE}`).get().n, 1)
   db.close()
+})
+
+function ftsRows(file) {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    const index = db.prepare(`SELECT rowid, id FROM ${FTS_TABLE} ORDER BY id`).all().map((row) => [row.id, row.rowid])
+    const map = db.prepare(`SELECT id, fts_rowid FROM ${FTS_ROWID_TABLE} ORDER BY id`).all().map((row) => [row.id, row.fts_rowid])
+    return { index, map }
+  } finally {
+    db.close()
+  }
+}
+
+test('index sync: the id-to-row map follows every insert, edit and delete, so a delete touches one index row', (t) => {
+  const store = tempDir(t).open()
+  const [a] = store.insert([record('first note about retries')])
+  const [b] = store.insert([record('second note about tabs')])
+  store.update(a, { text: 'first note, edited' })
+  let rows = ftsRows(store.filePath)
+  assert.deepEqual(rows.map, rows.index)
+  assert.deepEqual(rows.index.map(([id]) => id), [a, b])
+  store.delete(b)
+  rows = ftsRows(store.filePath)
+  assert.deepEqual(rows.map, rows.index)
+  assert.deepEqual(rows.index.map(([id]) => id), [a])
+  // The delete trigger looks the row up through the map, not by scanning.
+  const db = new DatabaseSync(store.filePath, { readOnly: true })
+  const sql = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'memories_fts_ad'").get().sql
+  db.close()
+  assert.match(sql, /WHERE rowid = \(SELECT fts_rowid FROM memories_fts_rowid WHERE id = old\.id\) AND id = old\.id/)
+})
+
+test('index sync: a map entry that points at the wrong row never removes another memory', (t) => {
+  const store = tempDir(t).open()
+  const [a] = store.insert([record('keep this ECONNRESET note')])
+  const [b] = store.insert([record('drop this ETIMEDOUT note')])
+  const db = new DatabaseSync(store.filePath)
+  const rowOfA = db.prepare(`SELECT fts_rowid FROM ${FTS_ROWID_TABLE} WHERE id = ?`).get(a).fts_rowid
+  db.prepare(`UPDATE ${FTS_ROWID_TABLE} SET fts_rowid = ? WHERE id = ?`).run(rowOfA, b)
+  db.close()
+  store.delete(b)
+  assert.deepEqual(ftsIds(store, 'econnreset'), [a])
+})
+
+test('upgrade: an index whose triggers delete by id (0.6.0) gets the map triggers and a rebuilt index on open', (t) => {
+  const tmp = tempDir(t)
+  const first = tmp.open()
+  const ids = first.insert([record('legacy memory mentions recallTopK'), record('another legacy note on hygiene')])
+  first.close()
+  // What 0.6.0 left in the file: the same table and trigger names, no map.
+  let db = new DatabaseSync(tmp.file)
+  db.exec(`DROP TRIGGER memories_fts_ai; DROP TRIGGER memories_fts_ad; DROP TRIGGER memories_fts_au; DROP TABLE ${FTS_ROWID_TABLE};
+CREATE TRIGGER memories_fts_ai AFTER INSERT ON memories BEGIN INSERT INTO ${FTS_TABLE}(id, text) VALUES (new.id, new.text); END;
+CREATE TRIGGER memories_fts_ad AFTER DELETE ON memories BEGIN DELETE FROM ${FTS_TABLE} WHERE id = old.id; END;
+CREATE TRIGGER memories_fts_au AFTER UPDATE OF id, text ON memories BEGIN DELETE FROM ${FTS_TABLE} WHERE id = old.id; INSERT INTO ${FTS_TABLE}(id, text) VALUES (new.id, new.text); END;`)
+  db.close()
+  const store = tmp.open()
+  assert.equal(store.ftsState, 'ready')
+  const rows = ftsRows(tmp.file)
+  assert.deepEqual(rows.map, rows.index)
+  assert.deepEqual(rows.index.map(([id]) => id).sort(), [...ids].sort())
+  db = new DatabaseSync(tmp.file, { readOnly: true })
+  for (const name of ['memories_fts_ai', 'memories_fts_ad', 'memories_fts_au']) {
+    assert.match(db.prepare('SELECT sql FROM sqlite_master WHERE name = ?').get(name).sql, /memories_fts_rowid/, name)
+  }
+  db.close()
+  // Writes after the upgrade keep both in step.
+  store.delete(ids[0])
+  assert.deepEqual(ftsIds(store, 'recalltopk'), [])
+  assert.equal(ftsIds(store, 'hygiene').length, 1)
 })
 
 test('backfill: a store written before the index (no memories_fts) is indexed on open, once', (t) => {

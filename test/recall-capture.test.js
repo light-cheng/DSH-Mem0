@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildRecallBlock, countsTowardBreaker, latestUserText, MemoryLifecycle, retryMaxTokens } from '../lib/memory-lifecycle.js'
+import {
+  buildRecallBlock,
+  countsTowardBreaker,
+  latestUserText,
+  MemoryLifecycle,
+  RECALL_MAX_MEMORY_CHARS,
+  recallLine,
+  retryMaxTokens,
+} from '../lib/memory-lifecycle.js'
 import { estimateTokens } from '../lib/memory-maintenance.js'
 
 function config(overrides = {}) {
@@ -111,6 +119,45 @@ test('buildRecallBlock enforces the token budget for CJK text', () => {
   )
   assert.ok(block.length > 0)
   assert.ok(estimateTokens(block) <= 100)
+})
+
+test('a very long memory is clipped to one line and does not crowd out the rest', () => {
+  const started = performance.now()
+  const block = buildRecallBlock(
+    [
+      { id: 'long', memory: 'word '.repeat(40_000) },
+      { id: 'm2', memory: 'Likes tea' },
+    ],
+    new Set(),
+  )
+  assert.ok(performance.now() - started < 500, 'recall block took too long')
+  const lines = block.split('\n')
+  const longLine = lines.find((line) => line.includes('[mem0:long]'))
+  assert.ok(longLine.length <= RECALL_MAX_MEMORY_CHARS)
+  assert.ok(longLine.endsWith('…'))
+  assert.match(block, /Likes tea/)
+})
+
+test('fitting a long first memory into a tight budget counts tokens a few times only', () => {
+  let calls = 0
+  const counter = (text) => {
+    calls += 1
+    return estimateTokens(text)
+  }
+  const block = buildRecallBlock([{ id: 'm1', memory: '很长的中文记忆'.repeat(5_000) }], new Set(), 100_000, 120, counter)
+  assert.ok(block.length > 0)
+  assert.ok(estimateTokens(block) <= 120)
+  assert.ok(calls < 40, `token counter called ${calls} times`)
+  // Not clipped shorter than needed: one more character would not fit.
+  assert.ok(estimateTokens(block) >= 115)
+})
+
+test('recall lines never split a surrogate pair', () => {
+  const line = recallLine({ id: 'e', memory: '😀'.repeat(5_000) }, 0)
+  assert.ok(line.length <= RECALL_MAX_MEMORY_CHARS)
+  assert.doesNotMatch(line, /[\ud800-\udbff](?![\udc00-\udfff])/)
+  const tight = buildRecallBlock([{ id: 'e', memory: '😀'.repeat(5_000) }], new Set(), 100_000, 50)
+  assert.doesNotMatch(tight, /[\ud800-\udbff](?![\udc00-\udfff])/)
 })
 
 test('auto recall injects a context block and caches the same query', async () => {
@@ -634,6 +681,69 @@ test('a later successful recall does not carry the previous error', async () => 
   await engine.onSystemPromptAssemble(assembly(), { agent: { session: fakeSession({ messages: [userMessage('second?')] }) } }, async () => assembly())
   assert.equal(activity.recall.status, 'ok')
   assert.equal('error' in activity.recall, false)
+})
+
+test('a failed recall is not asked again for the same question in the same turn', async () => {
+  const activity = { recall: null, capture: null }
+  let searches = 0
+  let fail = true
+  const engine = engineWith(fakeClient({
+    async search() {
+      searches += 1
+      if (fail) throw new Error('request timed out after 5000ms')
+      return { results: [{ id: 'm1', memory: 'Likes tea', score: 0.9 }] }
+    },
+  }), { activity, breaker: new CircuitBreaker({ threshold: 100 }) })
+  const session = fakeSession({ messages: [userMessage('What do I drink?')] })
+  const step = () => engine.onSystemPromptAssemble(assembly(), { agent: { session } }, async () => assembly())
+  await step()
+  await step()
+  await step()
+  // Each agent step of the turn would otherwise wait out the timeout again.
+  assert.equal(searches, 1)
+  assert.equal(activity.recall.status, 'error')
+  // A new turn asks again.
+  fail = false
+  engine.onSessionEvent(session, { type: 'turn/start', data: { turn: 2 } })
+  const next = await step()
+  assert.equal(searches, 2)
+  assert.match(next.contexts[0].text, /Likes tea/)
+})
+
+test('a recall that hit a booting sidecar or a user abort may search again next step', async () => {
+  let searches = 0
+  const engine = engineWith(fakeClient({
+    async search() {
+      searches += 1
+      if (searches === 1) throw Object.assign(new Error('sidecar starting'), { code: 'STARTING' })
+      return { results: [] }
+    },
+  }))
+  const session = fakeSession({ messages: [userMessage('What do I drink?')] })
+  await engine.onSystemPromptAssemble(assembly(), { agent: { session } }, async () => assembly())
+  await engine.onSystemPromptAssemble(assembly(), { agent: { session } }, async () => assembly())
+  assert.equal(searches, 2)
+})
+
+test('the breaker is half-open after its cooldown: one more failure opens it again at once', () => {
+  let now = 0
+  const breaker = new CircuitBreaker({ threshold: 5, cooldownMs: 120_000, now: () => now })
+  for (let index = 0; index < 5; index += 1) breaker.recordFailure()
+  assert.equal(breaker.isOpen(), true)
+  now += 120_000
+  assert.equal(breaker.isOpen(), false)
+  // A single failed trial reopens it for another cooldown.
+  assert.equal(breaker.recordFailure(), true)
+  assert.equal(breaker.isOpen(), true)
+  assert.equal(breaker.openUntil, now + 120_000)
+  now += 120_000
+  assert.equal(breaker.isOpen(), false)
+  // A success after the cooldown closes it fully: five failures again.
+  breaker.recordSuccess()
+  for (let index = 0; index < 4; index += 1) breaker.recordFailure()
+  assert.equal(breaker.isOpen(), false)
+  breaker.recordFailure()
+  assert.equal(breaker.isOpen(), true)
 })
 
 test('circuit-open skips say when the breaker closes and which failure opened it', async () => {

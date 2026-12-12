@@ -265,7 +265,7 @@ config:
 
 查找顺序：配置里的 `apiKey` → DSH 凭据里 `apiKeyEnv` 指定的名字（先查凭据文件，再查启动环境和 `.env` 文件）→ 同名环境变量。使用凭据时，更换 Key 后下一次请求就会生效，不用重启。`mem0_status` 会显示 Key 的来源（`key source: config`、`credentials`、`env` 或 `none`），不显示 Key 本身。
 
-> **关于 `backend: auto`：** 只要 DSH 凭据或 DSH 的环境变量里有 `MEM0_API_KEY`（或 `apiKeyEnv` 指定的名字），`auto` 就会选择云端 Platform，即使本地有 OSS 配置。`mem0_status` 和设置页会显示「后端选择依据」。想用特定后端请明确设置 `backend`。
+> **关于 `backend: auto`：** DSH 凭据里存有 `MEM0_API_KEY`（或 `apiKeyEnv` 指定的名字）时，`auto` 会选择云端 Platform，即使本地有 OSS 配置。只在 DSH 的环境变量里有这个 Key 时，只有本机没有本地配置（`~/.dsh/mem0/oss.json` 或本地记忆库）才选 Platform，否则记忆留在本机。`mem0_status` 和设置页会显示「后端选择依据」。想用特定后端请明确设置 `backend`。
 
 #### Self-hosted Mem0 server
 
@@ -308,7 +308,7 @@ config:
    ![探测到本地服务：让 DSH 帮我换嵌入模型，「列出模型」里嵌入模型排在前面](assets/screenshots/24-switch-embedder.png)
 2. **抽取 LLM。** 填地址、模型和 key；用 Mem0 的 prompt 和一段固定示例试抽一次，并给出 `max_tokens`（推理模型至少 8000）和 `reasoning_effort` 的建议。
 3. **记忆文件。** 只显示，不用选：默认是 `~/.dsh/mem0/memory.sqlite`，要改在「高级」里改。检查能写入，且不在网络盘（Windows 的 UNC 路径和映射盘、macOS `/Volumes` 下的 SMB/NFS/AFP 共享、Linux 的网络文件系统）或同步目录（iCloud、OneDrive、Dropbox、Google Drive 等）上，这些位置会损坏 SQLite 文件。判断不出类型的卷需要你确认。
-4. **自测并保存。** 用测试用户 `dsh-mem0-wizard-selftest` 写入一条探针记忆，检索到它，再删掉，并确认这个用户没有残留。通过后才把 key 存进 DSH 凭据库（默认名 `DSH_MEM0_EMBEDDER_API_KEY`、`DSH_MEM0_LLM_API_KEY`），写入 `oss.json` 的 `dsh_mem0` 段（原文件备份为 `oss.json.bak-<时间>`），并启用本地后端。失败时什么都不改。你选择移走的明文 key 会从 `oss` 段删除；备份文件里仍有，确认一切正常后请删掉备份。
+4. **自测并保存。** 用测试用户 `dsh-mem0-wizard-selftest` 写入一条探针记忆，检索到它，再删掉，并确认这个用户没有残留。通过后才把 key 存进 DSH 凭据库（默认名 `DSH_MEM0_EMBEDDER_API_KEY`、`DSH_MEM0_LLM_API_KEY`），写入 `oss.json` 的 `dsh_mem0` 段（原文件备份为 `oss.json.bak-<时间>`，只保留最新 5 份），并启用本地后端。失败时什么都不改。你选择移走的明文 key 会从 `oss` 段删除；备份文件里仍有，确认一切正常后请删掉备份。
 5. **从旧版迁移记忆**（只针对旧版用户，见下文）。
 
 向导只探测 `127.0.0.1`；你手动填的地址只在点「测试」时才连接。已存的 key 只发给保存时的那个服务：换了服务商或地址，要重新填 key。向导只读写自己的凭据名或当前配置正在用的那个，要替换别的 key 会先问你。记忆文件里的向量来自另一个 embedding 时，自测改用临时文件，保存时先重算向量；在这之前当前配置照常运行。
@@ -375,13 +375,13 @@ config:
 
 - 同一轮里 `mem0_add` 存下的记忆，会作为「已有记忆」交给这一轮的抽取，即使它不在最相似的 10 条里；
 - 新事实如果只是在重复上面这些记忆，或同一批里更早的事实，就不存。判断标准有两条：余弦相似度达到 `captureTurnDedupThreshold`（默认 **0.93**；`0` 表示关闭，只剩上游的 md5 去重）；或者相似度不低于 0.75，并且去掉模型写出来的具体日期（如「2026年11月25日」）和「用户计划」之类的套话之后，这条事实里的每个字词都已经出现在那条记忆里。比较的范围只限本轮：更早的记忆不管多相似，都只做 md5 去重。V3 additive 从不更新记忆，一条更正（「出差改到下下周」）就是一条和旧事实很接近的新事实；如果拿它和旧记忆比，会被当成重复丢掉，新信息就丢了。之后几轮里换个说法的重复，留给记忆巡检去合并。用 bge-m3 在 Windows 的例子上实测（「记住：我下周三要去上海出差」）：自动保存抽出的那条和显式写入的那条相似度是 0.84–0.94，因为抽取模型会把日期写成具体日期，或者把句子拆开；而同一轮里一起说出的同话题不同事实，相似度也差不多高（「用 pnpm」和「用 npm」0.89，「深色主题」和「浅色主题」0.92）。所以单看相似度的门槛定在 0.93，高于这些；低于它的改写交给字词检查。多出任何内容的事实（换了城市、换了日子、`pnpm` 变成 `npm`、「深」变成「浅」）都会留下一个对方没有的字词，照常保存。中文的字词检查带一张固定的小词表：「前往」「去往」「赶往」「动身去」都当成「去」；「目的地」「出发」算套话；括号里如果是在解释日期（含「即」，并且带日期或「当周」「下一个」这类说法），整段去掉，其他括号只去括号、保留内容。不做英文同义词，所以换了英文用词的改写（「traveling」写成「business trip」）两条都不满足，会存下来，之后由记忆巡检合并；模型自己加了一句附注的改写（实测：「……，此事在对话中特别提出并请助手记住」，0.82）也一样；
-- 助手回复里确认记忆的句子（「已记住……」「Got it, I've saved…」）和关于工具、截图的说明，不送去抽取。Mem0 的 prompt 逐字保留，它也会从助手消息里抽事实，所以只能在输入侧过滤；用户自己的话总是原样发送。
+- 助手回复里确认记忆的句子（「已记住……」「Got it, I've saved…」）和描述本轮工具调用、截图的句子（「我调用了 mem0_search」「请截个图」），不送去抽取。只是提到 mem0、记忆或截图的句子会保留，所以开发 mem0 本身时的决定也能记住。Mem0 的 prompt 逐字保留，它也会从助手消息里抽事实，所以只能在输入侧过滤；用户自己的话总是原样发送。
 
 活动记录会写明有几条事实因为近重复没存、回复里有几句没送去抽取。Platform 和自建 server 后端用它们自己的流程，不受影响（回复过滤对它们同样生效）。
 
 **记忆之间的关联（偏离 Mem0 上游）。** Mem0 2.2.1 的抽取 prompt 会让模型标出每条新事实和哪些已有记忆相关（`linked_memory_ids`），但 Mem0 自己从不读这个回答。本地后端会保存它：只有指向本次抽取看到的已有记忆（按 prompt 里列出的序号，或按记忆 id）的关联才会保存，其余丢弃，并在活动记录里计数。关联存在 `memory_links` 表里（存储 schema 2；旧的存储文件在打开时自动升级，之后旧版插件会把它当作更新版本的文件而拒绝打开），任一条记忆删除时关联随之删除。召回和记忆巡检都会用到它们：开启 `linkedRecall`（默认开）后，召回会为互相印证的关联记忆加权，对语义接近（余弦 ≥ 0.72）的一对关联记忆给较新的那条加权（让更正排在旧事实前面），并在剩余 token 预算内拉入 1-hop 关联记忆；巡检会把同分区内有关联的记忆分到同一组审阅，并在合并记忆删除源条目之前把关联改指到合并后的新记忆。此外，某个分区新增记忆达到 `hygienePartitionThreshold` 条（默认 20，`0` 表示关闭）时，会自动触发一次只看该分区近期条目的轻量巡检，不必等到下一次全量巡检。
 
-**更换 embedding 模型。** 存储会记住写入向量的 embedding（模型和维度）。配置了另一个模型时，召回和保存会停下并给出明确的 `EMBEDDER_MISMATCH` 配置错误，而不是把两种向量混在一起。可以换回原模型，或直接通过「**设置**」「**维护**」标签页的独立「**迁移 / 重新计算向量**」入口——或 `EMBEDDER_MISMATCH` 顶部告警与「**诊断**」卡片的一键重建按钮——重算向量，无需重走 4 步配置向导（在配置向导中保存新模型时同样会先重算向量）。正式写入前会弹出摘要确认窗（原/目标模型与维度、条数、预计批次数，且明确说明不修改正文与元数据），随后自动通过 SQLite `VACUUM INTO` 生成 WAL 安全快照备份 `memory.sqlite.bak-<timestamp>`（POSIX 下权限 0600）；单批遇到 `429` / `5xx` / 网络超时会自动进行有限次指数退避重试（尊重 `Retry-After` 且支持随时取消）。空存储会直接采用新模型。
+**更换 embedding 模型。** 存储会记住写入向量的 embedding（模型和维度）。配置了另一个模型时，召回和保存会停下并给出明确的 `EMBEDDER_MISMATCH` 配置错误，而不是把两种向量混在一起。可以换回原模型，或直接通过「**设置**」「**维护**」标签页的独立「**迁移 / 重新计算向量**」入口——或 `EMBEDDER_MISMATCH` 顶部告警与「**诊断**」卡片的一键重建按钮——重算向量，无需重走 4 步配置向导（在配置向导中保存新模型时同样会先重算向量）。正式写入前会弹出摘要确认窗（原/目标模型与维度、条数、预计批次数，且明确说明不修改正文与元数据），随后自动通过 SQLite `VACUUM INTO` 生成 WAL 安全快照备份 `memory.sqlite.bak-<timestamp>`（POSIX 下从创建起权限就是 0600，只保留最新 3 份）；单批遇到 `429` / `5xx` / 网络超时会自动进行有限次指数退避重试（尊重 `Retry-After` 且支持随时取消）。空存储会直接采用新模型。
 
 ![独立向量迁移摘要确认弹窗](assets/screenshots/16-vector-migration.png)
 
@@ -483,7 +483,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `baseUrl` | Platform 为 `https://api.mem0.ai`，server 为 `http://127.0.0.1:8888` | API 地址 |
 | `authType` | `apiKey`（platform 固定 token） | `apiKey` / `bearer` / `token` / `none` |
 | `storePath` | `~/.dsh/mem0/memory.sqlite` | 本地后端：SQLite 文件。embedding 和 LLM 设置见[本地后端](#local-backend) |
-| `userId` | `dsh-user` | 记忆归属用户 |
+| `userId` | `dsh-user` | 记忆归属用户。多人共用一个 Platform 项目或服务器时每人应设置自己的 ID；之后再改会看不到旧 ID 下的记忆 |
 | `agentId` | `dsh` | DSH 写入时附加的 agent 标识；当前召回只按 `userId` 过滤，不按 `agentId` 隔离 |
 | `autoRecall` | `true` | 自动召回 |
 | `autoCapture` | `true` | 自动保存完成回合 |
@@ -560,9 +560,9 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 |---|---|
 | `mem0_search` | 语义搜索，返回 `[mem0:<id>]` 和相关度 |
 | `mem0_add` | 原样存储一条持久事实（`infer:false`） |
-| `mem0_get` | 按 id 读取，或按配置用户列出；会校验归属 |
-| `mem0_update` | 按 id 更新文本；会校验归属 |
-| `mem0_delete` | 按 id 删除单条；不提供批量删除/reset |
+| `mem0_get` | 按 id 读取，或按配置用户列出；会校验归属。开启项目分区时与 `mem0_search` 一致，只读全局、本项目和本会话；`scope: "all"` 可读其他项目（只读） |
+| `mem0_update` | 按 id 更新文本；会校验归属；只能改全局、本项目和本会话的记忆 |
+| `mem0_delete` | 按 id 删除单条；不提供批量删除/reset；只能删全局、本项目和本会话的记忆 |
 | `mem0_pin` | 置顶或取消置顶一条记忆（本地与自建 server 后端）；巡检不会删除或合并置顶的记忆 |
 | `mem0_status` | 检查后端连接和存储状态 |
 | `mem0_apply_setup` | 供 AI 安装/搭建会话写入 Mem0 配置：支持 `kind: "embedder"`（本地 embedding 服务）与 `kind: "server"`（自建 Mem0 REST Server）。必须携带发起会话时生成的一次性 `setupToken`（30 分钟有效、仅可使用一次；无有效令牌时对模型不可见）。写入前先跑向导自测（`embedder`）或只测不存的 Server 探测（`server`）；`server` 遇到需要 key 时不保存而暂存非敏感地址供用户回设置页补填；**拒绝接受任何 API key / 密钥 / JWT 字段**（key 请用户到 Mem0 设置页填写） |
@@ -628,7 +628,7 @@ python3 -I scripts/mem0-extraction-fixture.py mem0ai-X.Y.Z-py3-none-any.whl
 | 本地（OSS） | 对话文本和召回查询发给抽取 LLM；记忆文本和查询发给 embedding（开启 `reranker.enabled` 时，查询和粗排候选文本发给 reranker） | `oss.json` 里配置的接口；如果它们是云端 API（如 DeepSeek、OpenAI、Cohere），文本会发到那里。除此之外不离开本机 |
 | 记忆翻译（`translateMemories`，默认关闭） | 设置页上显示的记忆原文，打开记忆库时最多是整个列表 | DSH 当前默认模型，可能是云端模型 |
 
-不会发送工作目录。`backend: auto` 下，仅凭继承来的 `MEM0_API_KEY` 就会选择 Platform；可在 `mem0_status` 或设置页查看「后端选择依据」。
+不会发送工作目录。`backend: auto` 下，继承来的 `MEM0_API_KEY` 只在本机没有本地配置时才会选择 Platform；可在 `mem0_status` 或设置页查看「后端选择依据」。
 
 **哪些数据保存在本地**
 

@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
       backendChoiceAutoCredentials: 'Auto: {env} is stored in DSH credentials, so memories are sent to the Mem0 Platform ({endpoint}).',
       backendChoiceAutoUrl: 'Auto: a custom server address is configured ({endpoint}).',
       backendChoiceAutoOss: 'Auto: a local Mem0 OSS config was found; memories stay on this machine.',
+      backendChoiceAutoOssEnv: 'Auto: a local Mem0 OSS config was found; memories stay on this machine. {env} is set in the environment but is not used; pick Mem0 Platform below to use it.',
       backendChoiceAutoDefault: 'Auto: nothing else is configured, so the Mem0 Platform ({endpoint}) is used. It needs an API key.',
       translateMemories: 'Translate memories on this page',
       translateMemoriesHint: 'Off by default. When on, memory text shown here is sent to DSH’s current default model (which may be a cloud model) for translation, and translations are cached in the profile folder.',
@@ -116,6 +117,7 @@ window.__ModuleLoader__.load({
       ossConfigHint: 'The embedding model and the extraction LLM are set with the local setup wizard; it writes the "dsh_mem0" block of ~/.dsh/mem0/oss.json and stores keys in DSH credentials.',
       identityTitle: 'Memory owner',
       userId: 'User ID',
+      userIdHint: 'Memories belong to this id (default dsh-user). If several people share one Mem0 Platform project or server, give each person their own id. Changing it later hides the memories stored under the old id.',
       agentId: 'Agent ID',
       autoRecall: 'Automatic recall',
       autoRecallHint: 'Search relevant memories before each model request.',
@@ -621,7 +623,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "Estimated batches",
       reembedSummaryBatchesValue: "{batches} batch(es) ({batchSize} memories per batch)",
       reembedSummaryStore: "Memory database",
-      reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. Memory text and metadata will not be modified.",
+      reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. The 3 newest snapshots are kept. Memory text and metadata will not be modified.",
       reembedConfirm: "Start rebuilding vectors",
       reembedCancel: "Cancel",
       reembedClose: "Close",
@@ -749,6 +751,7 @@ window.__ModuleLoader__.load({
       srvResOkNoCount: 'Connected. Authentication: {auth}{auto}.',
       srvResAuthAuto: ' (auto-detected)',
       srvResNeedsKey: 'This server needs an API key: enter it above and click "Test connection". Create a key on the Mem0 dashboard (usually http://localhost:3000) under API Keys.',
+      srvResKeyWithheld: 'The saved key was not sent, because this address is neither the server saved in settings nor on this computer. To use it here, enter the key above.',
       srvResBadKey: 'Invalid API key: the server rejected this key (tried both X-API-Key and Bearer). Create a new one in the Mem0 dashboard.',
       srvResBadKeyManual: 'Invalid API key: the server rejected this key with {auth}. Check the key or switch Authentication under Advanced.',
       srvResForbidden: 'The key is valid, but this account does not have permission to read memories for this user ID.',
@@ -1140,6 +1143,19 @@ window.__ModuleLoader__.load({
       advancedMeta: 'Timeouts',
       hygieneTitle: 'Memory check',
       hygieneSettingsTitle: 'Check settings',
+      recycleTitle: 'Recently removed by checks',
+      recycleHint: 'Memories that checks merged or deleted are kept here for 30 days. Restore one to bring it back; a restored memory is not removed by later checks.',
+      recycleEmpty: 'Nothing removed by checks in the last 30 days.',
+      recycleCount: '{count} can be restored',
+      recycleRestore: 'Restore',
+      recycleRestoring: 'Restoring…',
+      recycleRestored: 'Restored.',
+      recycleQueued: 'Restore queued; it appears once the server saves it.',
+      recycleFailed: 'Could not restore',
+      recycleLoad: 'Show',
+      recycleReasonMerged: 'merged',
+      recycleReasonDuplicate: 'duplicate',
+      recycleReasonModel: 'outdated',
       localTitle: 'Local setup and migration',
       localHint: 'Embedding model, extraction LLM, and moving memories from older versions (Qdrant).',
       localEmbedder: 'Embedding',
@@ -1178,6 +1194,7 @@ window.__ModuleLoader__.load({
       backendChoiceAutoCredentials: '自动：DSH 凭据里存有 {env}，因此记忆会发送到 Mem0 Platform（{endpoint}）。',
       backendChoiceAutoUrl: '自动：已配置自定义服务器地址（{endpoint}）。',
       backendChoiceAutoOss: '自动：找到了本地 Mem0 OSS 配置，记忆留在本机。',
+      backendChoiceAutoOssEnv: '自动：找到了本地 Mem0 OSS 配置，记忆留在本机。环境变量 {env} 已设置，但不会因此改用云端；要用 Mem0 Platform 请在下方明确选择。',
       backendChoiceAutoDefault: '自动：没有其他配置，因此使用 Mem0 Platform（{endpoint}），需要 API Key。',
       translateMemories: '在本页翻译记忆',
       translateMemoriesHint: '默认关闭。开启后，本页显示的记忆原文会发送给 DSH 当前默认模型（可能是云端模型）进行翻译，译文缓存在 profile 目录中。',
@@ -1246,6 +1263,7 @@ window.__ModuleLoader__.load({
       ossConfigHint: 'embedding 模型和抽取 LLM 用本地配置向导设置：向导写入 ~/.dsh/mem0/oss.json 的 "dsh_mem0" 段，key 存进 DSH 凭据库。',
       identityTitle: '记忆归属',
       userId: '用户 ID',
+      userIdHint: '记忆按这个 ID 归属（默认 dsh-user）。多人共用一个 Mem0 Platform 项目或服务器时，请每人设置自己的 ID。之后再改会看不到旧 ID 下的记忆。',
       agentId: 'Agent ID',
       autoRecall: '自动召回',
       autoRecallHint: '每次模型请求前搜索相关记忆。',
@@ -1751,7 +1769,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "预计请求批次数",
       reembedSummaryBatchesValue: "约 {batches} 批（每批 {batchSize} 条）",
       reembedSummaryStore: "记忆数据库",
-      reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），不会修改记忆正文与元数据。",
+      reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），只保留最新的 3 份。不会修改记忆正文与元数据。",
       reembedConfirm: "开始重建向量",
       reembedCancel: "取消",
       reembedClose: "关闭",
@@ -1879,6 +1897,7 @@ window.__ModuleLoader__.load({
       srvResOkNoCount: '连上了。认证方式：{auth}{auto}。',
       srvResAuthAuto: '（自动试出）',
       srvResNeedsKey: '这个服务要 key：在上面填 API Key，再点「测试连接」。Key 在 Mem0 控制台（通常是 http://localhost:3000）的 API Keys 页创建。',
+      srvResKeyWithheld: '已保存的 key 没有发出去，因为这个地址既不是设置里保存的服务，也不在本机。要在这里用，请在上面填 key。',
       srvResBadKey: 'key 不对：服务拒绝了这个 key（X-API-Key 和 Bearer 都试过）。到 Mem0 控制台重新创建一个。',
       srvResBadKeyManual: 'key 不对：服务拒绝了这个 key（使用 {auth}）。请检查 key 或在「高级」中更换认证方式。',
       srvResForbidden: 'key 有效，但这个账号没有权限读这个用户 ID 的记忆。',
@@ -2270,6 +2289,19 @@ window.__ModuleLoader__.load({
       advancedMeta: '超时',
       hygieneTitle: '巡检',
       hygieneSettingsTitle: '巡检设置',
+      recycleTitle: '巡检最近删掉的记忆',
+      recycleHint: '巡检合并或删除的记忆会在这里保留 30 天。点「恢复」可以找回；恢复后的记忆不会再被巡检删掉。',
+      recycleEmpty: '最近 30 天巡检没有删掉记忆。',
+      recycleCount: '{count} 条可恢复',
+      recycleRestore: '恢复',
+      recycleRestoring: '正在恢复…',
+      recycleRestored: '已恢复。',
+      recycleQueued: '已提交恢复，服务端保存后就会出现。',
+      recycleFailed: '恢复失败',
+      recycleLoad: '查看',
+      recycleReasonMerged: '已合并',
+      recycleReasonDuplicate: '重复',
+      recycleReasonModel: '已过时',
       localTitle: '本地配置和迁移',
       localHint: 'embedding 模型、抽取 LLM，以及从旧版本（Qdrant）迁移记忆。',
       localEmbedder: 'embedding',
@@ -2363,6 +2395,9 @@ window.__ModuleLoader__.load({
       .mem0-activity-meta{font-size:11px;color:var(--dsw-alias-label-tertiary);margin:0;line-height:1.5;word-break:break-word}
       .mem0-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;font-size:12px;color:var(--dsw-alias-label-secondary);margin:8px 0}
       .mem0-report-details-list{display:flex;flex-direction:column;gap:8px}
+      .mem0-recycle-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+      .mem0-recycle-item{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+      .mem0-recycle-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mem0-report-block strong{display:block;font-size:12px;margin-bottom:2px}
       .mem0-report-list{margin:0;padding-left:18px;font-size:12px;color:var(--dsw-alias-label-secondary);line-height:1.5;word-break:break-word}
       @media(max-width:640px){.mem0-report-grid{grid-template-columns:1fr}}
@@ -3287,6 +3322,8 @@ window.__ModuleLoader__.load({
           return template(t('backendChoiceAutoUrl'), values)
         case 'auto-oss-config':
           return t('backendChoiceAutoOss')
+        case 'auto-oss-config-env':
+          return template(t('backendChoiceAutoOssEnv'), values)
         case 'auto-default':
           return template(t('backendChoiceAutoDefault'), values)
         default:
@@ -6872,7 +6909,7 @@ window.__ModuleLoader__.load({
         if (result?.ok) record('embedder', result)
       }
 
-      const useService = (service) => {
+      const chooseService = (service) => {
         setEmbedder({ provider: service.provider, baseUrl: service.baseUrl, model: preferredEmbeddingModel(service), dims: '' })
         setModels((current) => ({ ...current, ...embedderModelLists(service) }))
       }
@@ -6916,7 +6953,7 @@ window.__ModuleLoader__.load({
         const found = result?.services ?? []
         setServices(found)
         const pick = probeAutofill(found, e, { before })
-        if (pick) useService(pick)
+        if (pick) chooseService(pick)
         return { found, pick }
       }
       // The automatic probe after "Let DSH install it": only on the local
@@ -7009,7 +7046,7 @@ window.__ModuleLoader__.load({
                   ? h('button', {
                       type: 'button',
                       className: 'mem0-secondary',
-                      onClick: () => useService(service),
+                      onClick: () => chooseService(service),
                     }, t('wzUse'))
                   : null,
                 service.hint ? h(ReservedPortHint, { t, hint: service.hint }) : null,
@@ -7514,7 +7551,7 @@ window.__ModuleLoader__.load({
       embedderColdStartTimeoutMs: { kind: 'number', label: 'embedderColdStartTimeoutMs', hint: 'embedderColdStartTimeoutMsHint', oss: true },
       captureTurnDedupThreshold: { kind: 'number', label: 'captureTurnDedupThreshold', hint: 'captureTurnDedupThresholdHint', oss: true },
       embedderKeepAlive: { kind: 'text', label: 'embedderKeepAlive', hint: 'embedderKeepAliveHint', trim: true, oss: true },
-      userId: { kind: 'text', label: 'userId' },
+      userId: { kind: 'text', label: 'userId', hint: 'userIdHint' },
       agentId: { kind: 'text', label: 'agentId' },
       apiKeyEnv: { kind: 'text', label: 'apiKeyEnv', hint: 'apiKeyEnvHint' },
       authType: {
@@ -7837,7 +7874,7 @@ window.__ModuleLoader__.load({
       }
       switch (probe.reason) {
         case 'needs-key':
-          return { tone: 'warn', text: t('srvResNeedsKey') }
+          return { tone: 'warn', text: probe.storedKeyWithheld ? `${t('srvResNeedsKey')} ${t('srvResKeyWithheld')}` : t('srvResNeedsKey') }
         case 'bad-key':
           return {
             tone: 'error',
@@ -9824,6 +9861,74 @@ window.__ModuleLoader__.load({
     }
 
     /** The maintenance tab: memory check, its settings, local setup and migration, diagnostics. */
+    /**
+     * What checks merged or deleted in the last 30 days, with a Restore
+     * button each. Loads only when the user asks (the list holds memory text).
+     */
+    function RecycleBinCard({ t, count }) {
+      const [entries, setEntries] = useState(null)
+      const [busy, setBusy] = useState('')
+      const [message, setMessage] = useState(null)
+      const load = useCallback(async () => {
+        try {
+          const response = await fetchJson(HYGIENE_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'recycle-bin' }) })
+          setEntries(Array.isArray(response?.entries) ? response.entries : [])
+        } catch (error) {
+          setMessage({ error: true, text: `${t('recycleFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        }
+      }, [t])
+      const restore = async (binId) => {
+        setBusy(binId)
+        setMessage(null)
+        try {
+          const response = await fetchJson(HYGIENE_PATH, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'restore', binId }),
+            retry: false,
+          })
+          if (Array.isArray(response?.entries)) setEntries(response.entries)
+          if (!response?.ok) throw new Error(response?.error || t('recycleFailed'))
+          setMessage({ error: false, text: response.restored?.queued ? t('recycleQueued') : t('recycleRestored') })
+        } catch (error) {
+          setMessage({ error: true, text: `${t('recycleFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const total = Number(count ?? 0)
+      const reasonLabel = (reason) => t(reason === 'merged' ? 'recycleReasonMerged' : reason === 'duplicate' ? 'recycleReasonDuplicate' : 'recycleReasonModel')
+      return h(
+        FoldCard,
+        { id: 'mem0-recycle', title: t('recycleTitle'), meta: total > 0 ? template(t('recycleCount'), { count: total }) : t('recycleEmpty') },
+        h('p', { className: 'mem0-section-hint' }, t('recycleHint')),
+        entries === null
+          ? total > 0
+            ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-sm', onClick: load }, t('recycleLoad')))
+            : null
+          : entries.length === 0
+            ? h('p', { className: 'mem0-hint' }, t('recycleEmpty'))
+            : h(
+                'ul',
+                { className: 'mem0-recycle-list' },
+                entries.map((entry) =>
+                  h(
+                    'li',
+                    { key: entry.binId, className: 'mem0-recycle-item' },
+                    h('span', { className: 'mem0-recycle-text', title: entry.preview }, entry.preview),
+                    h('span', { className: 'mem0-hint' }, `${reasonLabel(entry.reason)} · ${activityTime(entry.deletedAt)}`),
+                    h(
+                      'button',
+                      { type: 'button', className: 'mem0-sm', disabled: Boolean(busy), onClick: () => restore(entry.binId) },
+                      busy === entry.binId ? t('recycleRestoring') : t('recycleRestore'),
+                    ),
+                  ),
+                ),
+              ),
+        message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint' }, message.text) : null,
+      )
+    }
+
     function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
@@ -9863,6 +9968,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
+        maintenance ? h(RecycleBinCard, { t, count: maintenance.recycleBin }) : null,
         h(
           FoldCard,
           { title: t('hygieneSettingsTitle'), meta: settingsMeta },
@@ -9994,7 +10100,6 @@ window.__ModuleLoader__.load({
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
       const [libraryPage, setLibraryPage] = useState(1)
-      const [expandedMemory, setExpandedMemory] = useState(null)
       const [flashMemory, setFlashMemory] = useState(null)
       const [libraryNotice, setLibraryNotice] = useState(null)
       const [memoryTree, setMemoryTree] = useState(null)

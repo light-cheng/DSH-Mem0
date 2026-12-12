@@ -186,7 +186,8 @@ async function invoke(handler, method, url = '/', body) {
       this.body = text
     },
   }
-  const req = { method, url }
+  // JSON bodies go out as the settings page sends them.
+  const req = { method, url, headers: body !== undefined ? { 'content-type': 'application/json' } : {} }
   if (body !== undefined) {
     req[Symbol.asyncIterator] = async function* () {
       yield Buffer.from(JSON.stringify(body))
@@ -429,11 +430,12 @@ test('P1-4: dispose mid-way stops before the next delete, and a reloaded instanc
     const fresh = maintenanceFor(client, new MaintenanceState(file), { hygieneEnabled: false })
     const freshRun = fresh.run('startup', { profileOnly: true })
     await settle()
-    assert.deepEqual(order, ['list'])
+    // The old pass listed twice: its scan, and the re-check right before it acts.
+    assert.deepEqual(order, ['list', 'list'])
     gate()
     await assert.rejects(oldRun, { code: 'ABORTED' })
     await freshRun
-    assert.deepEqual(order, ['list', 'list'])
+    assert.deepEqual(order, ['list', 'list', 'list'])
     assert.equal(removed.length, 1)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
