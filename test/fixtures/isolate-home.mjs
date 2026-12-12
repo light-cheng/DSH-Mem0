@@ -26,6 +26,8 @@ if (!process.env.DSH_MEM0_TEST_HOME) {
   process.env.MEM0_DIR = path.join(home, '.mem0')
   // oMLX's settings (its API key) are read only from the test home.
   process.env.OMLX_BASE_PATH = path.join(home, '.omlx')
+  // Never probe Magpie's well-known port (3425) from a test: a test names the gateway it wants.
+  process.env.DSH_MEM0_NO_DEFAULT_MAGPIE = '1'
   process.on('exit', () => {
     try {
       fs.rmSync(home, { recursive: true, force: true })

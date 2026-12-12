@@ -1095,6 +1095,11 @@ window.__ModuleLoader__.load({
       kmGroupDecision: 'Decision models',
       kmGroupChat: 'Chat models',
       kmItemSlate: 'from Slate',
+      kmItemMagpie: 'from Magpie',
+      kmMagpieSwitch: 'Magpie is running but lists no decision model for this key. In Magpie, open {path}.',
+      kmMagpiePath: 'Gateway keys › the key\'s ⋯ menu › Models › pick the decision model',
+      kmMagpieGone: "That Magpie decision model is no longer listed; Auto is used.",
+      kmSrcMagpie: 'Magpie decision model',
       kmItemDsh: 'from DSH',
       kmSlateGone: "Slate's decision model is no longer available; Auto is used.",
       kmSlateOption: 'Slate decision model',
@@ -1103,7 +1108,7 @@ window.__ModuleLoader__.load({
       kmSrcDsh: 'DSH current model',
       kmSrcSelected: 'chosen model',
       kmSrcCustom: 'custom endpoint',
-      kmAutoOrder: 'Auto uses a decision model if DSH has one, else the extraction model, else the DSH current model. With none of them, only clear keyword rules apply.',
+      kmAutoOrder: 'Auto uses a decision model if Magpie or DSH has one, else the extraction model, else the DSH current model. With none of them, only clear keyword rules apply.',
       kmSelectLabel: 'Model',
       kmSelectPlaceholder: 'Choose a model…',
       kmSelectMissing: 'That model is not available now; Auto is used.',
@@ -2341,6 +2346,11 @@ window.__ModuleLoader__.load({
       kmGroupDecision: '决策模型',
       kmGroupChat: '对话模型',
       kmItemSlate: '来自 Slate',
+      kmItemMagpie: '来自 Magpie',
+      kmMagpieSwitch: '检测到 Magpie 在运行，但这把 key 没有列出决策模型。请在 Magpie 里打开：{path}。',
+      kmMagpiePath: 'Gateway keys › 这把 key 的 ⋯ 菜单 › Models › 勾选决策模型',
+      kmMagpieGone: '这个 Magpie 决策模型已不在列表里，已改用「自动」。',
+      kmSrcMagpie: 'Magpie 决策模型',
       kmItemDsh: '来自 DSH',
       kmSlateGone: 'Slate 的决策模型已不可用，已改用「自动」。',
       kmSlateOption: 'Slate 决策模型',
@@ -2349,7 +2359,7 @@ window.__ModuleLoader__.load({
       kmSrcDsh: 'DSH 当前模型',
       kmSrcSelected: '指定的模型',
       kmSrcCustom: '自定义端点',
-      kmAutoOrder: '自动：DSH 里有决策模型就用它，否则用抽取模型，再否则用 DSH 当前模型。都没有时，只用很明确的关键词规则。',
+      kmAutoOrder: '自动：Magpie 或 DSH 里有决策模型就用它，否则用抽取模型，再否则用 DSH 当前模型。都没有时，只用很明确的关键词规则。',
       kmSelectLabel: '模型',
       kmSelectPlaceholder: '选一个模型…',
       kmSelectMissing: '这个模型现在不可用，已改用「自动」。',
@@ -10659,15 +10669,20 @@ window.__ModuleLoader__.load({
       if (!info) return ''
       if (info.source === 'rules') return t('kmInUseRules')
       if (info.source === 'slate-custom') return template(t('kmInUseSlate'), { name: info.label || '—' })
-      const source = { 'slate-decision': 'kmSrcDecision', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
+      const source = { 'slate-decision': 'kmSrcDecision', 'magpie-decision': 'kmSrcMagpie', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
       return template(t('kmInUse'), { name: info.label || '—', source: source ? t(source) : info.source })
     }
 
     /** One line of the "Decision models" group: the model and where it comes from. Pure. */
     function decisionOptionLabel(t, model) {
-      const origin = model.source === 'slate' ? t('kmItemSlate') : t('kmItemDsh')
-      const name = model.source === 'slate' ? model.model : model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`
+      const origin = model.source === 'slate' ? t('kmItemSlate') : model.source === 'magpie' ? t('kmItemMagpie') : t('kmItemDsh')
+      const name = model.source === 'slate' || model.source === 'magpie' ? model.model : model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`
       return `${name} · ${origin}`
+    }
+
+    /** Where in Magpie a user lets a gateway key ask a decision model (Magpie's own menu wording). */
+    function magpieSwitchPath(t) {
+      return t('kmMagpiePath')
     }
 
     /** The settings card for the type model: Auto, a chosen model, or a custom endpoint. */
@@ -10714,7 +10729,7 @@ window.__ModuleLoader__.load({
                 'select',
                 { className: 'mem0-select', value: selection || '', onChange: (event) => setField('kindModelSelection', event.target.value) },
                 h('option', { value: '' }, t('kmSelectPlaceholder')),
-                !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('::', ' / ')) : null,
+                !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('magpie-decision::', 'Magpie / ').replace('::', ' / ')) : null,
                 decisionModels.length > 0
                   ? h(
                       'optgroup',
@@ -10732,6 +10747,9 @@ window.__ModuleLoader__.load({
                 decisionModels.length > 0 ? null : models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
               ),
             )
+          : null,
+        mode === 'model' && kind.data?.magpie?.state === 'needs-switch'
+          ? h('p', { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-switch' }, template(t('kmMagpieSwitch'), { path: magpieSwitchPath(t) }))
           : null,
         mode === 'custom'
           ? h(
@@ -10761,6 +10779,7 @@ window.__ModuleLoader__.load({
               kindModelLine(t, info),
               info.note === 'selected-missing' ? ` · ${t('kmSelectMissing')}` : '',
               info.note === 'slate-unavailable' ? ` · ${t('kmSlateGone')}` : '',
+              info.note === 'magpie-unavailable' ? ` · ${t('kmMagpieGone')}` : '',
               info.note === 'custom-incomplete' ? ` · ${t('kmCustomIncomplete')}` : '',
             )
           : null,
