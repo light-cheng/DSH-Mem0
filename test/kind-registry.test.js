@@ -76,13 +76,17 @@ test('the registry is the only source: every list in the plugin is the registry\
   assert.ok(buildKindMessages([{ text: 'x' }]).system === KIND_SYSTEM_PROMPT)
 })
 
-test('the new criteria wording is in the prompts; problem is unchanged', () => {
+test('the criteria wording (third round) is in the prompts', () => {
   assert.match(KIND_CRITERIA.none, /^transient or procedural noise: a one-off task request/)
+  assert.match(KIND_CRITERIA.none, /A diagnosis, a stated reason for a failure, or a decision that was made is not none even when it came out of a one-off task\.$/)
   assert.match(KIND_CRITERIA.fact, /^a durable finding, research conclusion/)
+  assert.match(KIND_CRITERIA.fact, /status update or a single check's result\)$/)
+  assert.match(KIND_CRITERIA.decision, /picked, rejected, replaced or cut something/)
   assert.match(KIND_CRITERIA.decision, /not a request to do something and not a mere suggestion$/)
-  assert.match(KIND_CRITERIA.preference, /not a constraint that applies to one task only$/)
+  assert.match(KIND_CRITERIA.preference, /not a requirement or constraint that applies only to the current task or one request$/)
   assert.match(KIND_CRITERIA.lesson, /not a recommendation about the next step$/)
-  assert.equal(KIND_CRITERIA.problem, 'a bug, failure or open difficulty')
+  assert.equal(KIND_CRITERIA.problem, 'a bug, failure or open difficulty, including a reported reason why something cannot run or cannot be used')
+  for (const id of ['none', 'preference', 'problem', 'fact']) assert.ok(KIND_SYSTEM_PROMPT.includes(KIND_CRITERIA[id].replace(/\.$/, '')), id)
 })
 
 test('the kind list reaches the page filter, the extraction check and the set route from the registry', async (t) => {
@@ -116,29 +120,31 @@ test('the keyword rules still know only the original four; fact is never guessed
   assert.equal(classifyByRules('A compiled list of options and the findings'), null)
 })
 
-// ---------------------------------------------------------------- none: its own bar of 0.4
+// ---------------------------------------------------------------- none: its own bar of 0.4; others 0.5
 
-test('none needs 0.4 and every other kind 0.6: a 0.45 none is taken, a 0.45 decision is dropped (chat path)', () => {
+test('none needs 0.4 and every other kind 0.5: a 0.45 none is taken, a 0.45 decision is dropped (chat path)', () => {
   assert.equal(KIND_NONE_MIN_CONFIDENCE, 0.4)
-  assert.equal(KIND_MIN_CONFIDENCE, 0.6)
+  assert.equal(KIND_MIN_CONFIDENCE, 0.5)
   const answer = (items) => JSON.stringify({ items })
   assert.deepEqual(
-    parseKindAnswer(answer([{ id: 'm1', kind: 'none', confidence: 0.45 }, { id: 'm2', kind: 'decision', confidence: 0.45 }, { id: 'm3', kind: 'none', confidence: 0.35 }, { id: 'm4', kind: 'fact', confidence: 0.6 }, { id: 'm5', kind: 'fact', confidence: 0.59 }]), 5),
-    [{ kind: null, none: true }, null, null, { kind: 'fact' }, null],
+    parseKindAnswer(answer([{ id: 'm1', kind: 'none', confidence: 0.45 }, { id: 'm2', kind: 'decision', confidence: 0.45 }, { id: 'm3', kind: 'none', confidence: 0.35 }, { id: 'm4', kind: 'fact', confidence: 0.5 }, { id: 'm5', kind: 'fact', confidence: 0.49 }, { id: 'm6', kind: 'preference', confidence: 0.55 }]), 6),
+    [{ kind: null, none: true }, null, null, { kind: 'fact' }, null, { kind: 'preference' }],
   )
 })
 
-test('none needs 0.4 and every other kind 0.6 (System One path, with the probability standing in for a missing confidence)', () => {
+test('none needs 0.4 and every other kind 0.5 (System One path, with the probability standing in for a missing confidence)', () => {
   const body = { answers: {
     kind_1: { type: 'choice', choice: 'none', confidence: 0.45 },
     kind_2: { type: 'choice', choice: 'decision', confidence: 0.45 },
     kind_3: { type: 'choice', choice: 'none', confidence: 0.35 },
     kind_4: { type: 'choice', choice: 'none', probabilities: { none: 0.42 } },
     kind_5: { type: 'choice', choice: 'fact', confidence: 0.7 },
+    kind_6: { type: 'choice', choice: 'lesson', probabilities: { lesson: 0.55, none: 0.3 } },
+    kind_7: { type: 'choice', choice: 'problem', confidence: 0.49 },
   } }
   assert.deepEqual(
-    parseSystemOneAnswers(body, 5, { minConfidence: KIND_MIN_CONFIDENCE, kinds: KIND_REGISTRY.ids }),
-    [{ kind: null, none: true }, null, null, { kind: null, none: true }, { kind: 'fact' }],
+    parseSystemOneAnswers(body, 7, { minConfidence: KIND_MIN_CONFIDENCE, kinds: KIND_REGISTRY.ids }),
+    [{ kind: null, none: true }, null, null, { kind: null, none: true }, { kind: 'fact' }, { kind: 'lesson' }, null],
   )
 })
 
