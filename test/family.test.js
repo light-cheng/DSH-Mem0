@@ -9,7 +9,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { createHash } from 'node:crypto'
 import { checkContract, familyFromChecks, familyState, siblingInstalled } from '../lib/family.js'
-import { familyExtra, familyWord, mem0Family, mem0FamilyExtra } from '../lib/family-status.js'
+import { familyExtra, familyWord, mem0Family, mem0FamilyExtra, strataBudgetFor } from '../lib/family-status.js'
 import { createMem0Context } from '../lib/mem0-context.js'
 import { GUI_STATUS_PATH, registerGuiRoutes } from '../lib/gui-routes.js'
 import { prepareDiagnosis } from '../lib/diagnose-routes.js'
@@ -49,11 +49,11 @@ const budget = (extra = {}) => ({ version: 1, allowance() { return { tokens: 100
 // ---- lib/family.js ------------------------------------------------------------
 
 // lib/family.js is copied whole, unchanged, from DSH-Slate `plugin/src/family.js`
-// at commit 60f53dee3107cee20852a6f080e6413ad45ec707 (branch
-// claude/interop-family-card-443321). Replace it only with a newer verbatim
-// copy, and update both values here.
-const FAMILY_SOURCE_COMMIT = '60f53dee3107cee20852a6f080e6413ad45ec707'
-const FAMILY_SHA256 = '1e551407ebf8b31477220ce8acb6c543a284436cad38bcd3a85310e8be9a486e'
+// at commit bd7d8e8 (branch feat/family-forward-compat, 2026-12-12: newer
+// versions keep linking; earlier copy 60f53de). Replace it only with a newer
+// verbatim copy, and update both values here.
+const FAMILY_SOURCE_COMMIT = 'bd7d8e8'
+const FAMILY_SHA256 = 'c90f8bf2d804c3d0476b83ea3337612d8205d976bdc680365aab7f9d64b4c1b1'
 
 test('lib/family.js is the verbatim shared copy (Slate ' + FAMILY_SOURCE_COMMIT.slice(0, 7) + ')', () => {
   // The hash is of the committed (LF) bytes; a Windows checkout may turn
@@ -80,7 +80,10 @@ test('consumer-side contract: old, new, off, error and linked', () => {
   const run = (svc) => checkContract(hostCtx({ services: { svc } }), contract)
   assert.deepEqual(run(undefined), { ok: false, why: 'old' })
   assert.deepEqual(run({ version: 0, go() {}, on: true }), { ok: false, why: 'old' })
-  assert.deepEqual(run({ version: 3, go() {}, on: true }), { ok: false, why: 'new' })
+  // Newer versions only add (user 2026-12-12): a v3 links unless its compat says it no longer serves v2 readers.
+  assert.equal(run({ version: 3, go() {}, on: true }).ok, true)
+  assert.deepEqual(run({ version: 3, compat: 3, go() {}, on: true }), { ok: false, why: 'new' })
+  assert.deepEqual(run({ version: 3, on: true }), { ok: false, why: 'new' }, 'newer without the method I need')
   assert.deepEqual(run({ version: 2, on: true }), { ok: false, why: 'old' })
   assert.deepEqual(run({ version: 2, go() {}, on: false }), { ok: false, why: 'off' })
   assert.deepEqual(run({ version: 2, go() {}, get on() { throw new Error('x') } }), { ok: false, why: 'error' })
@@ -133,10 +136,13 @@ test('Mem0 → Slate: linked with Slate installed and mem0Context available; off
   assert.deepEqual(slate(hostCtx({ disabled: ['dsh-slate'] }), available), { state: 'absent' })
 })
 
-test('Mem0 → Strata: linked when strataBudget has allowance(), any version; old or error otherwise', () => {
+test('Mem0 → Strata: linked when strataBudget has allowance(), v1 and later while compatible; old, new or error otherwise', () => {
   const strata = (ctx) => mem0Family(ctx, {}).strata
   assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: budget() } })), { state: 'linked', detail: 'v1' })
   assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: budget({ version: 2 }) } })), { state: 'linked', detail: 'v2' })
+  assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: budget({ version: 3 }) } })), { state: 'linked', detail: 'v3' })
+  assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: budget({ version: 3, compat: 3 }) } })), { state: 'installed', detail: 'new' })
+  assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: budget({ version: undefined }) } })), { state: 'installed', detail: 'old' }, 'every Strata has carried a version')
   assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: { version: 1 } } })), { state: 'installed', detail: 'old' })
   assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'] })), { state: 'installed', detail: 'old' })
   assert.deepEqual(strata(hostCtx({ installed: ['dsh-strata'], services: { strataBudget: new Error('x') } })), { state: 'installed', detail: 'error' })
@@ -395,4 +401,22 @@ test('index.js: captureSlateMilestones false keeps the service but accepts no mi
   const svc = ctx.provided.get('mem0Context')
   assert.equal(svc.available(), true)
   assert.deepEqual(svc.accepts(), { milestone: false })
+})
+
+test('strataBudgetFor (what recall reads): the same answer as the card; a compatible v3 is used, a breaking one is not', () => {
+  const get = (svc) => strataBudgetFor(hostCtx({ services: { strataBudget: svc } }))
+  const v2 = budget({ version: 2 })
+  assert.equal(get(v2), v2)
+  const v3 = budget({ version: 3, compat: 2 })
+  assert.equal(get(v3), v3)
+  assert.equal(get(budget({ version: 3, compat: 3 })), undefined)
+  assert.equal(get({ version: 2 }), undefined, 'no allowance()')
+  assert.equal(get(undefined), undefined)
+  assert.equal(get(new Error('get throws')), undefined)
+})
+
+test('mem0Context and mem0Recall say compat 1: later versions keep serving v1 readers (family rule 2026-12-12)', async () => {
+  assert.equal(available.compat, 1)
+  const { createMem0Recall } = await import('../lib/mem0-recall.js')
+  assert.equal(createMem0Recall({ config: { enabled: true, backend: 'oss' } }).compat, 1)
 })

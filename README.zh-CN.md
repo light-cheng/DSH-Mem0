@@ -174,7 +174,7 @@
 
 ### 「联动」卡片
 
-「设置」标签页最后一张卡片只读地列出兄弟插件：`DSH-Slate` 和 `DSH-Strata`，每行是**已联动**、**已安装**或**未安装**，后面一句说明它给 Mem0 带来什么。在 DSH 里停用的插件算未安装。Slate 装了并且 `mem0Context` 可用时算已联动；Strata 的 `strataBudget` 服务能用时算已联动。「已安装」会说明缺什么（Mem0 不是按项目分区的本地存储，或者 Strata 要更新）。同样的状态会写进复制的诊断，键为 `x.family_slate` 和 `x.family_strata`（值如 `linked.v1`、`installed.old`、`absent`），放在失败块末尾和「AI 排查」的提示里。
+「设置」标签页最后一张卡片只读地列出兄弟插件：`DSH-Slate` 和 `DSH-Strata`，每行是**已联动**、**已安装**或**未安装**，后面一句说明它给 Mem0 带来什么。在 DSH 里停用的插件算未安装。Slate 装了并且 `mem0Context` 可用时算已联动；Strata 的 `strataBudget` 服务能用时算已联动。「已安装」会说明缺什么（Mem0 不是按项目分区的本地存储，或者 Strata 要更新）。版本规则三边共用（用户 2026-12-12 定）：版本号表示服务提供到哪一级，新版本只增不改，所以 Strata 或 Slate 升大版本后照常联动；只有对方用 `compat` 声明不再兼容这版 Mem0 时，才显示要更新。Mem0 自己的 `mem0Context`、`mem0Recall` 现在都声明 `compat: 1`。同样的状态会写进复制的诊断，键为 `x.family_slate` 和 `x.family_strata`（值如 `linked.v1`、`installed.old`、`absent`），放在失败块末尾和「AI 排查」的提示里。
 
 ![联动卡片：DSH-Slate 和 DSH-Strata 已联动](assets/screenshots/13-works-with.png)
 
