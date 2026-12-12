@@ -396,7 +396,7 @@ test('entries: the cloud page always offers "Let DSH set it up"; every failed te
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   // 1a: on the cloud page only, above the service presets.
   const step = source.slice(source.indexOf('const embedderStep = () => {'), source.indexOf('const llmStep = () => {'))
-  assert.ok(/\/\/ 1a: always on the cloud page\.\n\s+if \(e\.mode === 'cloud'\) \{\n\s+body\.push\(h\('div', \{ key: 'cloud-assist'/.test(step))
+  assert.ok(/\/\/ 1a: always on the cloud page\.\r?\n\s+if \(e\.mode === 'cloud'\) \{\r?\n\s+body\.push\(h\('div', \{ key: 'cloud-assist'/.test(step))
   assert.ok(step.indexOf("key: 'cloud-assist'") < step.indexOf("key: 'preset'"))
   assert.ok(/const fixAssist = e\.mode === 'cloud' && !result\.ok/.test(step))
   // 2a–2e: each failure kind gets the button beside its own.
@@ -515,7 +515,7 @@ test('back on the settings page: a DSH draft loads once into the cloud page and 
   assert.ok(loader.includes("JSON.stringify({ action: 'clearPendingEmbedder' })"))
   assert.ok(loader.includes('testEmbedderRef.current?.(next)'))
   assert.ok(loader.includes("phase: result?.ok ? 'ok' : 'failed'"))
-  assert.ok(/if \(pending\.wizard\) \{\n\s+openWizard\(\)\n\s+return\n\s+\}\n\s+void openReembed\(\{ pending: true \}\)/.test(source))
+  assert.ok(/if \(pending\.wizard\) \{\r?\n\s+openWizard\(\)\r?\n\s+return\r?\n\s+\}\r?\n\s+void openReembed\(\{ pending: true \}\)/.test(source))
   // 3e → 6a: a passed draft test with stored memories of another model offers "Save and migrate" (P1).
   const migrate = client.saveMigrateMode({ state: { current: { embedder: { model: OLD_MODEL } } }, draft: { llm: {}, storePath: '' }, baseline: { llm: {}, storePath: '' }, result: { ok: true, dims: 3072, storeMismatch: { model: OLD_MODEL, dims: 1536, memories: 128 } } })
   assert.deepEqual(plain(migrate), { mode: 'jump', count: 128 })
