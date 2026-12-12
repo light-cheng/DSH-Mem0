@@ -1079,13 +1079,14 @@ window.__ModuleLoader__.load({
       kindPreference: 'Preference',
       kindProblem: 'Problem',
       kindLesson: 'Lesson',
+      kindFact: 'Fact / finding',
       kindNone: 'Uncategorized',
       kindNoKind: 'None',
       kindManualTag: 'Set by you',
       kindEditSaved: 'Type saved.',
       kindEditFailed: 'Could not save the type',
       kmTitle: 'Type model',
-      kmHint: 'The model that files memories as decision, preference, problem or lesson. It only sees the memory text.',
+      kmHint: 'The model that files memories as decision, preference, problem, lesson or fact / finding. It only sees the memory text.',
       kmModeAuto: 'Auto',
       kmModeModel: 'Pick a model',
       kmModeCustom: 'Custom endpoint',
@@ -1140,6 +1141,12 @@ window.__ModuleLoader__.load({
       kbAllDone: 'Every memory has a type.',
       kbModel: 'Model: {name}',
       kbStart: 'Classify now',
+      kbRecheck: 'Re-check "None"…',
+      kbRecheckHint: '{count} memories were filed as "None" by a model or the check (never the ones you set). They are asked again with the current type wording. A memory that is still "None", or that the model is unsure about, stays as it is. Only the type changes; a copy is made first and you can undo the run.',
+      kbRecheckGo: 'Re-check {count}',
+      kbRecheckKeep: 'Not now',
+      kbRecheckNothing: 'No memory is filed as "None" by a model.',
+      kbTriggerRecheck: 're-check',
       kbCancel: 'Cancel',
       kbCancelling: 'Cancelling…',
       kbProgress: '{done} / {total} checked · {changed} filed',
@@ -2336,13 +2343,14 @@ window.__ModuleLoader__.load({
       kindPreference: '偏好',
       kindProblem: '问题',
       kindLesson: '经验',
+      kindFact: '事实 / 结论',
       kindNone: '未分类',
       kindNoKind: '无',
       kindManualTag: '手动',
       kindEditSaved: '类型已保存。',
       kindEditFailed: '没能保存类型',
       kmTitle: '分类模型',
-      kmHint: '给记忆归类（决策 / 偏好 / 问题 / 经验）的模型。它只看到记忆正文。',
+      kmHint: '给记忆归类（决策 / 偏好 / 问题 / 经验 / 事实 / 结论）的模型。它只看到记忆正文。',
       kmModeAuto: '自动',
       kmModeModel: '指定模型',
       kmModeCustom: '自定义端点',
@@ -2397,6 +2405,12 @@ window.__ModuleLoader__.load({
       kbAllDone: '每条记忆都有类型了。',
       kbModel: '使用：{name}',
       kbStart: '立即补分类',
+      kbRecheck: '重判「无」…',
+      kbRecheckHint: '有 {count} 条被模型或巡检判为「无」（不含你手动标的）。会用现在的类型说明再判一次；仍是「无」、或模型没把握的，保持原样。只改类型，运行前先备份，可以撤回。',
+      kbRecheckGo: '重判 {count} 条',
+      kbRecheckKeep: '先不',
+      kbRecheckNothing: '没有被模型判为「无」的记忆。',
+      kbTriggerRecheck: '重判',
       kbCancel: '取消',
       kbCancelling: '正在取消…',
       kbProgress: '已看 {done} / {total} 条 · 已归类 {changed} 条',
@@ -9472,7 +9486,7 @@ window.__ModuleLoader__.load({
       return 'projects'
     }
 
-    const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson']
+    const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson', 'fact']
     const LIBRARY_SOURCES = ['dsh', 'external']
 
     /** The label of a memory kind; no kind reads as "uncategorized". Pure. */
@@ -10861,7 +10875,7 @@ window.__ModuleLoader__.load({
     function kindRunLine(t, run) {
       if (!run) return ''
       return template(t('kbLastRun'), {
-        trigger: t(run.trigger === 'patrol' ? 'kbTriggerPatrol' : 'kbTriggerManual'),
+        trigger: t(run.trigger === 'patrol' ? 'kbTriggerPatrol' : run.trigger === 'recheck' ? 'kbTriggerRecheck' : 'kbTriggerManual'),
         time: run.startedAt ? activityTime(run.startedAt) : '—',
         changed: run.changed ?? 0,
         total: run.total ?? 0,
@@ -10873,6 +10887,7 @@ window.__ModuleLoader__.load({
       const kind = useKindState()
       const [busy, setBusy] = useState('')
       const [message, setMessage] = useState(null)
+      const [confirmRecheck, setConfirmRecheck] = useState(false)
       const data = kind.data
       const stats = data?.stats
       const running = data?.running?.state === 'running' ? data.running : null
@@ -10885,6 +10900,20 @@ window.__ModuleLoader__.load({
         try {
           const outcome = await post({ action: 'start' })
           if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbStartFailed'))
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const recheck = async () => {
+        setBusy('recheck')
+        setMessage(null)
+        setConfirmRecheck(false)
+        try {
+          const outcome = await post({ action: 'recheck' })
+          if (!outcome?.ok) throw new Error(outcome?.reason === 'nothing' ? t('kbRecheckNothing') : outcome?.error || outcome?.reason || t('kbStartFailed'))
           await kind.reload()
         } catch (error) {
           setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
@@ -10917,6 +10946,7 @@ window.__ModuleLoader__.load({
         }
       }
       const unclassified = stats?.unclassified ?? 0
+      const recheckable = stats?.recheckable ?? 0
       const outcomeText = (run) => {
         if (run.state === 'cancelled') return template(t('kbCancelled'), { changed: run.changed })
         if (run.state === 'failed') return template(t('kbFailed'), { error: run.error || '', changed: run.changed })
@@ -10936,6 +10966,21 @@ window.__ModuleLoader__.load({
         },
         h('p', { className: 'mem0-section-hint' }, t('kbHint')),
         data && data.supported === false ? h('p', { className: 'mem0-hint' }, t('kbUnsupported')) : null,
+        data?.supported && !running
+          ? confirmRecheck
+            ? h(
+                'div',
+                { className: 'mem0-wz-result', 'data-testid': 'kind-recheck-confirm' },
+                h('p', { className: 'mem0-hint' }, template(t('kbRecheckHint'), { count: recheckable })),
+                h(
+                  'div',
+                  { className: 'mem0-actions' },
+                  h('button', { type: 'button', className: 'mem0-primary mem0-sm', disabled: busy !== '' || recheckable === 0, onClick: () => void recheck() }, template(t('kbRecheckGo'), { count: recheckable })),
+                  h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setConfirmRecheck(false) }, t('kbRecheckKeep')),
+                ),
+              )
+            : h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-recheck', disabled: busy !== '' || recheckable === 0, onClick: () => setConfirmRecheck(true) }, t('kbRecheck')))
+          : null,
         data?.info ? h('p', { className: 'mem0-hint' }, template(t('kbModel'), { name: kindModelLine(t, data.info).replace(/^[^:：]*[:：]\s*/, '') })) : null,
         running
           ? h(

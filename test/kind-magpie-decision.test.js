@@ -188,7 +188,7 @@ test('classifying: memories go as choice questions of one /systemone request, th
   assert.deepEqual(Object.keys(call.body.questions), ['kind_1', 'kind_2', 'kind_3', 'kind_4', 'kind_5'])
   assert.equal(call.body.state.memory_1, 'We chose pnpm over npm')
   assert.equal(call.body.questions.kind_1.type, 'choice')
-  assert.deepEqual(Object.keys(call.body.questions.kind_1.criteria), ['decision', 'preference', 'problem', 'lesson', 'none'])
+  assert.deepEqual(Object.keys(call.body.questions.kind_1.criteria), ['decision', 'preference', 'problem', 'lesson', 'fact', 'none'])
   assert.match(call.body.questions.kind_2.instructions, /state\.memory_2/)
   assert.ok(!JSON.stringify(call.body).includes('abcdefghijklmnopqrstuvwxyz'), 'secrets are redacted before sending')
   assert.ok(!JSON.stringify(classifier.info).includes(FAKE_KEY))

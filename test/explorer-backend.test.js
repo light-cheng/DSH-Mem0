@@ -137,13 +137,13 @@ test('a REST backend has no recall counts', () => {
 
 // ------------------------------------------------------------ kind
 
-test('kind: the request asks for it, only the four known values are kept', () => {
+test('kind: the request asks for it, only the known values are kept', () => {
   const prompt = buildExtractionMessages({ newMessages: 'user: hi\n', withKind: true, now: new Date('2026-01-01T00:00:00Z') })
   assert.ok(prompt[1].content.includes(KIND_REQUIREMENT))
   assert.ok(prompt[1].content.indexOf(KIND_REQUIREMENT) < prompt[1].content.indexOf('# Output:'))
   const plain = buildExtractionMessages({ newMessages: 'user: hi\n', now: new Date('2026-01-01T00:00:00Z') })
   assert.ok(!plain[1].content.includes(KIND_REQUIREMENT), 'off by default: the upstream text is unchanged')
-  assert.deepEqual(MEMORY_KINDS, ['decision', 'preference', 'problem', 'lesson'])
+  assert.deepEqual(MEMORY_KINDS, ['decision', 'preference', 'problem', 'lesson', 'fact'])
   assert.equal(kindOf({ kind: ' Decision ' }), 'decision')
   assert.equal(kindOf({ kind: 'other' }), null)
   assert.equal(kindOf({}), null)
@@ -409,6 +409,16 @@ test('readSessionStatus: errors, empty or partial lists and bad shapes are all "
   assert.equal(noArchive.archived, null)
   assert.equal(sessionState(noArchive, 's1'), '', 'archive state unknown: no mark')
   assert.equal(sessionState({ complete: false }, 's1'), '')
+})
+
+test('the library filter and the detail route take the fact kind', async (t) => {
+  const { store } = tempStore(t)
+  const [fact, decision] = store.insert([record({ kind: 'fact', text: 'Sample finding A' }), record({ kind: 'decision', text: 'Sample choice B' })])
+  const get = harness(runtimeOf(store, completeStatus))
+  assert.deepEqual((await get('GET', `${GUI_MEMORIES_PATH}?kind=fact`)).memories.map((m) => m.id), [fact])
+  assert.deepEqual((await get('GET', `${GUI_MEMORIES_PATH}?kind=decision`)).memories.map((m) => m.id), [decision])
+  assert.equal((await get('GET', `${GUI_MEMORIES_PATH}?detail=${fact}`)).memory.kind, 'fact')
+  assert.equal((await get('GET', `${GUI_MEMORIES_PATH}?kind=bogus`)).total, 2, 'an unknown value is no filter')
 })
 
 test('the detail route: full text, related memories, recall counts with their start day, source session', async (t) => {

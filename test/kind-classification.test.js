@@ -175,7 +175,7 @@ test('keyword rules: only an unmistakable single kind, in Chinese and English; a
   assert.equal(classifyByRules('今天天气不错'), null)
   assert.equal(classifyByRules(''), null)
   assert.equal(classifyByRules(null), null)
-  assert.deepEqual(Object.keys(KIND_RULES).sort(), [...MEMORY_KINDS].sort())
+  assert.deepEqual(Object.keys(KIND_RULES).sort(), MEMORY_KINDS.filter((kind) => kind !== 'fact').sort(), 'the rules know the original four; fact has no keywords')
 })
 
 test('the rules classifier (no model at all) answers from keywords and calls nothing', async () => {
@@ -256,7 +256,7 @@ test('a DSH-registered model is called through ctx.llm with a purpose and no ses
 
 // ---------------------------------------------------------------- extraction prompt
 
-test('the extraction prompt requires a kind on every memory (one of four, or none) and shows the field', () => {
+test('the extraction prompt requires a kind on every memory (one of five, or none) and shows the field', () => {
   assert.match(KIND_REQUIREMENT, /required/i)
   assert.match(KIND_REQUIREMENT, /MUST have a field "kind"/)
   assert.match(KIND_REQUIREMENT, /Never omit "kind"/)
@@ -331,7 +331,7 @@ test('opening an older store adds kind_source and the run tables and keeps kinds
   t.after(() => store.close())
   assert.ok(store.db.prepare('PRAGMA table_info(memories)').all().some((column) => column.name === 'kind_source'))
   assert.equal(store.get('a').kind, 'lesson')
-  assert.deepEqual(store.kindStats(), { total: 2, unclassified: 1, none: 0, classified: 1, manual: 0 })
+  assert.deepEqual(store.kindStats(), { total: 2, unclassified: 1, none: 0, classified: 1, manual: 0, recheckable: 0 })
   assert.deepEqual(store.kindCandidateIds(), ['b'])
   store.close()
   assert.doesNotThrow(() => new SqliteStore({ filePath: file }).open().close(), 'opening twice is fine')
@@ -350,7 +350,7 @@ test('applying kinds changes only kind and kind_source, never text, vector, id, 
   assert.equal(store.get('m000').updated_at, '2026-02-01T00:00:00.000000+00:00')
   assert.deepEqual([store.get('m000').kind, store.get('m000').kind_source], ['decision', 'model'])
   assert.deepEqual([store.get('m001').kind, store.get('m001').kind_source], [undefined, 'model'])
-  assert.deepEqual(store.kindStats(), { total: 5, unclassified: 2, none: 1, classified: 2, manual: 0 })
+  assert.deepEqual(store.kindStats(), { total: 5, unclassified: 2, none: 1, classified: 2, manual: 0, recheckable: 1 })
   // Search still finds the vectors (the cache is intact).
   assert.equal(store.search([1, 0, 0, 0.5], { user_id: USER }, { topK: 5, threshold: 0, hybrid: false }).length, 5)
 })
@@ -372,7 +372,7 @@ test('a batch is ONE transaction: an invalid entry rolls the whole batch back', 
   fill(store, 4)
   store.startKindRun({ runId: 'r1', total: 4 })
   assert.throws(() => store.applyKindBatch('r1', [{ id: 'm000', kind: 'decision', source: 'model' }, { id: 'm001', kind: 'bogus', source: 'model' }]), /invalid kind/)
-  assert.deepEqual(store.kindStats(), { total: 4, unclassified: 4, none: 0, classified: 0, manual: 0 })
+  assert.deepEqual(store.kindStats(), { total: 4, unclassified: 4, none: 0, classified: 0, manual: 0, recheckable: 0 })
   assert.equal(Number(store.db.prepare('SELECT COUNT(*) AS n FROM kind_backfill_log').get().n), 0)
   assert.throws(() => store.applyKindBatch('r1', [{ id: 'm000', kind: 'lesson', source: 'manual' }]), /invalid kind source/)
 })
@@ -432,7 +432,7 @@ test('nothing is touched but kind: text, vectors, ids and updated_at survive a w
   const undone = service(store, null).revert(result.runId)
   assert.deepEqual([undone.ok, undone.reverted, undone.skipped], [true, 30, 0])
   for (const id of ids) assert.equal(frozenPart(store, id), before[id])
-  assert.deepEqual(store.kindStats(), { total: 30, unclassified: 30, none: 0, classified: 0, manual: 0 })
+  assert.deepEqual(store.kindStats(), { total: 30, unclassified: 30, none: 0, classified: 0, manual: 0, recheckable: 0 })
 })
 
 test('undo skips rows the user changed after the run and rows already reverted; it runs once', async (t) => {

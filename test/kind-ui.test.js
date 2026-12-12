@@ -113,7 +113,7 @@ test('the drawer edits the type when the backend can, shows "set by you" for man
   const editable = drawer({ id: 'a', memory: 'x', kind: 'lesson', kindSource: 'manual', kindEditable: true, deletable: true })
   const select = find(editable, (node) => node.type === 'select')[0]
   assert.equal(select.props.value, 'lesson')
-  assert.deepEqual(find(select, (node) => node.type === 'option').map((node) => node.props.value), ['decision', 'preference', 'problem', 'lesson', 'none', 'unclassified'])
+  assert.deepEqual(find(select, (node) => node.type === 'option').map((node) => node.props.value), ['decision', 'preference', 'problem', 'lesson', 'fact', 'none', 'unclassified'])
   assert.ok(textOf(editable).includes('kindManualTag'))
   select.props.onChange({ target: { value: 'problem' } })
   assert.deepEqual(calls[0], ['a', 'problem'])
@@ -194,7 +194,7 @@ test('route: state shows the model in force, counts and runs; models only on req
   assert.equal(state.ok, true)
   assert.equal(state.supported, true)
   assert.equal(state.info.source, 'rules')
-  assert.deepEqual(state.stats, { total: 5, unclassified: 5, none: 0, classified: 0, manual: 0 })
+  assert.deepEqual(state.stats, { total: 5, unclassified: 5, none: 0, classified: 0, manual: 0, recheckable: 0 })
   assert.equal(state.models, undefined)
   assert.deepEqual((await kindState(runtime, { models: true })).models, [])
   assert.equal((await kindState({ client: null })).supported, false)
