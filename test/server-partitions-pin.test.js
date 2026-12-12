@@ -245,7 +245,8 @@ function guiHarness(runtime) {
     () => runtime,
   )
   return async (method, url, body) => {
-    const req = { method, url, headers: { host: '127.0.0.1' } }
+    // JSON bodies go out as the settings page sends them.
+    const req = { method, url, headers: { host: '127.0.0.1', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) } }
     if (body !== undefined) {
       req[Symbol.asyncIterator] = async function* () {
         yield Buffer.from(JSON.stringify(body))
