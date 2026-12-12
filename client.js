@@ -10762,6 +10762,15 @@ window.__ModuleLoader__.load({
               ),
             )
           : null,
+        mode === 'model' && magpieState !== 'models'
+          ? h(
+              'p',
+              { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-none' },
+              t('kmMagpieNone'),
+              ' ',
+              template(t('kmMagpieKeyHint'), { path: magpieSwitchPath(t) }),
+            )
+          : null,
         mode === 'model' && manualMagpie
           ? h(
               Field,
@@ -10776,15 +10785,6 @@ window.__ModuleLoader__.load({
                 value: magpieName,
                 onChange: (event) => setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value}` : 'magpie-manual'),
               }),
-            )
-          : null,
-        mode === 'model' && magpieState !== 'models'
-          ? h(
-              'p',
-              { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-none' },
-              t('kmMagpieNone'),
-              ' ',
-              template(t('kmMagpieKeyHint'), { path: magpieSwitchPath(t) }),
             )
           : null,
         mode === 'custom'
