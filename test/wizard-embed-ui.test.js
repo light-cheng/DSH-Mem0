@@ -352,3 +352,11 @@ test('the wizard test route retries a 404 with /v1 and sends the fixed address b
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('the Test button never hands its click event to testEmbedderNow as a draft (live-test regression)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+  assert.ok(!/onClick: testEmbedderNow\b/.test(source))
+  assert.match(source, /onClick: \(\) => void testEmbedderNow\(\)/)
+  // After a model change the save stays on step 4 (4c), not the Qdrant step.
+  assert.match(source, /if \(!migrate && qdrantImportPending\(fresh \?\? state\)\) setStep\('migrate'\)/)
+})

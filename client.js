@@ -7436,7 +7436,7 @@ window.__ModuleLoader__.load({
                 if (!result?.ok) record('embedder', result)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model, onClick: testEmbedderNow }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model, onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
           ),
         )
         if (result) {
@@ -7601,7 +7601,8 @@ window.__ModuleLoader__.load({
             seenAppliedAtRef.current = fresh.appliedSetup?.at ?? null
           }
           record('draftRefreshed', false)
-          if (qdrantImportPending(fresh ?? state)) setStep('migrate')
+          // After a model change step 4 stays (4c shows the result there).
+          if (!migrate && qdrantImportPending(fresh ?? state)) setStep('migrate')
         }
       }
 
