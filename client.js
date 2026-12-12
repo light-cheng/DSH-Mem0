@@ -21,6 +21,8 @@ window.__ModuleLoader__.load({
     const PROFILE_PATCH_PATH = 'dsh-mem0/gui/profile-patch'
     const FAILURES_PATH = 'dsh-mem0/gui/failures'
     const SESSION_SCOPE_PATH = 'dsh-mem0/gui/session-scope'
+    /** Kind classification: the model in force, runs, undo, a memory's kind by hand (lib/kind-routes.js). */
+    const KIND_PATH = 'dsh-mem0/gui/kind'
     const SERVER_PROBE_PATH = 'dsh-mem0/gui/server-probe'
     const SERVER_SETUP_CHECK_PATH = 'dsh-mem0/gui/server-setup-check'
     /** "Ask DSH to diagnose" and "Copy diagnosis" (lib/diagnose-routes.js). */
@@ -1078,6 +1080,66 @@ window.__ModuleLoader__.load({
       kindProblem: 'Problem',
       kindLesson: 'Lesson',
       kindNone: 'Uncategorized',
+      kindNoKind: 'None',
+      kindManualTag: 'Set by you',
+      kindEditSaved: 'Type saved.',
+      kindEditFailed: 'Could not save the type',
+      kmTitle: 'Type model',
+      kmHint: 'The model that files memories as decision, preference, problem or lesson. It only sees the memory text.',
+      kmModeAuto: 'Auto',
+      kmModeModel: 'Pick a model',
+      kmModeCustom: 'Custom endpoint',
+      kmInUse: 'In use: {name} ({source})',
+      kmInUseRules: 'In use: keyword rules (no model available)',
+      kmSrcDecision: 'decision model',
+      kmSrcExtraction: 'extraction model',
+      kmSrcDsh: 'DSH current model',
+      kmSrcSelected: 'chosen model',
+      kmSrcCustom: 'custom endpoint',
+      kmAutoOrder: 'Auto uses a decision model if DSH has one, else the extraction model, else the DSH current model. With none of them, only clear keyword rules apply.',
+      kmSelectLabel: 'Model',
+      kmSelectPlaceholder: 'Choose a model…',
+      kmSelectMissing: 'That model is not available now; Auto is used.',
+      kmCustomIncomplete: 'The address or model name is missing; Auto is used.',
+      kmCustomKey: 'Key',
+      kmCustomKeyHint: 'Stored in DSH credentials, never in these settings. Leave blank if the endpoint needs none.',
+      kmKeySave: 'Save key',
+      kmKeySaved: 'Key saved.',
+      kmKeyFailed: 'Could not save the key',
+      kmSaveToApply: 'Save to apply this change.',
+      kindModelMode: 'Type model',
+      kindModelSelection: 'Model',
+      kindBaseUrl: 'Address',
+      kindBaseUrlHint: 'OpenAI-compatible, up to /v1. https, or http on this machine only.',
+      kindModel: 'Model name',
+      kindApiKeyRef: 'Credential name',
+      kindApiKeyRefHint: 'The DSH credential that holds the key.',
+      kindPatrolFill: 'Classify during the check',
+      kindPatrolFillHint: 'The memory check also files memories that have no type. Types you set are never changed. Each run is logged and can be undone.',
+      kbTitle: 'Memory types',
+      kbHint: 'Files memories that have no type. Only the type changes, never the text. A copy of the store is made first, and you can undo a run.',
+      kbCount: '{count} without a type',
+      kbAllDone: 'Every memory has a type.',
+      kbModel: 'Model: {name}',
+      kbStart: 'Classify now',
+      kbCancel: 'Cancel',
+      kbCancelling: 'Cancelling…',
+      kbProgress: '{done} / {total} checked · {changed} filed',
+      kbDone: 'Done: {changed} filed, {left} still without a type.',
+      kbCancelled: 'Cancelled: {changed} filed so far.',
+      kbFailed: 'Stopped: {error} ({changed} filed so far.)',
+      kbRevert: 'Undo this run',
+      kbReverting: 'Undoing…',
+      kbReverted: 'Undone: {count} restored.',
+      kbRevertSkipped: '{skipped} were changed since and left as they are.',
+      kbRevertFailed: 'Could not undo',
+      kbStartFailed: 'Could not start',
+      kbUnsupported: 'Memory types need the local memory backend.',
+      kbTriggerManual: 'by hand',
+      kbTriggerPatrol: 'by the check',
+      kbLastRun: 'Last run ({trigger}, {time}): {changed} of {total} filed.',
+      kbBackup: 'Copy made: {path}',
+      reportKindFill: 'Types filed: {changed}',
       sourceLabel: 'Source',
       sourceAll: 'All sources',
       sourceDsh: 'Written by DSH',
@@ -2257,6 +2319,66 @@ window.__ModuleLoader__.load({
       kindProblem: '问题',
       kindLesson: '经验',
       kindNone: '未分类',
+      kindNoKind: '无',
+      kindManualTag: '手动',
+      kindEditSaved: '类型已保存。',
+      kindEditFailed: '没能保存类型',
+      kmTitle: '分类模型',
+      kmHint: '给记忆归类（决策 / 偏好 / 问题 / 经验）的模型。它只看到记忆正文。',
+      kmModeAuto: '自动',
+      kmModeModel: '指定模型',
+      kmModeCustom: '自定义端点',
+      kmInUse: '当前使用：{name}（{source}）',
+      kmInUseRules: '当前使用：关键词规则（没有可用的模型）',
+      kmSrcDecision: '决策模型',
+      kmSrcExtraction: '抽取模型',
+      kmSrcDsh: 'DSH 当前模型',
+      kmSrcSelected: '指定的模型',
+      kmSrcCustom: '自定义端点',
+      kmAutoOrder: '自动：DSH 里有决策模型就用它，否则用抽取模型，再否则用 DSH 当前模型。都没有时，只用很明确的关键词规则。',
+      kmSelectLabel: '模型',
+      kmSelectPlaceholder: '选一个模型…',
+      kmSelectMissing: '这个模型现在不可用，已改用「自动」。',
+      kmCustomIncomplete: '地址或模型名没填全，已改用「自动」。',
+      kmCustomKey: 'Key',
+      kmCustomKeyHint: '存进 DSH 凭据库，不会写进这里的设置。端点不需要 key 就留空。',
+      kmKeySave: '保存 key',
+      kmKeySaved: 'Key 已保存。',
+      kmKeyFailed: '没能保存 key',
+      kmSaveToApply: '保存后这项改动才生效。',
+      kindModelMode: '分类模型',
+      kindModelSelection: '模型',
+      kindBaseUrl: '地址',
+      kindBaseUrlHint: '兼容 OpenAI 的地址，写到版本号那段（如 /v1）。用 https；http 只能指向本机。',
+      kindModel: '模型名',
+      kindApiKeyRef: '凭据名',
+      kindApiKeyRefHint: '存放 key 的 DSH 凭据名。',
+      kindPatrolFill: '巡检时顺便补分类',
+      kindPatrolFillHint: '巡检时也给没有类型的记忆补上类型。你手动设的类型不会被改。每次运行都有记录，可以撤回。',
+      kbTitle: '记忆类型',
+      kbHint: '给还没有类型的记忆补分类。只改类型，不改正文。运行前会先备份库文件，每次运行都可以撤回。',
+      kbCount: '{count} 条没有类型',
+      kbAllDone: '每条记忆都有类型了。',
+      kbModel: '使用：{name}',
+      kbStart: '立即补分类',
+      kbCancel: '取消',
+      kbCancelling: '正在取消…',
+      kbProgress: '已看 {done} / {total} 条 · 已归类 {changed} 条',
+      kbDone: '完成：归类 {changed} 条，仍有 {left} 条没有类型。',
+      kbCancelled: '已取消：已归类 {changed} 条。',
+      kbFailed: '已停止：{error}（已归类 {changed} 条）',
+      kbRevert: '撤回这次补分类',
+      kbReverting: '正在撤回…',
+      kbReverted: '已撤回：恢复 {count} 条。',
+      kbRevertSkipped: '另有 {skipped} 条之后被改过，保持原样。',
+      kbRevertFailed: '撤回失败',
+      kbStartFailed: '没能开始',
+      kbUnsupported: '记忆类型需要本地记忆后端。',
+      kbTriggerManual: '手动',
+      kbTriggerPatrol: '巡检',
+      kbLastRun: '上次（{trigger}，{time}）：{total} 条里归类 {changed} 条。',
+      kbBackup: '已备份：{path}',
+      reportKindFill: '补分类：{changed} 条',
       sourceLabel: '来源',
       sourceAll: '全部来源',
       sourceDsh: 'DSH 写入',
@@ -2663,6 +2785,8 @@ window.__ModuleLoader__.load({
       .mem0-wz-details dd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all;color:var(--dsw-alias-label-primary)}
       .mem0-wz-change{grid-column:1/-1;margin:0;padding:8px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);font-size:12px;color:var(--dsw-alias-label-primary)}
       .mem0-wz-change code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:1px 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-1, transparent);border:1px solid var(--dsw-alias-border-l2)}
+      .mem0-kind-edit{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .mem0-kind-last{margin-top:8px}
       .mem0-wz-progress{height:6px;border-radius:999px;background:var(--dsw-alias-border-l2);overflow:hidden}
       .mem0-wz-progress>i{display:block;height:100%;background:#1f9d55}
       .mem0-input.mem0-input-attn{border-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.35)}
@@ -2859,6 +2983,12 @@ window.__ModuleLoader__.load({
       'projectPartitions',
       'projectRecallBoost',
       'hygieneIntervalDays',
+      'kindModelMode',
+      'kindModelSelection',
+      'kindBaseUrl',
+      'kindModel',
+      'kindApiKeyRef',
+      'kindPatrolFill',
       'translateMemories',
       'progressiveTools',
       'captureStrataFolds',
@@ -2899,6 +3029,12 @@ window.__ModuleLoader__.load({
         projectPartitions: value?.projectPartitions !== false,
         projectRecallBoost: Number(value?.projectRecallBoost ?? 1.1),
         hygieneIntervalDays: Number(value?.hygieneIntervalDays ?? 7),
+        kindModelMode: value?.kindModelMode === 'model' || value?.kindModelMode === 'custom' ? value.kindModelMode : 'auto',
+        kindModelSelection: typeof value?.kindModelSelection === 'string' ? value.kindModelSelection : '',
+        kindBaseUrl: typeof value?.kindBaseUrl === 'string' ? value.kindBaseUrl : '',
+        kindModel: typeof value?.kindModel === 'string' ? value.kindModel : '',
+        kindApiKeyRef: typeof value?.kindApiKeyRef === 'string' ? value.kindApiKeyRef : '',
+        kindPatrolFill: value?.kindPatrolFill !== false,
         translateMemories: value?.translateMemories === true,
         progressiveTools: value?.progressiveTools === true,
         captureStrataFolds: value?.captureStrataFolds === true,
@@ -8120,6 +8256,12 @@ window.__ModuleLoader__.load({
       profileEnabled: { kind: 'toggle', label: 'profileEnabled', hint: 'profileEnabledHint' },
       hygieneEnabled: { kind: 'toggle', label: 'hygieneEnabled', hint: 'hygieneEnabledHint' },
       modelHygiene: { kind: 'toggle', label: 'modelHygiene', hint: 'modelHygieneHint' },
+      kindPatrolFill: { kind: 'toggle', label: 'kindPatrolFill', hint: 'kindPatrolFillHint', oss: true },
+      kindModelMode: { kind: 'select', label: 'kindModelMode', options: [['auto', 'kmModeAuto'], ['model', 'kmModeModel'], ['custom', 'kmModeCustom']], oss: true },
+      kindModelSelection: { kind: 'text', label: 'kindModelSelection', oss: true },
+      kindBaseUrl: { kind: 'text', label: 'kindBaseUrl', hint: 'kindBaseUrlHint', trim: true, oss: true },
+      kindModel: { kind: 'text', label: 'kindModel', trim: true, oss: true },
+      kindApiKeyRef: { kind: 'text', label: 'kindApiKeyRef', hint: 'kindApiKeyRefHint', trim: true, oss: true },
       profileBudgetTokens: { kind: 'number', label: 'profileBudgetTokens', hint: 'profileBudgetTokensHint' },
       memoryBudgetTokens: { kind: 'number', label: 'memoryBudgetTokens', hint: 'memoryBudgetTokensHint' },
       storeSafetyLimit: { kind: 'number', label: 'storeSafetyLimit', hint: 'storeSafetyLimitHint' },
@@ -8355,6 +8497,9 @@ window.__ModuleLoader__.load({
           { className: 'mem0-activity-meta' },
           `${t('hygieneLastReport')} · ${hygieneReason(t, report.reason)}${report.finishedAt ? ` · ${activityTime(report.finishedAt)}` : ''} · ${formatHygieneReport(t, report)}`,
         ),
+        report.kindFill && report.kindFill.state !== 'skipped'
+          ? h('p', { className: report.kindFill.state === 'failed' ? 'mem0-hint mem0-warn-text' : 'mem0-hint' }, `${template(t('reportKindFill'), { changed: report.kindFill.changed ?? 0 })}${report.kindFill.error ? ` · ${report.kindFill.error}` : ''}`)
+          : null,
         // Memories whose session can't be found or is archived: a reminder only, nothing was changed; the links open them in the library.
         report.missingSessions?.memories > 0
           ? h(
@@ -8950,7 +9095,9 @@ window.__ModuleLoader__.load({
       recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'progressiveTools', 'captureStrataFolds', 'captureSlateMilestones'],
       recallCaptureFields: ['captureFilter', 'recallTopK', 'memoryBudgetTokens', 'importanceWeight', 'projectRecallBoost', 'captureMaxChars'],
       advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'embedderColdStartTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
-      hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled'],
+      hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled', 'kindPatrolFill'],
+      // The type model card (KindModelCard) draws these itself.
+      kindModel: ['kindModelMode', 'kindModelSelection', 'kindBaseUrl', 'kindModel', 'kindApiKeyRef'],
       hygieneFields: ['profileBudgetTokens', 'storeSafetyLimit', 'hygieneIntervalDays'],
     }
     const PARTITION_FIELDS = new Set(['projectPartitions', 'projectRecallBoost', 'captureSlateMilestones'])
@@ -9294,7 +9441,14 @@ window.__ModuleLoader__.load({
 
     /** The label of a memory kind; no kind reads as "uncategorized". Pure. */
     function kindLabel(t, kind) {
+      if (kind === 'nokind') return t('kindNoKind')
       return LIBRARY_KINDS.includes(kind) ? t(`kind${kind[0].toUpperCase()}${kind.slice(1)}`) : t('kindNone')
+    }
+
+    /** The value of the type select for a memory: a kind, 'none' (judged to fit none) or 'unclassified'. Pure. */
+    function kindSelectValue(memory) {
+      if (LIBRARY_KINDS.includes(memory?.kind)) return memory.kind
+      return memory?.kindSource ? 'none' : 'unclassified'
     }
 
     /** The request for one library page of 20 (the backend pages, PR3). Pure. */
@@ -9312,7 +9466,7 @@ window.__ModuleLoader__.load({
         ...(facets?.pinned ? [['pinned', '1']] : []),
         ...(facets?.high ? [['min_importance', '4']] : []),
         ...(facets?.never ? [['never_recalled', '1']] : []),
-        ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' ? [['kind', facets.kind]] : []),
+        ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' || facets?.kind === 'nokind' ? [['kind', facets.kind]] : []),
         ...(LIBRARY_SOURCES.includes(facets?.source) ? [['source', facets.source]] : []),
         ...(facets?.missing ? [['missing_sessions', '1']] : []),
         ...(facets?.archived && !facets?.missing ? [['archived_sessions', '1']] : []),
@@ -9814,7 +9968,23 @@ window.__ModuleLoader__.load({
                 memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
                 memory.deletable ? null : h('span', null, t('memoryFromOtherApp')),
               ),
-              field(t('drawerType'), kindLabel(t, memory.kind)),
+              memory.kindEditable && memory.id
+                ? h(
+                    'div',
+                    { className: 'mem0-drawer-field', key: 'kind' },
+                    h('span', { className: 'mem0-hint' }, t('drawerType')),
+                    h(
+                      'span',
+                      { className: 'mem0-kind-edit' },
+                      h(
+                        'select',
+                        { className: 'mem0-select mem0-lib-select', value: kindSelectValue(memory), 'aria-label': t('drawerType'), onChange: (event) => actions.setMemoryKind(memory.id, event.target.value) },
+                        [...LIBRARY_KINDS, 'none', 'unclassified'].map((kind) => h('option', { key: kind, value: kind }, kind === 'none' ? t('kindNoKind') : kindLabel(t, kind))),
+                      ),
+                      memory.kindSource === 'manual' ? h('span', { className: 'mem0-tag' }, t('kindManualTag')) : null,
+                    ),
+                  )
+                : field(t('drawerType'), kindLabel(t, memory.kind)),
               field(t('drawerCreated'), memory.createdAt ? activityTime(memory.createdAt) : ''),
               field(t('drawerUpdated'), memory.updatedAt ? activityTime(memory.updatedAt) : ''),
               field(t('memoryId'), memory.id ? shortId(memory.id) : ''),
@@ -10041,7 +10211,7 @@ window.__ModuleLoader__.load({
                 'select',
                 { className: 'mem0-select mem0-lib-select', value: facets.kind || '', 'aria-label': t('drawerType'), onChange: (event) => actions.setKind(event.target.value) },
                 h('option', { value: '' }, t('kindAll')),
-                [...LIBRARY_KINDS, 'none'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
+                [...LIBRARY_KINDS, 'none', 'nokind'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
               )
             : null,
           local
@@ -10427,6 +10597,7 @@ window.__ModuleLoader__.load({
             : null,
         ),
         h(Card, { title: t('identityTitle') }, h('div', { className: 'mem0-grid' }, fields('identity'))),
+        draft.backend === 'oss' || draft.backend === 'auto' ? h(KindModelCard, { t, draft, setField }) : null,
         h(
           FoldCard,
           { title: t('recallCaptureTitle'), meta: template(t('settingsCount'), { count: recallCount }) },
@@ -10440,6 +10611,226 @@ window.__ModuleLoader__.load({
         ),
         h(FamilyCard, { t, family, draft }),
         h('p', { className: 'mem0-sub' }, t('whatNext')),
+      )
+    }
+
+
+    // ---- memory types: the type model and the backfill ----------------------
+
+    /** The state of kind classification from the plugin (lib/kind-routes.js), refreshed while a run goes on. */
+    function useKindState({ models = false } = {}) {
+      const [state, setState] = useState({ phase: 'loading', data: null, message: '' })
+      const load = useCallback(async () => {
+        try {
+          const data = await fetchJson(models ? `${KIND_PATH}?models=1` : KIND_PATH, { retry: false })
+          setState({ phase: 'ready', data, message: '' })
+        } catch (error) {
+          setState((current) => ({ ...current, phase: 'error', message: error instanceof Error ? error.message : String(error) }))
+        }
+      }, [models])
+      useEffect(() => {
+        void load()
+      }, [load])
+      const running = state.data?.running?.state === 'running'
+      useEffect(() => {
+        if (!running) return undefined
+        const timer = setTimeout(() => void load(), 1000)
+        return () => clearTimeout(timer)
+      }, [running, state.data, load])
+      return { ...state, reload: load }
+    }
+
+    /** "In use: model (where it came from)" for the type model, from the plugin's description. Pure. */
+    function kindModelLine(t, info) {
+      if (!info) return ''
+      if (info.source === 'rules') return t('kmInUseRules')
+      const source = { 'slate-decision': 'kmSrcDecision', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
+      return template(t('kmInUse'), { name: info.label || '—', source: source ? t(source) : info.source })
+    }
+
+    /** The settings card for the type model: Auto, a chosen model, or a custom endpoint. */
+    function KindModelCard({ t, draft, setField }) {
+      const kind = useKindState({ models: true })
+      const [keyValue, setKeyValue] = useState('')
+      const [keyState, setKeyState] = useState({ phase: 'idle', text: '' })
+      const info = kind.data?.info ?? null
+      const models = Array.isArray(kind.data?.models) ? kind.data.models : []
+      const mode = draft.kindModelMode
+      const refName = draft.kindApiKeyRef || kind.data?.keyRef || 'DSH_MEM0_KIND_API_KEY'
+      const saveKey = async () => {
+        setKeyState({ phase: 'saving', text: '' })
+        try {
+          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: keyValue }) })
+          if (!outcome?.ok) throw new Error(outcome?.error || t('kmKeyFailed'))
+          setKeyValue('')
+          if (draft.kindApiKeyRef !== refName) setField('kindApiKeyRef', refName)
+          setKeyState({ phase: 'ok', text: t('kmKeySaved') })
+        } catch (error) {
+          setKeyState({ phase: 'error', text: `${t('kmKeyFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        }
+      }
+      const selection = draft.kindModelSelection
+      const selectionListed = !selection || models.some((model) => model.value === selection)
+      const savedMode = info?.mode
+      return h(
+        Card,
+        { id: 'mem0-kind-model', title: t('kmTitle'), hint: t('kmHint') },
+        h(
+          'div',
+          { className: 'mem0-segments' },
+          [['auto', 'kmModeAuto'], ['model', 'kmModeModel'], ['custom', 'kmModeCustom']].map(([id, key]) =>
+            h('button', { key: id, type: 'button', className: 'mem0-segment', 'data-active': mode === id ? 'true' : 'false', onClick: () => setField('kindModelMode', id) }, t(key)),
+          ),
+        ),
+        mode === 'auto' ? h('p', { className: 'mem0-hint' }, t('kmAutoOrder')) : null,
+        mode === 'model'
+          ? h(
+              Field,
+              { label: t('kmSelectLabel') },
+              h(
+                'select',
+                { className: 'mem0-select', value: selection || '', onChange: (event) => setField('kindModelSelection', event.target.value) },
+                h('option', { value: '' }, t('kmSelectPlaceholder')),
+                !selectionListed ? h('option', { key: selection, value: selection }, selection.replace('::', ' / ')) : null,
+                models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
+              ),
+            )
+          : null,
+        mode === 'custom'
+          ? h(
+              'div',
+              { className: 'mem0-grid' },
+              settingControls({ t, names: ['kindBaseUrl', 'kindModel'], draft: { ...draft, backend: 'oss' }, setField }),
+              h(
+                Field,
+                { label: t('kmCustomKey'), hint: t('kmCustomKeyHint') },
+                h('input', { className: 'mem0-input', type: 'password', autoComplete: 'off', value: keyValue, onChange: (event) => setKeyValue(event.target.value) }),
+              ),
+              settingControls({ t, names: ['kindApiKeyRef'], draft: { ...draft, backend: 'oss' }, setField }),
+            )
+          : null,
+        mode === 'custom'
+          ? h(
+              'div',
+              { className: 'mem0-actions' },
+              h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving', onClick: () => void saveKey() }, t('kmKeySave')),
+              keyState.text ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved' }, keyState.text) : null,
+            )
+          : null,
+        info
+          ? h(
+              'p',
+              { className: 'mem0-hint', role: 'status' },
+              kindModelLine(t, info),
+              info.note === 'selected-missing' ? ` · ${t('kmSelectMissing')}` : '',
+              info.note === 'custom-incomplete' ? ` · ${t('kmCustomIncomplete')}` : '',
+            )
+          : null,
+        info && savedMode !== mode ? h('p', { className: 'mem0-hint mem0-warn-text' }, t('kmSaveToApply')) : null,
+      )
+    }
+
+    /** One line about a finished (or running) run, from the plugin's run record. Pure. */
+    function kindRunLine(t, run) {
+      if (!run) return ''
+      return template(t('kbLastRun'), {
+        trigger: t(run.trigger === 'patrol' ? 'kbTriggerPatrol' : 'kbTriggerManual'),
+        time: run.startedAt ? activityTime(run.startedAt) : '—',
+        changed: run.changed ?? 0,
+        total: run.total ?? 0,
+      })
+    }
+
+    /** The maintenance card that files memories without a type: start, progress, cancel, result, undo. */
+    function KindBackfillCard({ t }) {
+      const kind = useKindState()
+      const [busy, setBusy] = useState('')
+      const [message, setMessage] = useState(null)
+      const data = kind.data
+      const stats = data?.stats
+      const running = data?.running?.state === 'running' ? data.running : null
+      const last = Array.isArray(data?.runs) ? data.runs[0] : null
+      const post = async (body) =>
+        fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const start = async () => {
+        setBusy('start')
+        setMessage(null)
+        try {
+          const outcome = await post({ action: 'start' })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbStartFailed'))
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const cancel = async () => {
+        setBusy('cancel')
+        try {
+          await post({ action: 'cancel' })
+          await kind.reload()
+        } finally {
+          setBusy('')
+        }
+      }
+      const revert = async (runId) => {
+        setBusy('revert')
+        setMessage(null)
+        try {
+          const outcome = await post({ action: 'revert', runId })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbRevertFailed'))
+          const skipped = outcome.skipped > 0 ? ` ${template(t('kbRevertSkipped'), { skipped: outcome.skipped })}` : ''
+          setMessage({ error: false, text: `${template(t('kbReverted'), { count: outcome.reverted })}${skipped}` })
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbRevertFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const unclassified = stats?.unclassified ?? 0
+      const outcomeText = (run) => {
+        if (run.state === 'cancelled') return template(t('kbCancelled'), { changed: run.changed })
+        if (run.state === 'failed') return template(t('kbFailed'), { error: run.error || '', changed: run.changed })
+        return template(t('kbDone'), { changed: run.changed, left: unclassified })
+      }
+      return h(
+        Card,
+        {
+          id: 'mem0-kind-backfill',
+          title: t('kbTitle'),
+          meta: data?.supported && stats ? (unclassified > 0 ? template(t('kbCount'), { count: unclassified }) : t('kbAllDone')) : undefined,
+          actions: data?.supported
+            ? running
+              ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy === 'cancel', onClick: () => void cancel() }, busy === 'cancel' ? t('kbCancelling') : t('kbCancel'))
+              : h('button', { type: 'button', className: 'mem0-primary mem0-sm', disabled: busy !== '' || unclassified === 0, onClick: () => void start() }, t('kbStart'))
+            : undefined,
+        },
+        h('p', { className: 'mem0-section-hint' }, t('kbHint')),
+        data && data.supported === false ? h('p', { className: 'mem0-hint' }, t('kbUnsupported')) : null,
+        data?.info ? h('p', { className: 'mem0-hint' }, template(t('kbModel'), { name: kindModelLine(t, data.info).replace(/^[^:：]*[:：]\s*/, '') })) : null,
+        running
+          ? h(
+              'div',
+              { className: 'mem0-wz-result', role: 'status', 'aria-live': 'polite' },
+              h('div', { className: 'mem0-wz-progress' }, h('i', { style: { width: `${Math.min(100, Math.round((running.processed / Math.max(1, running.total)) * 100))}%` } })),
+              h('p', { className: 'mem0-hint' }, template(t('kbProgress'), { done: running.processed, total: running.total, changed: running.changed })),
+            )
+          : null,
+        !running && last && last.state !== 'running'
+          ? h(
+              'div',
+              { className: 'mem0-kind-last' },
+              h('p', { className: last.state === 'failed' ? 'mem0-error' : 'mem0-hint' }, `${kindRunLine(t, last)} ${outcomeText(last)}`),
+              last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: last.backup })) : null,
+              last.changed > 0 && !last.revertedAt
+                ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))
+                : null,
+            )
+          : null,
+        message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint', role: 'status' }, message.text) : null,
+        kind.phase === 'error' && !data ? h('p', { className: 'mem0-error' }, kind.message) : null,
       )
     }
 
@@ -10578,6 +10969,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
+        showLocal ? h(KindBackfillCard, { t }) : null,
         maintenance ? h(RecycleBinCard, { t, count: maintenance.recycleBin }) : null,
         h(
           FoldCard,
@@ -10972,6 +11364,24 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // Set a memory's type by hand (flagged manual; only the type changes).
+      const setMemoryKind = async (id, value) => {
+        try {
+          const outcome = await fetchJson(KIND_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'set', id, kind: value === 'unclassified' ? null : value }),
+          })
+          if (!outcome?.ok) throw new Error(outcome?.error || t('kindEditFailed'))
+          await reloadLibrary()
+          void openDrawer(id)
+          setLibraryNotice({ error: false, text: t('kindEditSaved') })
+        } catch (error) {
+          setLibraryNotice({ error: true, text: `${t('kindEditFailed')}: ${error.message}` })
+        }
+      }
+
       // Move a project memory to global (text unchanged; no other edit).
       const makeGlobal = async (id) => {
         try {
@@ -11147,6 +11557,7 @@ window.__ModuleLoader__.load({
         openDrawer: (id) => void openDrawer(id),
         closeDrawer,
         pin: (id, pinned) => void pinMemory(id, pinned),
+        setMemoryKind: (id, value) => void setMemoryKind(id, value),
         makeGlobal: (id) => void makeGlobal(id),
         makeProject: (id) => void makeProject(id),
         remove: (id) => void deleteMemory(id),
@@ -12212,6 +12623,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, kindRunLine, KindModelCard, KindBackfillCard } }
   },
 })
