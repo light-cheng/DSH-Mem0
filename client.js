@@ -367,7 +367,7 @@ window.__ModuleLoader__.load({
       restoreApiKey: 'The backup held an API key; it was not copied: enter it again.',
       restoreNothing: '{file} holds no dsh-mem0 settings to restore.',
       restoreFailed: 'Could not restore from the backup: {error}',
-      upgradeLegacyQdrant: 'Earlier memories are still in Qdrant ({endpoint}, collection {collection}). This version keeps memories in SQLite and does not read them; move them with the local setup wizard (last step).',
+      upgradeLegacyQdrant: "Earlier memories are still in Qdrant ({endpoint}, collection {collection}). This version keeps memories in SQLite and does not read them; import them with the local setup wizard (step \"Import from old Qdrant\").",
       upgradeNoLocalConfig: 'No local backend settings were found in ~/.dsh/mem0/oss.json. Earlier versions fell back to reading settings from elsewhere; this one does not. Set it up again with the setup wizard.',
       wzOpen: "Local setup wizard",
       wzTitle: "Local setup wizard",
@@ -380,7 +380,7 @@ window.__ModuleLoader__.load({
       wzStepLlm: "Extraction LLM",
       wzStepStore: "Memory file",
       wzStepSelfTest: "Self-test and save",
-      wzStepMigrate: "Move memories from Qdrant",
+      wzStepMigrate: "Import from old Qdrant",
       wzCloud: "Cloud API (recommended)",
       wzLocal: "Local model",
       wzCloudHint: "Any OpenAI-compatible /embeddings API. The key is stored in DSH credentials, never in oss.json.",
@@ -418,6 +418,28 @@ window.__ModuleLoader__.load({
       wzModelsOtherGroup: "Other models (may not be embedding models)",
       wzCheck: "Check",
       wzEmbedOk: "Works: {dims} dimensions.",
+      wzStepCarried: "{name} · ✓ Keeping current settings",
+      wzStepSelfTestMigrate: "Self-test, save and migrate memories",
+      wzSaveMigrate: "Save and migrate {count} {count|memory|memories}",
+      wzJumpHint: "Only the embedding model changed: steps 2 and 3 keep their current settings, so this goes straight to step 4.",
+      wzRemindMigrate: "After a model change, save and migrate {count} {count|memory|memories} in step 4.",
+      wzMigrateStepHint: "Self-test, then save, then recompute {count} {count|memory|memories} with the new model.",
+      wzModelChange: "Embedding model: ",
+      wzMigrateProgress: "Migrating: {done} / {total}",
+      wzMigrateDone: "Saved. {count} {count|memory|memories} now use the new model's vectors.",
+      wzDetails: "Details",
+      wzDetailBackup: "Backup",
+      wzDetailModel: "Model",
+      wzDetailSaved: "Saved",
+      wzDetailSelfTest: "What the self-test does",
+      wzDetailMigrate: "What migration does",
+      wzDetailMigrateText: "Backs up memory.sqlite first, then embeds 32 memories per call. Text and metadata stay the same.",
+      reembedGoWizard: "Save and migrate in the wizard",
+      reembedGoWizardHint: "The wizard has an unsaved new model; migration will use it.",
+      qdrantFoldTitle: "Import from old Qdrant ({count} imported)",
+      qdrantNotRunning: "Qdrant not running",
+      qdrantAgainHint: "Importing again brings back memories deleted since.",
+      qdrantAgain: "Import from Qdrant again",
       wzDimsDiffer: "The server returned {actual} dimensions, not {expected}.",
       wzStoreMismatch: "The memory file holds {memories} {memories|memory|memories} embedded with {model} ({dims} dimensions). Switch back to that model, or keep this one: saving then recomputes {memories|its vector|their vectors}.",
       wzReembedOnSave: "Saving recomputes the {memories|vector|vectors} of {memories} {memories|memory|memories} first (the text is not changed; one embedder call per 32 memories). Until then everything keeps running as it is; the self-test uses a temporary file.",
@@ -558,7 +580,7 @@ window.__ModuleLoader__.load({
       wzNone: "none",
       wzShadowed: "These settings are set in the DSH profile and win over the wizard: {fields}.",
       wzCredNoService: "The key could not be stored: this DSH has no credential store the plugin can write to. Add it in DSH credentials as {ref}, then save again.",
-      wzMigrateIntro: "Earlier versions kept memories in Qdrant. This copies the memories of user {user} in collection {collection} into the memory file, once. Qdrant is only read: nothing there is changed or deleted, and no backup is made. Other collections are never read.",
+      wzMigrateIntro: "Your old memories are still in Qdrant. Import them once; nothing in Qdrant changes. (User {user}, collection {collection}; other collections are never read.)",
       wzQdrantUrl: "Qdrant address",
       wzQdrantHint: "Default 127.0.0.1:6333; on Windows often 127.0.0.1:15333.",
       wzCollection: "Collection",
@@ -566,18 +588,18 @@ window.__ModuleLoader__.load({
       wzPreflightOk: "Found {points} {points|memory|memories} of {user} ({dims} dimensions).",
       wzCopyVectors: "Copy the vectors as they are (same model {model}, {dims} dimensions)",
       wzRecompute: "The vectors will be recomputed with {model}: the old ones came from another model or dimension.",
-      wzMigrate: "Move memories",
-      wzMigrating: "Moving… {phase} {done}/{total}",
+      wzMigrate: "Import memories",
+      wzMigrating: "Importing… {phase} {done}/{total}",
       wzPhaseRead: "reading",
       wzPhaseEmbed: "computing vectors",
-      wzMigrated: "Moved {imported} {imported|memory|memories} ({vectors}; {skipped} already there, {empty} without text). The old data is still in Qdrant and no longer used: you may delete it or stop the Qdrant service.",
-      wzForeign: "{count} {count|point|points} whose user id is stored in another form (for example as a number) {count|was|were} left out.",
-      wzMigrateAgain: "Move again (memories deleted since the first move come back)",
-      wzLegacyPossible: "If you used the local mode before, your memories may still be in Qdrant ({endpoint}): move them in step 5.",
+      wzMigrated: "Imported {imported} {imported|memory|memories} ({vectors}; {skipped} already there, {empty} without text). The old data is still in Qdrant and no longer used: you may delete it or stop the Qdrant service.",
+      wzForeign: "{count} {count|point|points} whose user id is stored in another form (for example as a number) {count|was|were} not imported.",
+      wzMigrateAgain: "Import again (memories deleted since the first import come back)",
+      wzLegacyPossible: "If you used the local mode before, your memories may still be in Qdrant ({endpoint}): import them in step 5.",
       wzRefusedSummary: "Not running: {list}. If one of them is running, its port may lie in a range Windows reserved:",
       wzVectorsCopied: "vectors copied",
       wzVectorsRecomputed: "vectors recomputed",
-      wzMigrateFailed: "The migration failed at step \"{step}\": {error}. Nothing was written; the memory file is as it was.",
+      wzMigrateFailed: "The import failed at step \"{step}\": {error}. Nothing was written; the memory file is as it was.",
       wzQdrantDown: "Start Qdrant again the way you ran it before (for example docker start, or the qdrant command), then check again.",
       wzQdrantDownWin: "Start Qdrant again the way you ran it before (README, \"Windows troubleshooting\"), then check again.",
       wzStepName_preflight: "check",
@@ -593,13 +615,13 @@ window.__ModuleLoader__.load({
       wzStepName_credentials: "credentials",
       wzStepName_reembed: "recomputing vectors",
       wzErr_LOCAL_BACKEND_OFF: "Finish the setup first: save it and switch the local backend on.",
-      wzErr_ALREADY_MIGRATED: "This memory file was filled from Qdrant already.",
+      wzErr_ALREADY_MIGRATED: "This memory file was imported from Qdrant already.",
       wzErr_FORBIDDEN_COLLECTION: "This collection belongs to another app and is never read.",
       wzErr_COLLECTION_NOT_ALLOWED: "Only the collection of this setup is read.",
       wzErr_COLLECTION_NOT_FOUND: "Qdrant has no such collection.",
       wzErr_QDRANT_UNREACHABLE: "Qdrant is not reachable at this address.",
       wzErr_QDRANT_AUTH: "Qdrant refused the request (API key).",
-      wzErr_QDRANT_EMBEDDED_UNSUPPORTED: "oss.json names an embedded Qdrant folder; the move needs a Qdrant server.",
+      wzErr_QDRANT_EMBEDDED_UNSUPPORTED: "oss.json names an embedded Qdrant folder; importing needs a Qdrant server.",
       wzErr_VERIFY_FAILED: "A check after copying failed.",
       wzErr_EMBEDDER_MISMATCH: "The memory file holds vectors of another embedding model.",
       wzErr_BAD_VECTOR: "A memory in Qdrant has no vector of the expected size.",
@@ -642,9 +664,9 @@ window.__ModuleLoader__.load({
       failureBackendSwitched: "Backend switched",
       failureBackendSwitchedAt: "Backend switched · {time}",
       wzSkip: "Skip, start empty",
-      wzSkipHint: "Skipping leaves the old memories in Qdrant and recall starts from an empty store. You can still move them later from this wizard.",
-      wzSkipped: "Migration skipped.",
-      wzAlreadyMigrated: "Moved on {at}: {imported} {imported|memory|memories} from {endpoint}.",
+      wzSkipHint: "Skipping leaves the old memories in Qdrant and recall starts from an empty store. You can still import them later (Maintenance › Local setup and migration).",
+      wzSkipped: "Import skipped.",
+      wzAlreadyMigrated: "Imported on {at}: {imported} {imported|memory|memories} from {endpoint}.",
       wzNeedEnable: "Save and switch on the local backend first (step 4).",
       wzSwitchMissing: "The local backend is not set up yet ({missing} missing).",
       wzSwitchOpen: "Open wizard",
@@ -1157,10 +1179,10 @@ window.__ModuleLoader__.load({
       recycleReasonDuplicate: 'duplicate',
       recycleReasonModel: 'outdated',
       localTitle: 'Local setup and migration',
-      localHint: 'Embedding model, extraction LLM, and moving memories from older versions (Qdrant).',
+      localHint: "Embedding model and extraction LLM are set in the wizard; keys go to the DSH credential store.",
       localEmbedder: 'Embedding',
       localLlm: 'Extraction LLM',
-      localMigration: 'Migration from Qdrant',
+      localMigration: "Import from Qdrant",
       migrationDone: 'Done',
       migrationPending: 'Pending',
       migrationNone: 'Not needed',
@@ -1513,7 +1535,7 @@ window.__ModuleLoader__.load({
       restoreApiKey: '备份里有 API Key，没有复制回来，请重新填写。',
       restoreNothing: '{file} 里没有可恢复的 dsh-mem0 设置。',
       restoreFailed: '从备份恢复失败：{error}',
-      upgradeLegacyQdrant: '旧记忆仍在 Qdrant（{endpoint}，collection {collection}）。这个版本把记忆存在 SQLite，不读取它们；请用本地配置向导的最后一步迁移。',
+      upgradeLegacyQdrant: "旧记忆仍在 Qdrant（{endpoint}，collection {collection}）。这个版本把记忆存在 SQLite，不读取它们；请用本地配置向导的「从旧版 Qdrant 导入」一步导入。",
       upgradeNoLocalConfig: '在 ~/.dsh/mem0/oss.json 里没有找到本地后端配置。旧版本会从其他位置回退读取配置，这个版本不会，请用设置向导重新配置。',
       wzOpen: "本地配置向导",
       wzTitle: "本地配置向导",
@@ -1526,7 +1548,7 @@ window.__ModuleLoader__.load({
       wzStepLlm: "抽取 LLM",
       wzStepStore: "记忆文件",
       wzStepSelfTest: "自测并保存",
-      wzStepMigrate: "从旧版迁移记忆",
+      wzStepMigrate: "从旧版 Qdrant 导入",
       wzCloud: "云端 API（推荐）",
       wzLocal: "本地模型",
       wzCloudHint: "任何 OpenAI 兼容的 /embeddings 接口。key 只存进 DSH 凭据库，不写进 oss.json。",
@@ -1564,6 +1586,28 @@ window.__ModuleLoader__.load({
       wzModelsOtherGroup: "其他模型（可能不是嵌入模型）",
       wzCheck: "检查",
       wzEmbedOk: "可用：{dims} 维。",
+      wzStepCarried: "{name} · ✓ 沿用现有设置",
+      wzStepSelfTestMigrate: "自测、保存并迁移记忆",
+      wzSaveMigrate: "保存并迁移 {count} 条记忆",
+      wzJumpHint: "只改了嵌入模型：第 2、3 步沿用现有设置，直接到第 4 步。",
+      wzRemindMigrate: "换模型后需在第 4 步保存并迁移 {count} 条记忆。",
+      wzMigrateStepHint: "先自测，通过后保存，再用新模型重新计算 {count} 条记忆的向量。",
+      wzModelChange: "嵌入模型：",
+      wzMigrateProgress: "正在迁移：{done} / {total}",
+      wzMigrateDone: "已保存，{count} 条记忆已换成新模型的向量。",
+      wzDetails: "详情",
+      wzDetailBackup: "备份",
+      wzDetailModel: "模型",
+      wzDetailSaved: "已写入",
+      wzDetailSelfTest: "自测做了什么",
+      wzDetailMigrate: "迁移做了什么",
+      wzDetailMigrateText: "先自动备份 memory.sqlite，再每 32 条调用一次嵌入，正文和元数据不变。",
+      reembedGoWizard: "去向导保存并迁移",
+      reembedGoWizardHint: "向导里有未保存的新模型，迁移会用新模型。",
+      qdrantFoldTitle: "从旧版 Qdrant 导入（已导入 {count} 条）",
+      qdrantNotRunning: "Qdrant 未运行",
+      qdrantAgainHint: "再次导入会把之后删掉的记忆加回来。",
+      qdrantAgain: "再次从 Qdrant 导入",
       wzDimsDiffer: "服务返回 {actual} 维，不是 {expected} 维。",
       wzStoreMismatch: "记忆文件里有 {memories} 条记忆，向量来自 {model}（{dims} 维）。可以换回那个模型；或者继续用现在这个，保存时会重新计算这些向量。",
       wzReembedOnSave: "保存时会先重新计算 {memories} 条记忆的向量（正文不变，每 32 条调用一次 embedding）。在这之前一切照常运行；自测用的是临时文件。",
@@ -1704,7 +1748,7 @@ window.__ModuleLoader__.load({
       wzNone: "无",
       wzShadowed: "这些设置在 DSH profile 里另有值，会覆盖向导的设置：{fields}。",
       wzCredNoService: "key 没能存进凭据库：当前 DSH 没有插件可写的凭据库。请在 DSH 的凭据设置里自己添加 {ref}，再保存一次。",
-      wzMigrateIntro: "旧版本把记忆存在 Qdrant。这一步把用户 {user} 在 collection {collection} 里的记忆一次性复制到记忆文件。Qdrant 只读不写：里面的数据不改、不删，也不做备份；其他 collection 一概不读。",
+      wzMigrateIntro: "旧版的记忆还在 Qdrant 里，导入一次就行，Qdrant 里的数据不会改动。（用户 {user}，collection {collection}；其他 collection 一概不读。）",
       wzQdrantUrl: "Qdrant 地址",
       wzQdrantHint: "默认 127.0.0.1:6333；Windows 上常见的是 127.0.0.1:15333。",
       wzCollection: "Collection",
@@ -1712,18 +1756,18 @@ window.__ModuleLoader__.load({
       wzPreflightOk: "找到 {user} 的 {points} 条记忆（{dims} 维）。",
       wzCopyVectors: "直接拷贝向量（模型同为 {model}，{dims} 维）",
       wzRecompute: "向量会用 {model} 重新计算：旧向量来自别的模型或维度。",
-      wzMigrate: "开始迁移",
-      wzMigrating: "迁移中… {phase} {done}/{total}",
+      wzMigrate: "导入记忆",
+      wzMigrating: "导入中… {phase} {done}/{total}",
       wzPhaseRead: "读取",
       wzPhaseEmbed: "计算向量",
-      wzMigrated: "已迁移 {imported} 条记忆（{vectors}；已存在而跳过 {skipped} 条，无正文 {empty} 条）。旧数据仍在 Qdrant，不再使用，可以自行删除或停掉 Qdrant 服务。",
-      wzForeign: "有 {count} 个点的用户 id 存成了别的形式（比如数字），没有迁移。",
-      wzMigrateAgain: "再迁移一次（第一次迁移后删掉的记忆会回来）",
-      wzLegacyPossible: "如果以前用过本地模式，记忆可能还在 Qdrant（{endpoint}）里，可以在第 5 步迁移。",
+      wzMigrated: "已导入 {imported} 条记忆（{vectors}；已存在而跳过 {skipped} 条，无正文 {empty} 条）。旧数据仍在 Qdrant，不再使用，可以自行删除或停掉 Qdrant 服务。",
+      wzForeign: "有 {count} 个点的用户 id 存成了别的形式（比如数字），没有导入。",
+      wzMigrateAgain: "再导入一次（第一次导入后删掉的记忆会回来）",
+      wzLegacyPossible: "如果以前用过本地模式，记忆可能还在 Qdrant（{endpoint}）里，可以在第 5 步导入。",
       wzRefusedSummary: "没有运行：{list}。如果其中某个其实在运行，它的端口可能落在 Windows 保留的范围里：",
       wzVectorsCopied: "向量直接拷贝",
       wzVectorsRecomputed: "向量重新计算",
-      wzMigrateFailed: "迁移在「{step}」这一步失败：{error}。没有写入任何内容，记忆文件保持原样。",
+      wzMigrateFailed: "导入在「{step}」这一步失败：{error}。没有写入任何内容，记忆文件保持原样。",
       wzQdrantDown: "请按之前的方式重新启动 Qdrant（比如 docker start 或 qdrant 命令），再检查一次。",
       wzQdrantDownWin: "请按之前的方式重新启动 Qdrant（见 README 的「Windows 排障」），再检查一次。",
       wzStepName_preflight: "检查",
@@ -1739,13 +1783,13 @@ window.__ModuleLoader__.load({
       wzStepName_credentials: "凭据",
       wzStepName_reembed: "重新计算向量",
       wzErr_LOCAL_BACKEND_OFF: "请先完成设置：保存并启用本地后端。",
-      wzErr_ALREADY_MIGRATED: "这个记忆文件已经从 Qdrant 迁移过一次。",
+      wzErr_ALREADY_MIGRATED: "这个记忆文件已经从 Qdrant 导入过一次。",
       wzErr_FORBIDDEN_COLLECTION: "这个 collection 属于别的应用，不会读取。",
       wzErr_COLLECTION_NOT_ALLOWED: "只读取这套配置用的 collection。",
       wzErr_COLLECTION_NOT_FOUND: "Qdrant 里没有这个 collection。",
       wzErr_QDRANT_UNREACHABLE: "这个地址连不上 Qdrant。",
       wzErr_QDRANT_AUTH: "Qdrant 拒绝了请求（API key）。",
-      wzErr_QDRANT_EMBEDDED_UNSUPPORTED: "oss.json 里配的是嵌入式 Qdrant 目录，迁移需要 Qdrant 服务。",
+      wzErr_QDRANT_EMBEDDED_UNSUPPORTED: "oss.json 里配的是嵌入式 Qdrant 目录，导入需要 Qdrant 服务。",
       wzErr_VERIFY_FAILED: "复制后的核对没有通过。",
       wzErr_EMBEDDER_MISMATCH: "记忆文件里的向量来自另一个 embedding 模型。",
       wzErr_BAD_VECTOR: "Qdrant 里有记忆的向量维度不对。",
@@ -1788,9 +1832,9 @@ window.__ModuleLoader__.load({
       failureBackendSwitched: "已切换后端",
       failureBackendSwitchedAt: "已切换后端 · {time}",
       wzSkip: "跳过，从空库开始",
-      wzSkipHint: "跳过的话旧记忆留在 Qdrant，召回从空库开始。以后仍可以在这个向导里迁移。",
-      wzSkipped: "已跳过迁移。",
-      wzAlreadyMigrated: "已于 {at} 从 {endpoint} 迁移 {imported} 条记忆。",
+      wzSkipHint: "跳过的话旧记忆留在 Qdrant，召回从空库开始。以后仍可以在「维护 › 本地配置和迁移」里导入。",
+      wzSkipped: "已跳过导入。",
+      wzAlreadyMigrated: "已于 {at} 从 {endpoint} 导入 {imported} 条记忆。",
       wzNeedEnable: "请先保存并启用本地后端（第 4 步）。",
       wzSwitchMissing: "本地后端还没配置好（缺少：{missing}）。",
       wzSwitchOpen: "打开向导",
@@ -2303,12 +2347,12 @@ window.__ModuleLoader__.load({
       recycleReasonDuplicate: '重复',
       recycleReasonModel: '已过时',
       localTitle: '本地配置和迁移',
-      localHint: 'embedding 模型、抽取 LLM，以及从旧版本（Qdrant）迁移记忆。',
+      localHint: "嵌入模型和抽取 LLM 在向导里设置，key 存进 DSH 凭据库。",
       localEmbedder: 'embedding',
       localLlm: '抽取 LLM',
-      localMigration: '从 Qdrant 迁移',
+      localMigration: "从 Qdrant 导入",
       migrationDone: '已完成',
-      migrationPending: '待迁移',
+      migrationPending: "待导入",
       migrationNone: '不需要',
       localStoreFile: '记忆数据库文件',
       copyPath: '复制路径',
@@ -2580,6 +2624,22 @@ window.__ModuleLoader__.load({
       .mem0-wz-result-title{font-weight:600;font-size:14px}
       .mem0-wz-result-meta{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
       .mem0-wz-result-keep{font-size:11px;opacity:.75}
+      .mem0-wz-result .mem0-wz-row{margin-top:4px}
+      .mem0-wz-result-note{font-size:12px;opacity:.85}
+      .mem0-wz-details{font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .mem0-wz-details>summary{cursor:pointer;user-select:none}
+      .mem0-wz-details dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;margin:6px 0 0}
+      .mem0-wz-details dt{color:var(--dsw-alias-label-tertiary)}
+      .mem0-wz-details dd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all;color:var(--dsw-alias-label-primary)}
+      .mem0-wz-change{grid-column:1/-1;margin:0;padding:8px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);font-size:12px;color:var(--dsw-alias-label-primary)}
+      .mem0-wz-change code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:1px 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-1, transparent);border:1px solid var(--dsw-alias-border-l2)}
+      .mem0-wz-progress{height:6px;border-radius:999px;background:var(--dsw-alias-border-l2);overflow:hidden}
+      .mem0-wz-progress>i{display:block;height:100%;background:#1f9d55}
+      .mem0-input.mem0-input-attn{border-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.35)}
+      .mem0-qdrant-fold{margin-top:10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:8px 12px;font-size:12px}
+      .mem0-qdrant-fold>summary{cursor:pointer;user-select:none;color:var(--dsw-alias-label-secondary)}
+      .mem0-qdrant-fold>.mem0-qdrant-body{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+      .mem0-wz-result .mem0-wz-details,.mem0-wz-result .mem0-wz-details dt{color:inherit}
       .mem0-wz-badge{display:inline-flex;align-items:center;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;border:1px solid}
       .mem0-wz-badge[data-ok=true]{border-color:#1f9d55;color:#13703c;background:rgba(31,157,85,.10)}
       .mem0-wz-badge[data-ok=false]{border-color:#d93025;color:#a8221a;background:rgba(217,48,37,.10)}
@@ -2895,12 +2955,13 @@ window.__ModuleLoader__.load({
     }
 
     function TextField(props) {
-      const { label, hint, value, onChange, placeholder, type = 'text', autoComplete, className } = props
+      const { label, hint, value, onChange, placeholder, type = 'text', autoComplete, className, id, attention } = props
       return h(
         Field,
         { label, hint, className },
         h('input', {
-          className: 'mem0-input',
+          id,
+          className: attention ? 'mem0-input mem0-input-attn' : 'mem0-input',
           type,
           value: value ?? '',
           placeholder,
@@ -6623,7 +6684,199 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', onClick: () => onUse(url) }, template(t('wzUseSuggested'), { url })))
     }
 
-    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange }) {
+    // ---- cloud embedding endpoints (lib/embed-endpoints.js) ---------------
+    // The setup route sends that module's table as `state.endpoints`, and a
+    // failed embedder test carries its `advice` in both languages: the page
+    // shows those texts and never keeps its own copy of them.
+
+    /** One line of the endpoint table in the page language, filled in. Pure. */
+    function endpointLine(knowledge, lang, key, values) {
+      const table = knowledge?.text?.[lang] ?? knowledge?.text?.en ?? {}
+      return template(table[key] ?? knowledge?.text?.en?.[key] ?? key, values ?? {})
+    }
+
+    /**
+     * A typed or pasted address without the trailing path Mem0 appends
+     * (`/embeddings`, the table's `embedPath`): `{ url, stripped }`. Only that
+     * path is cut; a trailing slash being typed stays. Pure.
+     */
+    function stripEmbedPath(value, knowledge) {
+      const suffix = String(knowledge?.embedPath || '/embeddings').toLowerCase()
+      const raw = String(value ?? '')
+      const trimmed = raw.trim().replace(/\/+$/, '')
+      if (!trimmed.toLowerCase().endsWith(suffix)) return { url: raw, stripped: false }
+      let url = trimmed
+      while (url.toLowerCase().endsWith(suffix)) url = url.slice(0, -suffix.length).replace(/\/+$/, '')
+      return { url, stripped: true }
+    }
+
+    /** Whether steps 2 and 3 (LLM, memory file) carry unsaved edits. Pure. */
+    function llmOrStoreChanged(draft, baseline, keys = null) {
+      if (keys && String(keys.llm ?? '').trim()) return true
+      if (!draft || !baseline) return false
+      if (String(draft.storePath ?? '') !== String(baseline.storePath ?? '')) return true
+      return ['provider', 'baseUrl', 'model', 'apiKeyRef', 'maxTokens', 'reasoningEffort'].some((field) => String(draft.llm?.[field] ?? '') !== String(baseline.llm?.[field] ?? ''))
+    }
+
+    /**
+     * What "Save and migrate" does after an embedder test passed with a new
+     * model while the store holds memories of another one (`storeMismatch`):
+     * `{ mode: 'jump', count }` when a saved setup exists and only the
+     * embedding model changed (steps 2 and 3 untouched): the button goes to
+     * step 4; `{ mode: 'remind', count }` on a first setup or with steps 2/3
+     * edited too: only a reminder, no jump. Null: nothing to migrate. Pure.
+     */
+    function saveMigrateMode({ state, draft, baseline, keys, result } = {}) {
+      const count = Number(result?.storeMismatch?.memories) || 0
+      if (!result?.ok || count <= 0) return null
+      const saved = Boolean(state?.current?.embedder?.model)
+      return { mode: saved && !llmOrStoreChanged(draft, baseline, keys) ? 'jump' : 'remind', count }
+    }
+
+    /** Whether the wizard holds an embedding model other than the saved one (4d). Pure. */
+    /**
+     * The fields a "Suggested service" choice sets. "Other" empties address,
+     * model and dimensions, so the choice sticks (it is derived from them)
+     * and the boxes are ready to type into. Pure.
+     */
+    function presetPatch(id, cloud) {
+      if (id === 'custom') return { provider: 'openai', baseUrl: '', model: '', dims: '' }
+      const item = cloud.find((entry) => entry.id === id)
+      return item ? { provider: 'openai', baseUrl: item.baseUrl, model: item.model, dims: item.dims } : null
+    }
+
+    /** A 401/403 test marks the key field right away (prototype 2b). Pure. */
+    function keyAttentionFor(result) {
+      return result?.ok !== true && result?.advice?.en?.kind === 'auth'
+    }
+
+    function hasUnsavedEmbedder(state, draft, baseline) {
+      if (!state?.current?.embedder?.model || !draft?.embedder || !baseline?.embedder) return false
+      return ['provider', 'baseUrl', 'model'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
+    }
+
+    /**
+     * The wizard's steps: four, plus "Import from old Qdrant" only while an
+     * old Qdrant setup is found and nothing was imported yet (or the user
+     * asked for it from Maintenance: `showImport`). Pure.
+     */
+    function wizardSteps(state, { showImport = false } = {}) {
+      return qdrantImportPending(state) || showImport ? WIZARD_STEPS : WIZARD_STEPS.filter((name) => name !== 'migrate')
+    }
+
+    /**
+     * Whether an old Qdrant setup waits to be imported: oss.json names a
+     * Qdrant server (or folder), or settings only earlier versions had are
+     * set, and the store was never filled from Qdrant. A local backend
+     * alone is no sign of Qdrant. Pure.
+     */
+    function qdrantImportPending(state) {
+      const legacy = state?.legacy
+      return Boolean((legacy?.detected || (legacy?.possible && legacy?.reason === 'old-settings')) && !state?.migration)
+    }
+
+    /** Step button labels: step 4 renamed while a model change waits; 2 and 3 marked kept on a jump. Pure. */
+    function wizardStepLabels(t, steps, migrate) {
+      const keys = { embedder: 'wzStepEmbedder', llm: 'wzStepLlm', store: 'wzStepStore', selftest: migrate ? 'wzStepSelfTestMigrate' : 'wzStepSelfTest', migrate: 'wzStepMigrate' }
+      return steps.map((name, i) => {
+        const base = t(keys[name])
+        const label = migrate?.mode === 'jump' && (name === 'llm' || name === 'store') ? template(t('wzStepCarried'), { name: base }) : base
+        return { name, label: `${i + 1}. ${label}` }
+      })
+    }
+
+    /**
+     * What the embedder step shows for a test result. Pure, for tests:
+     * `{ ok, line, sub?, dimsDiffer?, migrate?, primary?, secondary?, kind?,
+     * details: [[label, value]] }`. A failure's line and buttons come from
+     * the route's `advice` (lib/embed-endpoints.js) in the page language;
+     * a connection that never answered keeps the page's own, more specific
+     * text (failureText). `credential`: the credential name, for Details.
+     */
+    function embedResultView({ t, lang = 'en', knowledge, result, migrate = null, credential = '' } = {}) {
+      if (!result) return null
+      const L = (key, values) => endpointLine(knowledge, lang, key, values)
+      const details = []
+      if (result.request?.url) details.push([L('detailRequest'), `${result.request.method || 'POST'} ${result.request.url} · ${result.request.model ?? ''}`])
+      if (result.baseUrlFixed) details.push([L('detailFirstRequest'), `POST ${String(result.baseUrlFixed.from).replace(/\/+$/, '')}/embeddings → HTTP ${result.baseUrlFixed.firstStatus}`])
+      if (result.triedV1?.url) details.push([L('detailFirstRequest'), `POST ${result.triedV1.url}/embeddings → ${result.triedV1.status ? `HTTP ${result.triedV1.status}` : result.triedV1.reason ?? '?'}`])
+      if (credential) details.push([L('detailCredential'), credential])
+      if (result.ok) {
+        return {
+          ok: true,
+          line: template(t('wzEmbedOk'), { dims: result.dims }),
+          sub: result.baseUrlFixed ? L('urlFixed', { url: result.baseUrlFixed.to }) : '',
+          dimsDiffer: result.dimsDiffer ? template(t('wzDimsDiffer'), result.dimsDiffer) : '',
+          migrate,
+          details,
+        }
+      }
+      const advice = result.advice?.[lang] ?? result.advice?.en ?? null
+      const failure = result.failure
+      // Never reached the service (refused, bad address, wrong answer shape):
+      // the page's own text says which service and how to start it.
+      const ownText = failure?.reason && ['refused', 'bad_url', 'bad_response', 'network'].includes(failure.reason) && advice?.kind === 'other'
+      const line = ownText ? failureText(t, failure) : advice?.text || (result.authFailed && !failure ? t('wzAuthFailed') : wizardError(t, result))
+      const raw = [failure?.status ? `HTTP ${failure.status}` : '', failure?.detail || result.error || ''].filter(Boolean).join(' · ')
+      if (raw) details.push([L('detailRaw'), raw])
+      if (advice?.official) details.push([L('detailOfficial'), `${advice.official.baseUrl} · ${advice.official.model}`])
+      return {
+        ok: false,
+        kind: advice?.kind ?? 'other',
+        line,
+        sub: result.baseUrlFixed ? L('urlFixed', { url: result.baseUrlFixed.to }) : '',
+        primary: advice?.primary ?? null,
+        secondary: advice?.secondary ?? null,
+        details,
+      }
+    }
+
+    /**
+     * The embedder test result card (embedResultView): the one line, the
+     * address fix, "Save and migrate" or its reminder, a failure's buttons,
+     * and Details (collapsed).
+     */
+    function EmbedTestResult({ t, view, busy, details, onAction, onSaveMigrate }) {
+      if (!view) return null
+      const migrate = view.ok ? view.migrate : null
+      return h('div', { className: 'mem0-wz-result', 'data-ok': view.ok ? 'true' : 'false', role: 'status', 'aria-live': 'polite' },
+        h('p', { className: 'mem0-wz-result-title' }, `${view.ok ? '✓' : '✗'} ${view.line}`),
+        view.sub ? h('p', { className: 'mem0-wz-result-line' }, view.sub) : null,
+        view.dimsDiffer ? h('p', { className: 'mem0-wz-result-line' }, view.dimsDiffer) : null,
+        migrate?.mode === 'jump'
+          ? h('div', { className: 'mem0-wz-row' },
+              h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy), onClick: onSaveMigrate }, template(t('wzSaveMigrate'), { count: migrate.count })),
+              h('span', { className: 'mem0-wz-result-note' }, t('wzJumpHint')),
+            )
+          : null,
+        migrate?.mode === 'remind' ? h('p', { className: 'mem0-wz-result-line' }, template(t('wzRemindMigrate'), { count: migrate.count })) : null,
+        !view.ok && (view.primary || view.secondary)
+          ? h('div', { className: 'mem0-wz-row' },
+              view.primary ? h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy), onClick: () => onAction(view.primary) }, view.primary.label) : null,
+              view.secondary ? h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => onAction(view.secondary) }, view.secondary.label) : null,
+            )
+          : null,
+        h(WizardDetails, { label: details, rows: view.details }),
+      )
+    }
+
+    /** A collapsed "Details" list of label/value rows. */
+    function WizardDetails({ label, rows }) {
+      if (!rows?.length) return null
+      return h('details', { className: 'mem0-wz-details' },
+        h('summary', null, label),
+        h('dl', null, ...rows.flatMap(([name, value], i) => [h('dt', { key: `t${i}` }, name), h('dd', { key: `d${i}` }, value)])),
+      )
+    }
+
+    /** The old → new embedding model line of step 4 while a model change waits. */
+    function ModelChangeLine({ t, from, to }) {
+      if (!from?.model || !to?.model) return null
+      const label = (item) => `${item.model}${item.dims ? ` (${item.dims})` : ''}`
+      return h('p', { className: 'mem0-wz-change' }, t('wzModelChange'), h('code', null, label(from)), ' → ', h('code', null, label(to)))
+    }
+
+    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump }) {
       const [state, setState] = useState(null)
       const [loadError, setLoadError] = useState('')
       const [step, setStep] = useState('embedder')
@@ -6852,6 +7105,32 @@ window.__ModuleLoader__.load({
           ? h('button', { key, type: 'button', className: 'mem0-secondary', onClick: () => void post('cancelJob', { job: entry.id }) }, t('wzCancel'))
           : null
 
+      const runSelfTest = async () => record('selftest', await post('selfTest'))
+      const runSelfTestRef = useRef(null)
+      runSelfTestRef.current = runSelfTest
+      // 4d: tell the page whether an unsaved new embedding model waits here,
+      // so its "Migrate / recompute vectors" button sends the user to step 4
+      // instead of recomputing with the old model.
+      const pendingCount = state && draft && hasUnsavedEmbedder(state, draft, baselineDraftRef.current) ? Number(state.store?.memoryCount ?? 0) : null
+      useEffect(() => {
+        onPendingModel?.(pendingCount === null ? null : { count: pendingCount })
+      }, [pendingCount])
+      useEffect(() => () => onPendingModel?.(null), [])
+      // A request from the Maintenance tab: step 4 (save and migrate) or the
+      // Qdrant import (again).
+      const jumpId = jump?.n ?? 0
+      useEffect(() => {
+        if (!jumpId || !wizardReady) return
+        if (jump.step === 'migrate') {
+          record('showImport', true)
+          setQdrant((current) => ({ ...current, again: jump.again === true }))
+          setStep('migrate')
+          return
+        }
+        setStep('selftest')
+        void runSelfTestRef.current?.()
+      }, [jumpId, wizardReady])
+
       if (loadError) {
         return h('div', { className: 'mem0-card mem0-section mem0-wz' }, h('p', { className: 'mem0-error' }, template(t('wzFailed'), { error: loadError })), h('button', { type: 'button', className: 'mem0-secondary', onClick: onClose }, t('wzClose')))
       }
@@ -6859,19 +7138,27 @@ window.__ModuleLoader__.load({
 
       const isMac = state.platform === 'darwin'
       const isWindows = state.platform === 'win32'
-      const steps = WIZARD_STEPS
+      const steps = wizardSteps(state, { showImport: step === 'migrate' || results.showImport === true })
       const index = steps.indexOf(step)
+      const lang = pageLanguage(ctx)
+      const knowledge = state.endpoints ?? null
+      const L = (key, values) => endpointLine(knowledge, lang, key, values)
+      // Save and migrate after a model change (6a/6b; step 4 is 4a-4c then).
+      const migrate = saveMigrateMode({ state, draft, baseline: baselineDraftRef.current, keys, result: results.embedder })
 
       const keyField = (component, value, setValue, { optional = false } = {}) => {
         const info = state.credentials?.[component]
         const ref = draft[component].apiKeyRef
         const stored = storedKeyApplies(state, component, draft[component])
         const moved = !stored && info?.configured && info.ref === ref && !value.trim()
+        const attention = component === 'embedder' && results.keyAttention === true
         return [
           h(TextField, {
             key: `${component}-key`,
+            id: `mem0-wz-${component}-key`,
+            attention,
             label: t('wzKey'),
-            hint: !value.trim() && results[`omlx:${component}`]?.ok && results[`omlx:${component}`]?.action === 'read'
+            hint: attention ? L('keyAttention') : !value.trim() && results[`omlx:${component}`]?.ok && results[`omlx:${component}`]?.action === 'read'
               ? omlxActionText(t, results[`omlx:${component}`])
               : stored ? template(t('wzKeyStored'), { ref }) : moved ? t('wzKeyNewServer') : optional ? t('wzLocalKeyHint') : t('wzKeyHint'),
             type: 'password',
@@ -6880,6 +7167,7 @@ window.__ModuleLoader__.load({
             onChange: (next) => {
               setValue(next)
               if (component === 'embedder') setDraft((current) => ({ ...current, embedder: { ...current.embedder, keyTyped: Boolean(next.trim()) || Boolean(state.current?.embedder?.apiKeyRef) } }))
+              if (component === 'embedder') record('keyAttention', false)
               record(component, null)
               record('selftest', null)
             },
@@ -6902,11 +7190,55 @@ window.__ModuleLoader__.load({
         ]
       }
 
-      const testEmbedderNow = async () => {
-        const result = await post('testEmbedder')
+      // `override`: a draft to test now (a button changed the address first).
+      // A 404 retried with /v1 that answered fills that address in (1c).
+      const testEmbedderNow = async (override) => {
+        const result = await post('testEmbedder', override ? { draft: wizardPayload(override) } : {})
+        const fixedTo = result?.baseUrlFixed?.to
+        setDraft((current) => {
+          let next = current
+          if (fixedTo) next = { ...next, embedder: { ...next.embedder, baseUrl: fixedTo } }
+          if (result?.ok && result.dims) next = { ...next, embedder: { ...next.embedder, dims: result.dims } }
+          return next
+        })
+        record('selftest', null)
+        record('keyAttention', keyAttentionFor(result))
+        record('urlStripped', false)
         record('embedder', result)
-        if (result?.ok && result.dims) setEmbedder({ dims: result.dims })
-        if (result?.ok) record('embedder', result)
+      }
+      // The buttons of a failed test (lib/embed-endpoints.js actions).
+      const runEmbedAction = (item) => {
+        if (!item) return
+        if (item.action === 'fix_v1' && item.url) {
+          const next = { ...draft, embedder: { ...draft.embedder, baseUrl: item.url } }
+          setDraft(next)
+          void testEmbedderNow(next)
+          return
+        }
+        if (item.action === 'focus_key') {
+          record('keyAttention', true)
+          setTimeout(() => {
+            try {
+              document.getElementById('mem0-wz-embedder-key')?.focus()
+            } catch {
+              // no document (tests)
+            }
+          }, 0)
+          return
+        }
+        // The official address and model only: the key there is another one,
+        // so nothing is tested until the user enters it.
+        if (item.action === 'use_official' && item.url) {
+          setEmbedder({ baseUrl: item.url, model: item.model || draft.embedder.model, dims: '' })
+          return
+        }
+        void testEmbedderNow()
+      }
+      // 6a: only the embedding model changed: straight to step 4, self-test first.
+      const jumpToMigrate = () => {
+        setUntestedWarned(false)
+        setStep('selftest')
+        void runSelfTest()
       }
 
       const chooseService = (service) => {
@@ -7018,8 +7350,8 @@ window.__ModuleLoader__.load({
               value: preset,
               options: [...cloud.map((item) => ({ value: item.id, label: `${item.label} (${item.dims})` })), { value: 'custom', label: t('wzPresetCustom') }],
               onChange: (id) => {
-                const item = cloud.find((entry) => entry.id === id)
-                if (item) setEmbedder({ provider: 'openai', baseUrl: item.baseUrl, model: item.model, dims: item.dims })
+                const patch = presetPatch(id, cloud)
+                if (patch) setEmbedder(patch)
               },
             }),
           )
@@ -7080,7 +7412,19 @@ window.__ModuleLoader__.load({
           }))
         }
         body.push(
-          h(TextField, { key: 'url', label: t('wzBaseUrl'), value: e.baseUrl, placeholder: e.mode === 'local' ? 'http://127.0.0.1:11434' : 'https://api.openai.com/v1', onChange: (value) => setEmbedder({ baseUrl: value }) }),
+          h(TextField, {
+            key: 'url',
+            label: t('wzBaseUrl'),
+            value: e.baseUrl,
+            placeholder: e.mode === 'local' ? 'http://127.0.0.1:11434' : 'https://api.openai.com/v1',
+            // Cloud: one line (1a); a pasted …/embeddings is cut back (1b).
+            hint: e.mode === 'cloud' ? L(results.urlStripped ? 'urlStripped' : 'urlHint') : undefined,
+            onChange: (value) => {
+              const { url, stripped } = stripEmbedPath(value, knowledge)
+              setEmbedder({ baseUrl: url })
+              record('urlStripped', stripped)
+            },
+          }),
           models.embedder.length > 0
             ? h(SelectField, {
                 key: 'model-pick',
@@ -7108,24 +7452,15 @@ window.__ModuleLoader__.load({
                 if (!result?.ok) record('embedder', result)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model, onClick: testEmbedderNow }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model, onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
           ),
         )
         if (result) {
-          if (result.ok) {
-            body.push(h(ResultLine, { key: 'ok', ok: true, text: template(t('wzEmbedOk'), { dims: result.dims }) }))
-            if (result.dimsDiffer) body.push(h(ResultLine, { key: 'dims', ok: false, text: template(t('wzDimsDiffer'), result.dimsDiffer) }))
-          } else {
-            body.push(h(ResultLine, { key: 'err', ok: false, text: result.authFailed && !result.failure ? t('wzAuthFailed') : wizardError(t, result) }))
-            body.push(h(SuggestedUrl, { key: 'suggest', t, failure: result.failure, onUse: (url) => setEmbedder({ baseUrl: url }) }))
+          const view = embedResultView({ t, lang, knowledge, result, migrate, credential: e.mode === 'cloud' || e.keyTyped ? e.apiKeyRef : '' })
+          body.push(h(EmbedTestResult, { key: 'result', t, view, busy, details: L('details'), onAction: runEmbedAction, onSaveMigrate: jumpToMigrate }))
+          if (!result.ok) {
             body.push(omlxActions('embedder', result.failure))
             if (result.hint) body.push(h(ReservedPortHint, { key: 'hint', t, hint: result.hint }))
-          }
-          if (result.storeMismatch) {
-            body.push(
-              h(ResultLine, { key: 'mismatch', ok: false, text: template(t('wzStoreMismatch'), result.storeMismatch) }),
-              h('p', { key: 'reembed', className: 'mem0-hint' }, template(t('wzReembedOnSave'), result.storeMismatch)),
-            )
           }
         }
         return body
@@ -7282,12 +7617,93 @@ window.__ModuleLoader__.load({
             seenAppliedAtRef.current = fresh.appliedSetup?.at ?? null
           }
           record('draftRefreshed', false)
-          const legacy = fresh?.legacy ?? state.legacy
-          if ((legacy?.detected || legacy?.possible) && !(fresh?.migration ?? state.migration)) setStep('migrate')
+          // After a model change step 4 stays (4c shows the result there).
+          if (!migrate && qdrantImportPending(fresh ?? state)) setStep('migrate')
         }
       }
 
+      // A failed save: why, with the way out where there is one.
+      const savedErrorLines = (saved, extra = {}) => {
+        if (saved.code === 'REF_EXISTS') {
+          return [
+            h(ResultLine, { key: 'ref-exists', ok: false, text: template(t('wzRefExists'), { ref: saved.ref ?? '' }) }),
+            h('div', { key: 'ref-replace', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => saveNow({ ...extra, overwriteRefs: [saved.ref] }) }, template(t('wzRefReplace'), { ref: saved.ref ?? '' }))),
+          ]
+        }
+        if (saved.step === 'credentials') return [h(ResultLine, { key: 'cred', ok: false, text: template(t(saved.reason === 'no-service' || saved.reason === 'read-only' ? 'wzCredNoService' : 'wzFailed'), { ref: saved.ref ?? '', error: saved.error ?? '' }) })]
+        return [h(ResultLine, { key: 'save-err', ok: false, text: wizardError(t, saved) })]
+      }
+      const selfTestLines = (result) => {
+        const lines = []
+        if (result?.steps?.length) {
+          lines.push(h('div', { key: 'steps', className: 'mem0-wz-list' }, result.steps.map((item) =>
+            h('div', { key: item.step, className: item.ok ? 'mem0-wz-ok' : 'mem0-error' }, `${item.ok ? '✓' : '✗'} ${stepLabel(item.step, item)}${item.error ? `: ${item.error}` : ''}`),
+          )))
+        }
+        if (!result) return lines
+        if (result.ok) lines.push(h(ResultLine, { key: 'ok', ok: true, text: t('wzSelfTestOk') }))
+        else if (result.failure?.reason) lines.push(h(ResultLine, { key: 'err', ok: false, text: `${result.component === 'llm' ? t('wzStepLlm') : t('wzStepEmbedder')}: ${failureText(t, result.failure)}` }))
+        else if (!result.steps?.length || result.step === 'store') lines.push(h(ResultLine, { key: 'err', ok: false, text: result.location ? storeCheckText(t, result.location) : result.authFailed || result.probe?.authFailed ? t('wzAuthFailed') : wizardError(t, result) }))
+        if (result.code === 'EMBEDDER_MISMATCH') lines.push(h('p', { key: 'mismatch', className: 'mem0-hint' }, t('wzMismatchGoBack')))
+        return lines
+      }
+
+      // Step 4 after a model change (4a-4c): old → new model, the self-test,
+      // then one button that saves and recomputes the vectors (the click is
+      // the confirmation; a backup is made first). Never the old model.
+      const migrateStep4 = () => {
+        const result = results.selftest
+        const saved = results.save
+        const count = migrate.count
+        const from = results.embedder?.storeMismatch
+        const to = { model: draft.embedder.model, dims: results.embedder?.dims }
+        const body = [
+          h('p', { key: 'hint', className: 'mem0-hint' }, template(t('wzMigrateStepHint'), { count })),
+          state.shadowed?.length ? h('p', { key: 'shadowed', className: 'mem0-error' }, template(t('wzShadowed'), { fields: state.shadowed.join(', ') })) : null,
+          h(ModelChangeLine, { key: 'change', t, from, to }),
+        ]
+        if (saved?.ok && !saved.running) {
+          body.push(h(ResultLine, { key: 'migrated', ok: true, text: template(t('wzMigrateDone'), { count: saved.reembedded || count }) }))
+          body.push(h(WizardDetails, {
+            key: 'done-details',
+            label: t('wzDetails'),
+            rows: [
+              saved.backupPath ? [t('wzDetailBackup'), saved.backupPath] : null,
+              [t('wzDetailModel'), `${to.model}${to.dims ? ` · ${to.dims}` : ''}`],
+              saved.written?.path ? [t('wzDetailSaved'), `${saved.written.path}${saved.written.backup ? template(t('wzBackup'), { backup: saved.written.backup }) : ''}`] : null,
+            ].filter(Boolean),
+          }))
+          if (saved.written?.backupHasKeys) body.push(h('p', { key: 'backup-keys', className: 'mem0-hint' }, template(t('wzBackupHasKeys'), { backup: saved.written.backup ?? '' })))
+          return body
+        }
+        if (saved?.running) {
+          const done = Number(saved.progress?.done ?? 0)
+          const total = Number(saved.progress?.total ?? count) || count
+          body.push(h('div', { key: 'progress', className: 'mem0-wz-result', 'data-ok': 'true', role: 'status', 'aria-live': 'polite' },
+            h('p', { className: 'mem0-wz-result-line' }, template(t('wzMigrateProgress'), { done, total })),
+            h('div', { className: 'mem0-wz-progress' }, h('i', { style: { width: `${Math.min(100, Math.round((done / Math.max(1, total)) * 100))}%` } })),
+          ))
+          const retryLine = reembedRetryText(t, saved.progress)
+          if (retryLine) body.push(h('p', { key: 'saving-retry', className: 'mem0-hint' }, retryLine))
+          body.push(h('div', { key: 'cancel', className: 'mem0-wz-row' }, cancelButton(saved, 'cancel-save')))
+          return body
+        }
+        body.push(...selfTestLines(result))
+        body.push(h('div', { key: 'actions', className: 'mem0-wz-row' },
+          h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => void runSelfTest() }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
+          h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy) || !result?.ok, onClick: () => saveNow({ confirmReembed: true }) }, busy === 'save' ? t('wzSaving') : template(t('wzSaveMigrate'), { count })),
+        ))
+        if (saved && !saved.ok) body.push(...savedErrorLines(saved, { confirmReembed: true }))
+        body.push(h(WizardDetails, {
+          key: 'details',
+          label: t('wzDetails'),
+          rows: [[t('wzDetailSelfTest'), template(t('wzSelfTestHint'), { user: state.selftestUserId })], [t('wzDetailMigrate'), t('wzDetailMigrateText')]],
+        }))
+        return body
+      }
+
       const selfTestStep = () => {
+        if (migrate) return migrateStep4()
         const result = results.selftest
         const saved = results.save
         const body = [
@@ -7337,15 +7753,8 @@ window.__ModuleLoader__.load({
             if (saved.reembedded > 0) body.push(h(ResultLine, { key: 'reembedded', ok: true, text: template(t('wzReembedDone'), { count: saved.reembedded }) }))
             if (saved.reembedded > 0 && saved.backupPath) body.push(h('p', { key: 'reembed-backup', className: 'mem0-hint' }, template(t('wzReembedBackup'), { path: saved.backupPath })))
             if (saved.written?.backupHasKeys) body.push(h('p', { key: 'backup-keys', className: 'mem0-hint' }, template(t('wzBackupHasKeys'), { backup: saved.written.backup ?? '' })))
-          } else if (saved.code === 'REF_EXISTS') {
-            body.push(
-              h(ResultLine, { key: 'ref-exists', ok: false, text: template(t('wzRefExists'), { ref: saved.ref ?? '' }) }),
-              h('div', { key: 'ref-replace', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => saveNow({ overwriteRefs: [saved.ref] }) }, template(t('wzRefReplace'), { ref: saved.ref ?? '' }))),
-            )
-          } else if (saved.step === 'credentials') {
-            body.push(h(ResultLine, { key: 'cred', ok: false, text: template(t(saved.reason === 'no-service' || saved.reason === 'read-only' ? 'wzCredNoService' : 'wzFailed'), { ref: saved.ref ?? '', error: saved.error ?? '' }) }))
           } else {
-            body.push(h(ResultLine, { key: 'save-err', ok: false, text: wizardError(t, saved) }))
+            body.push(...savedErrorLines(saved))
           }
         }
         return body
@@ -7434,7 +7843,6 @@ window.__ModuleLoader__.load({
       }
 
       const content = { embedder: embedderStep, llm: llmStep, store: storeStep, selftest: selfTestStep, migrate: migrateStep }[step]()
-      const labels = { embedder: 'wzStepEmbedder', llm: 'wzStepLlm', store: 'wzStepStore', selftest: 'wzStepSelfTest', migrate: 'wzStepMigrate' }
       return h(
         'div',
         { className: 'mem0-card mem0-section mem0-wz', ref: rootRef },
@@ -7445,8 +7853,8 @@ window.__ModuleLoader__.load({
         state.appliedSetup ? h(AppliedSetupBanner, { t, applied: state.appliedSetup, onDismiss: (at) => void dismissApplied(at) }) : null,
         results.draftRefreshed ? h('p', { className: 'mem0-hint', role: 'status' }, t('asstDraftRefreshed')) : null,
         h('p', { className: 'mem0-hint' }, t('wzIntro')),
-        h('div', { className: 'mem0-wz-steps' }, steps.map((name, i) =>
-          h('button', { key: name, type: 'button', className: 'mem0-wz-step', 'data-active': name === step ? 'true' : 'false', onClick: () => goTo(name) }, `${i + 1}. ${t(labels[name])}`),
+        h('div', { className: 'mem0-wz-steps' }, wizardStepLabels(t, steps, migrate).map(({ name, label }) =>
+          h('button', { key: name, type: 'button', className: 'mem0-wz-step', 'data-active': name === step ? 'true' : 'false', onClick: () => goTo(name) }, label),
         )),
         h('div', { className: 'mem0-grid' }, content),
         llmUntested && untestedWarned ? h('p', { className: 'mem0-wz-untested', role: 'alert' }, t('wzLlmUntested')) : null,
@@ -9929,6 +10337,33 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** How many memories the Qdrant import brought in (status `store.migration`), or null. Pure. */
+    function qdrantImported(data) {
+      const value = data?.store?.migration?.imported ?? (Array.isArray(data?.upgradeNotices) ? data.upgradeNotices.find((notice) => notice?.code === 'qdrantMigrated')?.imported : undefined)
+      return Number.isInteger(value) ? value : null
+    }
+
+    /**
+     * 5c: the Qdrant import after it was done once, folded away in the local
+     * card. Opening it asks whether Qdrant still runs (it is never hidden;
+     * "Qdrant not running" when it does not answer).
+     */
+    function QdrantImportFold({ t, imported, onImport, check }) {
+      const [running, setRunning] = useState(undefined)
+      const onToggle = (event) => {
+        if (!event?.currentTarget?.open || running !== undefined || !check) return
+        void check().then((value) => setRunning(value))
+      }
+      const title = template(t('qdrantFoldTitle'), { count: imported ?? '?' })
+      return h('details', { className: 'mem0-qdrant-fold', onToggle },
+        h('summary', null, running === false ? `${title} · ${t('qdrantNotRunning')}` : title),
+        h('div', { className: 'mem0-qdrant-body' },
+          h('p', { className: 'mem0-hint' }, t('qdrantAgainHint')),
+          h('div', null, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: onImport }, t('qdrantAgain'))),
+        ),
+      )
+    }
+
     function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
@@ -9992,15 +10427,19 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'mem0-actions' },
                 local.wizardOpen ? null : h('button', { type: 'button', className: 'mem0-primary mem0-sm', onClick: local.openWizard }, t('wzOpen')),
-                local.openReembed
-                  ? h(
-                      'button',
-                      { type: 'button', className: isEmbedderMismatch(data) ? 'mem0-primary mem0-sm' : 'mem0-secondary mem0-sm', onClick: local.openReembed },
-                      isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedOpen'),
-                    )
-                  : null,
+                local.openReembed && local.pendingModel
+                  ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: local.goWizardMigrate }, t('reembedGoWizard'))
+                  : local.openReembed
+                    ? h(
+                        'button',
+                        { type: 'button', className: isEmbedderMismatch(data) ? 'mem0-primary mem0-sm' : 'mem0-secondary mem0-sm', onClick: local.openReembed },
+                        isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedOpen'),
+                      )
+                    : null,
                 h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => local.copyPath(path) }, local.copied ? t('pathCopied') : t('copyPath')),
               ),
+              local.openReembed && local.pendingModel ? h('p', { className: 'mem0-hint' }, t('reembedGoWizardHint')) : null,
+              migration === 'done' && local.importAgain ? h(QdrantImportFold, { t, imported: qdrantImported(data), onImport: local.importAgain, check: local.qdrantAlive }) : null,
             )
           : null,
         local.wizard,
@@ -10116,6 +10555,10 @@ window.__ModuleLoader__.load({
       // Local setup wizard, and the prompt shown when switching to the local
       // backend while it is not set up yet.
       const [wizardOpen, setWizardOpen] = useState(false)
+      // An unsaved new embedding model in the wizard (4d), and a request for
+      // the wizard to go to a step (from the Maintenance tab).
+      const [wizardPending, setWizardPending] = useState(null)
+      const [wizardJump, setWizardJump] = useState(null)
       const [switchPrompt, setSwitchPrompt] = useState(null)
       const [pathCopied, setPathCopied] = useState(false)
       // Where to scroll after the next render (banner buttons, jumps).
@@ -11368,10 +11811,14 @@ window.__ModuleLoader__.load({
               backend: initial?.backend,
               onClose: () => {
                 setWizardOpen(false)
+                setWizardPending(null)
+                setWizardJump(null)
                 void refreshStatus({ translate: false })
               },
               onEnable: enableLocal,
               onAppliedChange: () => void refreshStatus({ translate: false }),
+              onPendingModel: setWizardPending,
+              jump: wizardJump,
             }),
           )
         : null
@@ -11451,7 +11898,32 @@ window.__ModuleLoader__.load({
             showSessionState(state)
             setScrollTarget('mem0-library')
           },
-          local: { openWizard, openReembed: () => void openReembed(), wizardOpen, wizard, copyPath: (path) => void copyPath(path), copied: pathCopied },
+          local: {
+            openWizard,
+            openReembed: () => void openReembed(),
+            wizardOpen,
+            wizard,
+            copyPath: (path) => void copyPath(path),
+            copied: pathCopied,
+            // 4d: the wizard holds an unsaved new model: save and migrate there.
+            pendingModel: wizardOpen ? wizardPending : null,
+            goWizardMigrate: () => {
+              openWizard()
+              setWizardJump({ step: 'selftest', n: Date.now() })
+            },
+            importAgain: () => {
+              openWizard()
+              setWizardJump({ step: 'migrate', again: true, n: Date.now() })
+            },
+            qdrantAlive: async () => {
+              try {
+                const res = await fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'qdrantAlive' }) })
+                return res?.ok ? res.running === true : null
+              } catch {
+                return null
+              }
+            },
+          },
         })
       } else if (tab === 'diagnostics') {
         body = h(DiagnosticsTab, { t, data, status, diagnostics: diagnosticsView, diagnose, onOpenReembed: () => void openReembed(), onDeleteFailure: (failure) => void deleteFailure(failure), onClearFailures: () => void clearFailures() })
@@ -11558,6 +12030,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
   },
 })

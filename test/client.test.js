@@ -235,7 +235,7 @@ test('setup wizard: texts without Python or Hermes, store and switch helpers', (
   assert.equal(local.embedder.apiKeyRef, '', 'a local server gets no credential name')
   assert.equal(local.embedder.mode, undefined)
   assert.equal(llmAdvice(tz, ['raise-max-tokens']).length, 1)
-  assert.match(migrationText(tz, { imported: 50, vectors: 'copied', skippedExisting: 0, skippedEmpty: 0 }), /已迁移 50 条.*旧数据仍在 Qdrant/)
+  assert.match(migrationText(tz, { imported: 50, vectors: 'copied', skippedExisting: 0, skippedEmpty: 0 }), /已导入 50 条.*旧数据仍在 Qdrant/)
 })
 
 test('setup wizard: a stored key only for its own server; errors in the page language', () => {
@@ -247,7 +247,7 @@ test('setup wizard: a stored key only for its own server; errors in the page lan
   assert.equal(storedKeyApplies(state, 'embedder', { provider: 'openai', baseUrl: 'https://api.openai.com/v1', apiKeyRef: 'OTHER' }), false)
   const tz = (key) => zh[key] ?? key
   const te = (key) => en[key] ?? key
-  assert.equal(wizardError(tz, { code: 'ALREADY_MIGRATED', error: 'this store was migrated already' }), '这个记忆文件已经从 Qdrant 迁移过一次。 (this store was migrated already)')
+  assert.equal(wizardError(tz, { code: 'ALREADY_MIGRATED', error: 'this store was migrated already' }), '这个记忆文件已经从 Qdrant 导入过一次。 (this store was migrated already)')
   assert.match(wizardError(tz, { code: 'SOMETHING_NEW', error: 'raw' }), /raw/)
   assert.equal(wizardStepName(tz, 'verify'), '核对')
   assert.equal(wizardStepName(te, 'merge'), 'merging')
