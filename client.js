@@ -10822,8 +10822,8 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { className: 'mem0-kind-last' },
-              h('p', { className: last.state === 'failed' ? 'mem0-error' : 'mem0-hint' }, `${kindRunLine(t, last)} ${outcomeText(last)}`),
-              last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: last.backup })) : null,
+              h('p', { className: last.state === 'failed' ? 'mem0-error' : 'mem0-hint' }, last.state === 'done' ? kindRunLine(t, last) : `${kindRunLine(t, last)} ${outcomeText(last)}`),
+              last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: String(last.backup).split(/[\\/]/).pop() })) : null,
               last.changed > 0 && !last.revertedAt
                 ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))
                 : null,
