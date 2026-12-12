@@ -22,7 +22,7 @@ const SCOPE = { user_id: USER, agent_id: 'dsh-test' }
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-write-safety-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }))
   return dir
 }
 
@@ -40,33 +40,36 @@ function runNode(source) {
 test('two processes writing one store at the same time lose nothing', async (t) => {
   const filePath = path.join(tempDir(t), 'memory.sqlite')
   const reader = new SqliteStore({ filePath }).open()
-  t.after(() => reader.close())
-  reader.insert([{ id: 'seed', text: 'Seed', hash: 'h-seed', vector: [1, 0, 0], payload: SCOPE, embedModel: 'test-embed' }])
-  assert.equal(reader.searchVectors([1, 0, 0], SCOPE, 5).length, 1)
-  const writer = (name) => `
-    const { SqliteStore } = await import(${JSON.stringify(moduleUrl('lib/store-sqlite.js'))})
-    const store = new SqliteStore({ filePath: ${JSON.stringify(filePath)} }).open()
-    for (let i = 0; i < 120; i += 1) {
-      store.insert([{ id: '${name}-' + i, text: '${name} memory ' + i, hash: 'h-${name}-' + i, vector: [0, 1, i / 120], payload: ${JSON.stringify(SCOPE)}, embedModel: 'test-embed' }])
-      if (i % 3 === 2) store.delete('${name}-' + (i - 1))
-    }
-    store.close()
-  `
-  const results = await Promise.all([runNode(writer('a')), runNode(writer('b'))])
-  for (const result of results) assert.equal(result.code, 0, result.stderr)
-  // 120 written by each, 40 of them deleted again, plus the seed.
-  assert.equal(reader.count({ user_id: USER }), 1 + 2 * 80)
-  const ids = new Set(reader.list({ user_id: USER }, { limit: 1000 }).map((row) => row.id))
-  for (const name of ['a', 'b']) {
-    for (let i = 0; i < 120; i += 1) assert.equal(ids.has(`${name}-${i}`), !(i % 3 === 1 && i < 119), `${name}-${i}`)
-  }
-  // The other process's writes reach this process's vector cache too.
-  assert.equal(reader.searchVectors([0, 1, 0.5], SCOPE, 500).length, 1 + 2 * 80)
-  const db = new DatabaseSync(filePath)
   try {
-    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
+    reader.insert([{ id: 'seed', text: 'Seed', hash: 'h-seed', vector: [1, 0, 0], payload: SCOPE, embedModel: 'test-embed' }])
+    assert.equal(reader.searchVectors([1, 0, 0], SCOPE, 5).length, 1)
+    const writer = (name) => `
+      const { SqliteStore } = await import(${JSON.stringify(moduleUrl('lib/store-sqlite.js'))})
+      const store = new SqliteStore({ filePath: ${JSON.stringify(filePath)} }).open()
+      for (let i = 0; i < 120; i += 1) {
+        store.insert([{ id: '${name}-' + i, text: '${name} memory ' + i, hash: 'h-${name}-' + i, vector: [0, 1, i / 120], payload: ${JSON.stringify(SCOPE)}, embedModel: 'test-embed' }])
+        if (i % 3 === 2) store.delete('${name}-' + (i - 1))
+      }
+      store.close()
+    `
+    const results = await Promise.all([runNode(writer('a')), runNode(writer('b'))])
+    for (const result of results) assert.equal(result.code, 0, result.stderr)
+    // 120 written by each, 40 of them deleted again, plus the seed.
+    assert.equal(reader.count({ user_id: USER }), 1 + 2 * 80)
+    const ids = new Set(reader.list({ user_id: USER }, { limit: 1000 }).map((row) => row.id))
+    for (const name of ['a', 'b']) {
+      for (let i = 0; i < 120; i += 1) assert.equal(ids.has(`${name}-${i}`), !(i % 3 === 1 && i < 119), `${name}-${i}`)
+    }
+    // The other process's writes reach this process's vector cache too.
+    assert.equal(reader.searchVectors([0, 1, 0.5], SCOPE, 500).length, 1 + 2 * 80)
+    const db = new DatabaseSync(filePath)
+    try {
+      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok')
+    } finally {
+      db.close()
+    }
   } finally {
-    db.close()
+    reader.close()
   }
 })
 
@@ -151,25 +154,28 @@ test('store snapshots are private from the start and only the newest are kept', 
   const dir = tempDir(t)
   const filePath = path.join(dir, 'memory.sqlite')
   const store = new SqliteStore({ filePath }).open()
-  t.after(() => store.close())
-  store.insert([{ id: 's1', text: 'Snapshot me', hash: 'h-s1', vector: [1, 0, 0], payload: SCOPE, embedModel: 'test-embed' }])
-  fs.writeFileSync(`${filePath}.bak-before-upgrade`, 'kept: not a snapshot name')
-  const made = []
-  for (let i = 0; i < SNAPSHOTS_KEPT + 2; i += 1) {
-    made.push(store.backupSnapshot().path)
-    const at = new Date(Date.now() - (10 - i) * 1000)
-    fs.utimesSync(made.at(-1), at, at)
-  }
-  const left = fs.readdirSync(dir).filter((name) => /^memory\.sqlite\.bak-\d{8}T\d{6}Z/.test(name)).map((name) => path.join(dir, name)).sort()
-  assert.deepEqual(left, made.slice(-SNAPSHOTS_KEPT).sort())
-  assert.ok(fs.existsSync(`${filePath}.bak-before-upgrade`))
-  const copy = new DatabaseSync(left[0])
   try {
-    assert.equal(copy.prepare('SELECT text FROM memories').get().text, 'Snapshot me')
+    store.insert([{ id: 's1', text: 'Snapshot me', hash: 'h-s1', vector: [1, 0, 0], payload: SCOPE, embedModel: 'test-embed' }])
+    fs.writeFileSync(`${filePath}.bak-before-upgrade`, 'kept: not a snapshot name')
+    const made = []
+    for (let i = 0; i < SNAPSHOTS_KEPT + 2; i += 1) {
+      made.push(store.backupSnapshot().path)
+      const at = new Date(Date.now() - (10 - i) * 1000)
+      fs.utimesSync(made.at(-1), at, at)
+    }
+    const left = fs.readdirSync(dir).filter((name) => /^memory\.sqlite\.bak-\d{8}T\d{6}Z/.test(name)).map((name) => path.join(dir, name)).sort()
+    assert.deepEqual(left, made.slice(-SNAPSHOTS_KEPT).sort())
+    assert.ok(fs.existsSync(`${filePath}.bak-before-upgrade`))
+    const copy = new DatabaseSync(left[0])
+    try {
+      assert.equal(copy.prepare('SELECT text FROM memories').get().text, 'Snapshot me')
+    } finally {
+      copy.close()
+    }
+    if (process.platform !== 'win32') {
+      for (const file of left) assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+    }
   } finally {
-    copy.close()
-  }
-  if (process.platform !== 'win32') {
-    for (const file of left) assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+    store.close()
   }
 })
