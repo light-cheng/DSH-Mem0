@@ -309,7 +309,7 @@ config:
 2. **抽取 LLM。** 填地址、模型和 key；用 Mem0 的 prompt 和一段固定示例试抽一次，并给出 `max_tokens`（推理模型至少 8000）和 `reasoning_effort` 的建议。
 3. **记忆文件。** 只显示，不用选：默认是 `~/.dsh/mem0/memory.sqlite`，要改在「高级」里改。检查能写入，且不在网络盘（Windows 的 UNC 路径和映射盘、macOS `/Volumes` 下的 SMB/NFS/AFP 共享、Linux 的网络文件系统）或同步目录（iCloud、OneDrive、Dropbox、Google Drive 等）上，这些位置会损坏 SQLite 文件。判断不出类型的卷需要你确认。
 4. **自测并保存。** 用测试用户 `dsh-mem0-wizard-selftest` 写入一条探针记忆，检索到它，再删掉，并确认这个用户没有残留。通过后才把 key 存进 DSH 凭据库（默认名 `DSH_MEM0_EMBEDDER_API_KEY`、`DSH_MEM0_LLM_API_KEY`），写入 `oss.json` 的 `dsh_mem0` 段（原文件备份为 `oss.json.bak-<时间>`，只保留最新 5 份），并启用本地后端。失败时什么都不改。你选择移走的明文 key 会从 `oss` 段删除；备份文件里仍有，确认一切正常后请删掉备份。
-5. **从旧版迁移记忆**（只针对旧版用户，见下文）。
+5. **从旧版 Qdrant 导入**（只在找到旧版 Qdrant 配置、且还没导入过时出现，见下文）。
 
 向导只探测 `127.0.0.1`；你手动填的地址只在点「测试」时才连接。已存的 key 只发给保存时的那个服务：换了服务商或地址，要重新填 key。向导只读写自己的凭据名或当前配置正在用的那个，要替换别的 key 会先问你。记忆文件里的向量来自另一个 embedding 时，自测改用临时文件，保存时先重算向量；在这之前当前配置照常运行。
 
@@ -385,9 +385,9 @@ config:
 
 ![独立向量迁移摘要确认弹窗](assets/screenshots/16-vector-migration.png)
 
-在配置向导里保存另一个 embedding 模型时，也会先这样确认：弹窗显示旧模型和新模型及各自的维度；「取消」不改配置也不动记忆库，确认后先备份、再重算。
+在配置向导里只改 embedding 模型时，「测试」通过后点「保存并迁移 N 条记忆」直接到第 4 步：第 2、3 步沿用现有设置；第 4 步显示旧模型和新模型及各自的维度并跑自测，点第 4 步的「保存并迁移」才先备份、再保存并重算，过程有进度。点这个按钮之前什么都不保存。
 
-![配置向导：保存新的 embedding 模型前先确认重算向量](assets/screenshots/23-embedder-confirm.png)
+![配置向导第 4 步：新旧 embedding 模型、自测通过、保存并迁移](assets/screenshots/23-embedder-confirm.png)
 
 **抽取失败。** 回复被截断（`finish_reason=length`）时，这次保存会用加倍的输出上限（最多 65536）重试一次。回复不是 JSON 或为空时重试一次；模型拒答不重试。抽取失败会把 `finish_reason`、输出上限和 token 数记进失败历史和「记忆活动」卡片（只有数字，不含文本）。抽取失败不计入熔断：LLM 已经回答了，暂停记忆也没用。
 
@@ -408,14 +408,14 @@ config:
 - profile 目录里有比上次正常运行更新的 `cordis.patch.yml.bak-*` 时，提示里会写出这个文件名，并给出「从备份恢复 dsh-mem0 设置」按钮。它只读备份里 dsh-mem0 那一条，通过 DSH 的设置 API 写回，别的条目一律不碰；备份里的 API Key 不会复制回来（需要重新填）。备份里的宿主设置和其他插件的设置要你手动复制回 `cordis.patch.yml`。「不再提示」会隐藏这个备份的提示。
 
 <a id="migrating-from-qdrant"></a>
-**从 Python sidecar（0.3.x）升级。** 旧版的 Python sidecar、Qdrant 和旧版回退路径已移除。旧设置（`pythonPath`、`mem0ConfigPath`、`historyDbPath`、`sidecarEnv`）会被忽略，只记一条 debug 日志，不报错，也不会触发「配置疑似被重写」的提示。请用[配置向导](#setup-wizard)重新配置，它的最后一步负责迁移记忆：
+**从 Python sidecar（0.3.x）升级。** 旧版的 Python sidecar、Qdrant 和旧版回退路径已移除。旧设置（`pythonPath`、`mem0ConfigPath`、`historyDbPath`、`sidecarEnv`）会被忽略，只记一条 debug 日志，不报错，也不会触发「配置疑似被重写」的提示。请用[配置向导](#setup-wizard)重新配置，它的最后一步负责导入记忆：
 
 - 从正在运行的 Qdrant **服务端**读取一个 collection（`oss.json` 或 `collectionName` 指定的那个，没有就是 `dsh_mem0`；地址取 `oss.json` 里的值，没有就用 `127.0.0.1:6333`，Windows 上常见 `127.0.0.1:15333`），而且只读你的 `userId` 的记忆。不能选别的 collection，也不列出任何 collection，以 `mem0` 开头的名字一律拒绝。`oss.json` 里的 Qdrant API key 只发给那个 Qdrant。Qdrant 只读不写：里面的数据不改、不删，**也不做备份**。
 - 新旧 embedding 是同一个模型、同样维度，并且你勾选了，就直接拷贝向量；否则用新的 embedding 重新计算。时间戳统一成 UTC（原值保留在 metadata 里）；手动编辑过的记忆摘要会一起带过来。
-- 先全部写进 `memory.sqlite.importing`，在一个事务里提交，校验（条数和 Qdrant 的 count 对比、抽样读回比对、固定查询的 top-5）通过后，才成为记忆文件或合并进去。`user_id` 存成别的形式（比如数字）的点会单独计数，不迁移。失败时删掉临时文件并写明失败在哪一步，记忆文件不变。迁移过一次后，再迁移需要你确认：之后删掉的记忆会被导回来。
+- 先全部写进 `memory.sqlite.importing`，在一个事务里提交，校验（条数和 Qdrant 的 count 对比、抽样读回比对、固定查询的 top-5）通过后，才成为记忆文件或合并进去。`user_id` 存成别的形式（比如数字）的点会单独计数，不导入。失败时删掉临时文件并写明失败在哪一步，记忆文件不变。导入过一次后，这一步不再出现在向导里，入口留在「维护 › 本地配置和迁移」的折叠区「从旧版 Qdrant 导入」（Qdrant 没运行时会标出来）；再次导入需要你确认：之后删掉的记忆会被导回来。
 - 以前用过本地后端、但 `oss.json` 里没有 Qdrant 配置（旧版可能从别处读取配置）时，向导也会提示这一步，地址用默认值。
-- 迁移之后插件不再连接 Qdrant。旧数据仍在 Qdrant，不再使用；确认没问题后可以自行删除，或停掉 Qdrant 服务。
-- Qdrant 起不来？见 [Windows 排障](#windows-troubleshooting)。也可以跳过迁移、从空库开始，旧记忆留在 Qdrant，以后还能再迁。嵌入式 Qdrant（配置里是 `path` 而不是服务端）读不了，请启动服务端或跳过。
+- 导入之后插件不再连接 Qdrant。旧数据仍在 Qdrant，不再使用；确认没问题后可以自行删除，或停掉 Qdrant 服务。
+- Qdrant 起不来？见 [Windows 排障](#windows-troubleshooting)。也可以跳过导入、从空库开始，旧记忆留在 Qdrant，以后还能再导入。嵌入式 Qdrant（配置里是 `path` 而不是服务端）读不了，请启动服务端或跳过。
 
 迁移前后可以自己核对点数（只读）。macOS / Linux：
 
