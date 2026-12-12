@@ -1091,6 +1091,13 @@ window.__ModuleLoader__.load({
       kmModeCustom: 'Custom endpoint',
       kmInUse: 'In use: {name} ({source})',
       kmInUseRules: 'In use: keyword rules (no model available)',
+      kmInUseSlate: 'In use: Slate decision model: {name}',
+      kmGroupDecision: 'Decision models',
+      kmGroupChat: 'Chat models',
+      kmItemSlate: 'from Slate',
+      kmItemDsh: 'from DSH',
+      kmSlateGone: "Slate's decision model is no longer available; Auto is used.",
+      kmSlateOption: 'Slate decision model',
       kmSrcDecision: 'decision model',
       kmSrcExtraction: 'extraction model',
       kmSrcDsh: 'DSH current model',
@@ -2330,6 +2337,13 @@ window.__ModuleLoader__.load({
       kmModeCustom: '自定义端点',
       kmInUse: '当前使用：{name}（{source}）',
       kmInUseRules: '当前使用：关键词规则（没有可用的模型）',
+      kmInUseSlate: '当前使用：Slate 决策模型：{name}',
+      kmGroupDecision: '决策模型',
+      kmGroupChat: '对话模型',
+      kmItemSlate: '来自 Slate',
+      kmItemDsh: '来自 DSH',
+      kmSlateGone: 'Slate 的决策模型已不可用，已改用「自动」。',
+      kmSlateOption: 'Slate 决策模型',
       kmSrcDecision: '决策模型',
       kmSrcExtraction: '抽取模型',
       kmSrcDsh: 'DSH 当前模型',
@@ -10644,8 +10658,16 @@ window.__ModuleLoader__.load({
     function kindModelLine(t, info) {
       if (!info) return ''
       if (info.source === 'rules') return t('kmInUseRules')
+      if (info.source === 'slate-custom') return template(t('kmInUseSlate'), { name: info.label || '—' })
       const source = { 'slate-decision': 'kmSrcDecision', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
       return template(t('kmInUse'), { name: info.label || '—', source: source ? t(source) : info.source })
+    }
+
+    /** One line of the "Decision models" group: the model and where it comes from. Pure. */
+    function decisionOptionLabel(t, model) {
+      const origin = model.source === 'slate' ? t('kmItemSlate') : t('kmItemDsh')
+      const name = model.source === 'slate' ? model.model : model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`
+      return `${name} · ${origin}`
     }
 
     /** The settings card for the type model: Auto, a chosen model, or a custom endpoint. */
@@ -10655,6 +10677,7 @@ window.__ModuleLoader__.load({
       const [keyState, setKeyState] = useState({ phase: 'idle', text: '' })
       const info = kind.data?.info ?? null
       const models = Array.isArray(kind.data?.models) ? kind.data.models : []
+      const decisionModels = Array.isArray(kind.data?.decisionModels) ? kind.data.decisionModels : []
       const mode = draft.kindModelMode
       const refName = draft.kindApiKeyRef || kind.data?.keyRef || 'DSH_MEM0_KIND_API_KEY'
       const saveKey = async () => {
@@ -10670,7 +10693,7 @@ window.__ModuleLoader__.load({
         }
       }
       const selection = draft.kindModelSelection
-      const selectionListed = !selection || models.some((model) => model.value === selection)
+      const selectionListed = !selection || models.some((model) => model.value === selection) || decisionModels.some((model) => model.value === selection)
       const savedMode = info?.mode
       return h(
         Card,
@@ -10691,8 +10714,22 @@ window.__ModuleLoader__.load({
                 'select',
                 { className: 'mem0-select', value: selection || '', onChange: (event) => setField('kindModelSelection', event.target.value) },
                 h('option', { value: '' }, t('kmSelectPlaceholder')),
-                !selectionListed ? h('option', { key: selection, value: selection }, selection.replace('::', ' / ')) : null,
-                models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
+                !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('::', ' / ')) : null,
+                decisionModels.length > 0
+                  ? h(
+                      'optgroup',
+                      { key: 'decision', label: t('kmGroupDecision') },
+                      decisionModels.map((model) => h('option', { key: model.value, value: model.value }, decisionOptionLabel(t, model))),
+                    )
+                  : null,
+                models.length > 0 && decisionModels.length > 0
+                  ? h(
+                      'optgroup',
+                      { key: 'chat', label: t('kmGroupChat') },
+                      models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
+                    )
+                  : null,
+                decisionModels.length > 0 ? null : models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
               ),
             )
           : null,
@@ -10723,6 +10760,7 @@ window.__ModuleLoader__.load({
               { className: 'mem0-hint', role: 'status' },
               kindModelLine(t, info),
               info.note === 'selected-missing' ? ` · ${t('kmSelectMissing')}` : '',
+              info.note === 'slate-unavailable' ? ` · ${t('kmSlateGone')}` : '',
               info.note === 'custom-incomplete' ? ` · ${t('kmCustomIncomplete')}` : '',
             )
           : null,
@@ -12623,6 +12661,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, kindRunLine, KindModelCard, KindBackfillCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, KindModelCard, KindBackfillCard } }
   },
 })
