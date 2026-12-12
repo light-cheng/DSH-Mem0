@@ -165,6 +165,12 @@ test('2b: "Enter the key again" focuses the key field and highlights it; 2c: the
   assert.match(source, /id: `mem0-wz-\$\{component\}-key`/)
   assert.match(source, /document\.getElementById\('mem0-wz-embedder-key'\)\?\.focus\(\)/)
   assert.match(source, /\.mem0-input\.mem0-input-attn\{/)
+  // A 401/403 marks the key field as soon as the result shows; other results do not.
+  assert.equal(client.keyAttentionFor(failed({ reason: 'auth', status: 401 })), true)
+  assert.equal(client.keyAttentionFor(failed({ reason: 'auth', status: 403 })), true)
+  assert.equal(client.keyAttentionFor(failed({ reason: 'http', status: 400, detail: PROTOCOL_DETAIL })), false)
+  assert.equal(client.keyAttentionFor({ ok: true, dims: 3072 }), false)
+  assert.equal(client.keyAttentionFor(null), false)
 })
 
 test('Save and migrate: jumps to step 4 when only the embedding model changed, else only a reminder (6a, 6b)', () => {
