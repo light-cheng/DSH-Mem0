@@ -12,7 +12,7 @@ import { resolveConfig, RETIRED_KEY_FIELDS } from '../lib/config.js'
 import { MIRROR_FIELDS, mirrorBlock, mirrorSavedSettings, writeSettingsCopy } from '../lib/config-mirror.js'
 import { ConfigGuard, describeConfigWarning } from '../lib/config-guard.js'
 import { findPatchBackups, mem0EntryOf, parseYaml, readMem0Entry } from '../lib/patch-backup.js'
-import { handleBackupHandled, handleSettingsSaved, readBackupForRestore, restorableSettings } from '../lib/settings-routes.js'
+import { handleBackupHandled, handleSettingsSaved, readBackupForRestore } from '../lib/settings-routes.js'
 import { isSettingsCopyOnly, ossFallbacks } from '../lib/oss-config.js'
 import { diagnosticLines } from '../lib/diagnostics.js'
 

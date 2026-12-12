@@ -560,9 +560,9 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 |---|---|
 | `mem0_search` | 语义搜索，返回 `[mem0:<id>]` 和相关度 |
 | `mem0_add` | 原样存储一条持久事实（`infer:false`） |
-| `mem0_get` | 按 id 读取，或按配置用户列出；会校验归属 |
-| `mem0_update` | 按 id 更新文本；会校验归属 |
-| `mem0_delete` | 按 id 删除单条；不提供批量删除/reset |
+| `mem0_get` | 按 id 读取，或按配置用户列出；会校验归属。开启项目分区时与 `mem0_search` 一致，只读全局、本项目和本会话；`scope: "all"` 可读其他项目（只读） |
+| `mem0_update` | 按 id 更新文本；会校验归属；只能改全局、本项目和本会话的记忆 |
+| `mem0_delete` | 按 id 删除单条；不提供批量删除/reset；只能删全局、本项目和本会话的记忆 |
 | `mem0_pin` | 置顶或取消置顶一条记忆（本地与自建 server 后端）；巡检不会删除或合并置顶的记忆 |
 | `mem0_status` | 检查后端连接和存储状态 |
 | `mem0_apply_setup` | 供 AI 安装/搭建会话写入 Mem0 配置：支持 `kind: "embedder"`（本地 embedding 服务）与 `kind: "server"`（自建 Mem0 REST Server）。必须携带发起会话时生成的一次性 `setupToken`（30 分钟有效、仅可使用一次；无有效令牌时对模型不可见）。写入前先跑向导自测（`embedder`）或只测不存的 Server 探测（`server`）；`server` 遇到需要 key 时不保存而暂存非敏感地址供用户回设置页补填；**拒绝接受任何 API key / 密钥 / JWT 字段**（key 请用户到 Mem0 设置页填写） |
