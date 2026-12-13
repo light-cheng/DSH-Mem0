@@ -123,7 +123,7 @@ test('P1: a saved cloud key is not sent to another address on this computer; an 
 
 // ---- #105 P2: where a session's tests may go -------------------------------------------------------------------------
 
-test('P2: only the saved service, a preset, the page\'s address or a local model service; no redirect is followed', async () => {
+test('P2: only the saved service, a preset, or a loopback address confirmed on the page; no redirect is followed', async () => {
   for (const baseUrl of ['http://169.254.169.254/latest/meta-data', 'http://10.0.0.5:8080/v1', 'https://elsewhere.example.test/v1', 'http://127.0.0.1:43999/v1']) {
     const refused = await runTest({ baseUrl, model: MODEL })
     assert.equal(refused.calls.length, 0, baseUrl)
@@ -132,10 +132,18 @@ test('P2: only the saved service, a preset, the page\'s address or a local model
     const listed = await runTest({ action: 'list', baseUrl })
     assert.equal(listed.calls.length, 0, `list ${baseUrl}`)
   }
-  // The address the page had: allowed for this session only.
-  const page = await runTest({ baseUrl: 'https://elsewhere.example.test/v1', model: MODEL }, { origin: 'https://elsewhere.example.test/v1' })
-  assert.equal(page.calls.length, 1)
-  assert.equal(page.calls[0].auth, null, 'an outside address of the page gets no stored key')
+  // An arbitrary public https address the page had is refused (P2 hardened to loopback-only).
+  const remotePage = await runTest({ baseUrl: 'https://elsewhere.example.test/v1', model: MODEL }, { origin: 'https://elsewhere.example.test/v1' })
+  assert.equal(remotePage.calls.length, 0)
+  assert.equal(remotePage.reads.length, 0)
+  assert.match(remotePage.text, /^拒绝测试：/)
+  // Official preset and page-confirmed loopback are allowed, and receive no stored key of the saved service.
+  const preset = await runTest({ baseUrl: 'https://api.openai.com/v1', model: MODEL })
+  assert.equal(preset.calls.length, 1)
+  assert.equal(preset.calls[0].auth, null)
+  const localPage = await runTest({ baseUrl: 'http://127.0.0.1:43999/v1', model: MODEL }, { origin: 'http://127.0.0.1:43999/v1' })
+  assert.equal(localPage.calls.length, 1)
+  assert.equal(localPage.calls[0].auth, null, 'a page-confirmed loopback address gets no stored cloud key')
   // Allowed targets are requested without following redirects (test and list).
   const saved = await runTest({ baseUrl: `${GATEWAY}/v1`, model: MODEL })
   assert.equal(saved.calls[0].redirect, 'error')
