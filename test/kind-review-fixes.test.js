@@ -123,15 +123,19 @@ test('K1: a run without a configured user does not start', (t) => {
 
 test('K1: runs recorded before the user scoping (no user_id) open and still list', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-old-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const file = path.join(dir, 'memory.sqlite')
+  let store
+  // Close before removing: Windows cannot remove an open database file.
+  t.after(() => {
+    store?.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
   const first = new SqliteStore({ filePath: file }).open()
   first.db.exec('DROP TABLE kind_backfill_runs')
   first.db.exec(`CREATE TABLE kind_backfill_runs (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT, state TEXT NOT NULL, trigger_name TEXT, total INTEGER NOT NULL DEFAULT 0, processed INTEGER NOT NULL DEFAULT 0, changed INTEGER NOT NULL DEFAULT 0, label TEXT, backup TEXT, reverted_at TEXT, reverted_count INTEGER)`)
   first.db.exec("INSERT INTO kind_backfill_runs(run_id, started_at, state) VALUES ('old', '2026-01-01', 'done')")
   first.close()
-  const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  store = new SqliteStore({ filePath: file }).open()
   assert.deepEqual(store.kindRuns(5, { userId: USER }).map((item) => item.runId), ['old'])
   store.startKindRun({ runId: 'new', userId: OTHER })
   assert.deepEqual(store.kindRuns(5, { userId: USER }).map((item) => item.runId), ['old'])
