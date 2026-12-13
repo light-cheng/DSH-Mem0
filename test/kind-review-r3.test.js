@@ -46,7 +46,8 @@ function credentials(initial = {}) {
 // ---------------------------------------------------------------- M1
 
 test('M1: a key typed for an address not saved yet never goes to the saved one (R3-1: stored with its own address)', async () => {
-  const { ctx, writes } = credentials({ DSH_MEM0_KIND_API_KEY: 'key-for-a' })
+  // A has no key yet: one stored by an older version would hold classification until saved again for A (R5-1).
+  const { ctx, writes } = credentials()
   const store = metaStore()
   const runtime = { client: { kindStore: () => store }, config: { userId: USER, kindModelMode: 'custom', kindBaseUrl: 'https://a.example.test/v1', kindModel: 'm', kindApiKeyRef: 'DSH_MEM0_KIND_API_KEY' }, logger: quiet }
   const saved = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'key-for-b', baseUrl: 'https://b.example.test/v1' })

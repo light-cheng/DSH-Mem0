@@ -11003,28 +11003,29 @@ window.__ModuleLoader__.load({
       addressRef.current = addressNow
       const keyNow = useRef(keyValue)
       keyNow.current = keyValue
-      const saveKey = async () => {
+      // `target`: the name and address in force, when the key is saved again for them (A1); otherwise the card's own.
+      const saveKey = async (target = null) => {
         const submitted = keyValue
-        const submittedRef = refName
-        const submittedAddress = addressNow
+        const submittedRef = target ? target.ref : refName
+        const submittedAddress = target ? target.address : addressNow
         setKeyState({ phase: 'saving', key: '', detail: '' })
         try {
           // The address the key is for: the plugin stores the key with it, and sends it only there.
-          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim(), baseUrl: submittedAddress }) })
+          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: submittedRef, value: submitted.trim(), baseUrl: submittedAddress }) })
           if (!outcome?.ok) throw new Error(outcome?.error || '')
           // Only the key that was sent is cleared; one typed while it was being saved stays.
           setKeyValue((current) => (current === submitted ? '' : current))
-          if (refNow.current !== submittedRef) {
+          if (!target && refNow.current !== submittedRef) {
             // The name was changed while saving: the key went under the old name, and the new name is left as typed.
             setKeyState({ phase: 'ok', key: 'kmKeySavedUnder', detail: '', vars: { name: submittedRef } })
-          } else if (addressRef.current !== submittedAddress) {
+          } else if (!target && addressRef.current !== submittedAddress) {
             // The address was changed while saving: the key is for the one it was sent with.
             setKeyState({ phase: 'ok', key: 'kmKeySavedForAddress', detail: '', vars: { address: submittedAddress } })
           } else if (keyNow.current && keyNow.current !== submitted) {
             // Another key was typed meanwhile: "saved" would be read as about that one.
             setKeyState({ phase: 'idle', key: '', detail: '' })
           } else {
-            if (draft.kindApiKeyRef !== submittedRef) setField('kindApiKeyRef', submittedRef)
+            if (!target && draft.kindApiKeyRef !== submittedRef) setField('kindApiKeyRef', submittedRef)
             // Under another name than the one in force: that one keeps its own key meanwhile.
             setKeyState({ phase: 'ok', key: outcome.pending ? (outcome.otherRef ? 'kmKeySavedPendingOther' : 'kmKeySavedPending') : 'kmKeySaved', detail: '', vars: { name: submittedRef } })
           }
@@ -11051,6 +11052,12 @@ window.__ModuleLoader__.load({
       // A1: the key under the kind name must be saved again (stored before keys were tied to addresses); classification
       // waits meanwhile, Auto included. The card says so and offers the key box in every mode.
       const keyMigration = info?.note === 'key-migration' && !unsaved
+      // R5-1: the name and address the prompt names are the ones in force (the saved settings), and a key saved from
+      // it goes to exactly those: an address or name typed in a hidden Custom draft never changes where it goes.
+      const savedText = (value) => (typeof value === 'string' ? value.trim() : '')
+      const migrationTarget = keyMigration
+        ? { ref: savedText(info.custom?.apiKeyRef) || savedText(saved?.kindApiKeyRef) || refName, address: savedText(info.custom?.baseUrl) || savedText(saved?.kindBaseUrl) }
+        : null
       const keyBox = () =>
         h('input', {
           className: 'mem0-input',
@@ -11063,11 +11070,11 @@ window.__ModuleLoader__.load({
             if (event.target.value) dropKeyMessage()
           },
         })
-      const keyActions = () =>
+      const keyActions = (target = null) =>
         h(
           'div',
           { className: 'mem0-actions' },
-          h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving', onClick: () => void saveKey() }, t('kmKeySave')),
+          h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving' || (target && !target.address), onClick: () => void saveKey(target) }, t('kmKeySave')),
           keyText ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved', 'data-testid': 'kind-key-state' }, keyText) : null,
         )
       return h(
@@ -11152,13 +11159,13 @@ window.__ModuleLoader__.load({
               settingControls({ t, names: ['kindApiKeyRef'], draft: { ...draft, backend: 'oss' }, setField }),
             )
           : null,
-        mode === 'custom' ? keyActions() : null,
+        mode === 'custom' ? keyActions(migrationTarget) : null,
         keyMigration
-          ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'note', 'data-testid': 'kind-key-migrate' }, template(t('kmKeyMigrate'), { name: info.custom?.apiKeyRef || refName, address: info.custom?.baseUrl || addressNow }))
+          ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'note', 'data-testid': 'kind-key-migrate' }, template(t('kmKeyMigrate'), { name: migrationTarget.ref, address: migrationTarget.address }))
           : null,
         // Outside "custom" the key box is shown only to save the key again (A1), for the address in force.
         keyMigration && mode !== 'custom' ? h(Field, { label: t('kmCustomKey') }, keyBox()) : null,
-        keyMigration && mode !== 'custom' ? keyActions() : null,
+        keyMigration && mode !== 'custom' ? keyActions(migrationTarget) : null,
         // The settings in force read no key: the one under the name was saved for another address, changed outside
         // the card, or never saved here (R3-1: a key goes only with the address it was saved for).
         mode === 'custom' && !unsaved && !keyMigration && ['other-endpoint', 'changed', 'unbound'].includes(info?.custom?.keyState)
