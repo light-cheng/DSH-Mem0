@@ -12,7 +12,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { SqliteStore } from '../lib/store-sqlite.js'
 import { KindBackfill, pruneKindBackups } from '../lib/kind-backfill.js'
-import { handleKindAction } from '../lib/kind-routes.js'
+import { handleKindAction, kindState } from '../lib/kind-routes.js'
+import { classifyByRules, createKindClassifier, detectDecisionModels, inspectKindModel, parseKindAnswer, refreshRegisteredModels } from '../lib/kind-classifier.js'
+import { MAGPIE_DEFAULT_BASE_URL, classifyWithMagpie, magpieCandidates, parseSystemOneAnswers } from '../lib/magpie-decision.js'
+import { readSlateDecision, resolveSlateDecision } from '../lib/slate-decision.js'
+import { KIND_REGISTRY, createKindRegistry } from '../lib/kind-registry.js'
 import { mergedKindOptions } from '../lib/mem0-recall.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
 
@@ -98,7 +102,7 @@ test('K1: the store\'s batch write and undo skip another user\'s rows even when 
   assert.deepEqual(store.kindRowsOf(['mine', 'theirs'], { userId: USER }).map((item) => item.id), ['mine'])
   store.startKindRun({ runId: 'r1', userId: USER })
   const outcome = store.applyKindBatch('r1', [{ id: 'mine', kind: 'fact', source: 'model', from: null }, { id: 'theirs', kind: 'fact', source: 'model', from: null }], { userId: USER })
-  assert.deepEqual(outcome, { applied: 1, skipped: 1 })
+  assert.deepEqual(outcome, { applied: 1, skipped: 1, appliedIds: ['mine'] })
   assert.equal(row(store, 'theirs').kind, null)
   // A run logged for another user's row (an older build without scoping) is not undone onto it.
   store.db.prepare("UPDATE memories SET kind = 'fact', kind_source = 'model' WHERE id = 'theirs'").run()
@@ -145,6 +149,7 @@ test('K4: a memory whose text changed while the model was asked keeps no kind fr
   })
   const result = await run(backfillOf(store, classifier))
   assert.equal(result.changed, 1)
+  assert.equal(result.classified, 1, 'S14: counted as written, not as planned')
   assert.deepEqual([row(store, 'edited').kind, row(store, 'edited').kind_source], [null, null], 'the edited text is still unclassified')
   assert.equal(row(store, 'kept').kind, 'decision')
 })
@@ -259,4 +264,251 @@ test('S8: pruning keeps files the user named with the same prefix; only run copi
   const removed = pruneKindBackups(file, { keep: 3 }).map((full) => path.basename(full).slice('memory.sqlite.bak-kind-'.length)).sort()
   assert.deepEqual(removed, ['20260101T000001Z', '20260101T000002Z'])
   for (const name of ['mine', 'keep-this-one', '20260101T000006Z.txt']) assert.ok(fs.existsSync(`${file}.bak-kind-${name}`), name)
+})
+
+// ---------------------------------------------------------------- S3
+
+test('S3: a confidence of 0 is 0, and true / 99 / text are no answer; a missing one still stands', () => {
+  const answer = (confidence) => JSON.stringify({ items: [{ id: 'm1', kind: 'decision', ...(confidence === undefined ? {} : { confidence }) }] })
+  assert.deepEqual(parseKindAnswer(answer(0), 1), [null])
+  assert.deepEqual(parseKindAnswer(answer(true), 1), [null])
+  assert.deepEqual(parseKindAnswer(answer(99), 1), [null])
+  assert.deepEqual(parseKindAnswer(answer('high'), 1), [null])
+  assert.deepEqual(parseKindAnswer(answer('0.8'), 1), [{ kind: 'decision' }])
+  assert.deepEqual(parseKindAnswer(answer(undefined), 1), [{ kind: 'decision' }])
+  const options = { minConfidence: 0.5, kinds: KIND_REGISTRY.ids }
+  const body = (extra) => ({ answers: { kind_1: { type: 'choice', choice: 'decision', ...extra } } })
+  assert.deepEqual(parseSystemOneAnswers(body({ confidence: 0, probabilities: { decision: 0.9 } }), 1, options), [null], 'an explicit 0 is not replaced by the probability or 1')
+  assert.deepEqual(parseSystemOneAnswers(body({ confidence: 7 }), 1, options), [null])
+  assert.deepEqual(parseSystemOneAnswers(body({ probabilities: { decision: 0.7 } }), 1, options), [{ kind: 'decision' }])
+  assert.deepEqual(parseSystemOneAnswers(body({}), 1, options), [{ kind: 'decision' }])
+})
+
+// ---------------------------------------------------------------- S5 S6 S7 S11 S14
+
+test('S5: a run that fails before it is recorded (backup) shows its error in the status; a recorded run keeps error and notice', async (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('m1', USER, 'We decided on pnpm')])
+  const real = store.backupSnapshot.bind(store)
+  store.backupSnapshot = () => {
+    throw new Error('disk full')
+  }
+  const backfill = backfillOf(store, classifierOf((items) => items.map(() => ({ kind: 'decision' }))))
+  const failed = await run(backfill)
+  assert.equal(failed.state, 'failed')
+  const status = backfill.status()
+  assert.deepEqual(status.runs, [], 'no run was recorded')
+  assert.equal(status.last.state, 'failed')
+  assert.match(status.last.error, /could not back up.*disk full/)
+  const state = await kindState({ client: {}, config: { userId: USER }, kindBackfill: backfill })
+  assert.equal(state.last.state, 'failed', 'the page gets it (T: start -> backup fails -> GET)')
+
+  store.backupSnapshot = real
+  const failing = classifierOf(() => {
+    throw new Error('model said no')
+  })
+  failing.info = { source: 'magpie-decision', label: 'x' }
+  const second = await run(backfillOf(store, failing))
+  assert.equal(second.state, 'failed')
+  assert.match(store.kindRuns(1, { userId: USER })[0].error, /model said no/)
+})
+
+test('S14: a model switched mid-run (fallback notice) updates the run\'s label; the notice is kept', async (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('m1', USER, 'We decided on pnpm')])
+  const classifier = {
+    info: { source: 'magpie-decision', label: 'decider-1' },
+    async classify(items) {
+      classifier.info = { source: 'extraction', label: 'extract-m' }
+      return { results: items.map(() => ({ kind: 'decision' })), notice: 'Magpie answered 404. Auto\'s next model is used instead.' }
+    },
+  }
+  const result = await run(backfillOf(store, classifier))
+  const recorded = store.kindRuns(1, { userId: USER })[0]
+  assert.equal(recorded.label, 'extraction:extract-m')
+  assert.match(recorded.notice, /Auto's next model/)
+  assert.equal(result.label, 'extract-m')
+})
+
+test('S6: cancelled while the model is set up: no backup, no run record', async (t) => {
+  const { store, dir } = tempStore(t)
+  store.insert([record('m1', USER)])
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => (await gate, classifierOf((items) => items.map(() => ({ kind: 'fact' })))), getUserId: () => USER, logger: quiet })
+  assert.equal(backfill.start().started, true)
+  backfill.cancel()
+  release()
+  const result = await backfill.wait()
+  assert.equal(result.state, 'cancelled')
+  assert.deepEqual(store.kindRuns(5, { userId: USER }), [])
+  assert.deepEqual(fs.readdirSync(dir).filter((name) => name.includes('.bak-')), [], 'no backup was made')
+  assert.equal(row(store, 'm1').kind, null)
+})
+
+test('S7 (T): a rules-only run yields between batches, so a cancel and a status poll get in', async (t) => {
+  const { store } = tempStore(t)
+  store.insert(Array.from({ length: 200 }, (_, index) => record(`m${String(index).padStart(3, '0')}`, USER, 'We decided to use pnpm')))
+  const rules = { info: { source: 'rules', label: '' }, async classify(items) {
+    return { results: items.map((item) => (classifyByRules(item.text) ? { kind: classifyByRules(item.text) } : null)) }
+  } }
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => rules, getUserId: () => USER, logger: quiet, batchSize: 10 })
+  assert.equal(backfill.start().started, true)
+  let polled = null
+  setImmediate(() => {
+    polled = backfill.status().running
+    backfill.cancel()
+  })
+  const result = await backfill.wait()
+  assert.equal(result.state, 'cancelled')
+  assert.ok(polled && polled.state === 'running', 'a poll saw the run going')
+  assert.ok(result.processed < 200, `stopped early (${result.processed})`)
+})
+
+test('S11: close() cancels the run in flight, resolves once it ended, and no run starts after it', async (t) => {
+  const { store } = tempStore(t)
+  store.insert(Array.from({ length: 50 }, (_, index) => record(`m${index}`, USER)))
+  const slow = classifierOf(async (items, { signal } = {}) => {
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    return signal?.aborted ? [] : items.map(() => ({ kind: 'fact' }))
+  })
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => slow, getUserId: () => USER, logger: quiet, batchSize: 5 })
+  backfill.start()
+  await backfill.close()
+  assert.equal(backfill.running, false)
+  assert.equal(backfill.last.state, 'cancelled')
+  assert.deepEqual(backfill.start(), { started: false, reason: 'closed' })
+})
+
+// ---------------------------------------------------------------- S9 S10
+
+test('S9: a chosen model that cannot be used falls back the same way in the classifier as on the page (Magpie probed)', async () => {
+  const magpie = { state: 'models', baseUrl: 'http://127.0.0.1:51873/v1', models: [{ id: 'decider-1', name: 'decider-1' }], resolveKey: async () => '' }
+  let probed = 0
+  const config = { kindModelMode: 'model', kindModelSelection: 'gone::model' }
+  const extraction = { provider: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'extract-m' }
+  const page = inspectKindModel({ config, extraction, magpie })
+  const classifier = await createKindClassifier({ config, extraction, probeMagpie: async () => (probed += 1, magpie), logger: quiet })
+  assert.equal(probed, 1)
+  assert.equal(page.source, 'magpie-decision')
+  assert.deepEqual([classifier.info.source, classifier.info.note], [page.source, page.note])
+  // A chosen model that works is not a reason to probe.
+  await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'm' }, probeMagpie: async () => (probed += 1, magpie), logger: quiet })
+  assert.equal(probed, 1)
+})
+
+test('S10: a registry refresh that lists nothing clears the cached models; the sync scan is not repeated once cached', async () => {
+  let models = [{ id: 'my-decider' }]
+  let syncListings = 0
+  const llm = {
+    listProviders: async () => [{ id: 'p' }],
+    listModels(pid) {
+      syncListings += 1
+      return Promise.resolve(pid === 'p' ? models : [])
+    },
+    stream() {},
+  }
+  await refreshRegisteredModels(llm)
+  assert.equal(detectDecisionModels(llm).primary?.model, 'my-decider')
+  const before = syncListings
+  detectDecisionModels(llm)
+  detectDecisionModels(llm)
+  assert.equal(syncListings, before, 'no thrown-away async listing per scan')
+  models = []
+  await refreshRegisteredModels(llm)
+  assert.equal(detectDecisionModels(llm).detected, false, 'a removed model is no longer chosen')
+})
+
+// ---------------------------------------------------------------- S12 S13
+
+test('S12: an address named twice uses the first key that has a value (Magpie\'s default is not hidden)', async () => {
+  const candidates = magpieCandidates({ embedder: { provider: 'openai', baseUrl: MAGPIE_DEFAULT_BASE_URL, apiKeyRef: '' }, env: {} })
+  const at = candidates.filter((item) => item.baseUrl === MAGPIE_DEFAULT_BASE_URL)
+  assert.equal(at.length, 1)
+  assert.equal(await at[0].resolveKey(), 'magpie')
+  const keyed = magpieCandidates({ embedder: { provider: 'openai', baseUrl: MAGPIE_DEFAULT_BASE_URL, apiKey: 'own-key' }, env: {} })
+  assert.equal(await keyed.find((item) => item.baseUrl === MAGPIE_DEFAULT_BASE_URL).resolveKey(), 'own-key')
+})
+
+test('S12: Slate\'s endpoint left over while Slate is not in custom mode is not Slate\'s model', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-slate-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const yaml = (mode) => `- id: dsh-slate\n  config:\n    learnModelMode: ${mode}\n    learnDecisionBaseUrl: https://decider.example.test/v1\n    learnDecisionModel: my-judge\n    learnDecisionApiKey: sk-test-left-over-0123456789\n`
+  fs.writeFileSync(path.join(dir, 'cordis.patch.yml'), yaml('auto'))
+  assert.equal(readSlateDecision({ profileDir: dir, env: {} }).state, 'unconfigured')
+  return resolveSlateDecision({ profileDir: dir, env: {} }).then((found) => {
+    assert.equal(found, null)
+    fs.writeFileSync(path.join(dir, 'cordis.patch.yml'), yaml('custom'))
+    assert.equal(readSlateDecision({ profileDir: dir, env: {} }).state, 'custom')
+  })
+})
+
+test('S13: saveKey writes Mem0\'s own names and the configured one, but does not overwrite another existing credential', async () => {
+  const stored = new Map([['OPENAI_API_KEY', 'someone-elses-key'], ['MY_KIND_KEY', 'old']])
+  const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (stored.has(ref) ? { value: stored.get(ref), source: 'file' } : undefined), set: async (ref, value) => stored.set(ref, value) } : undefined) }
+  const runtime = { client: {}, config: { userId: USER, kindApiKeyRef: 'MY_KIND_KEY' }, logger: quiet }
+  const refused = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'OPENAI_API_KEY', value: 'new-value' })
+  assert.equal(refused.status, 409)
+  assert.equal(stored.get('OPENAI_API_KEY'), 'someone-elses-key')
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'MY_KIND_KEY', value: 'v2' })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'v3' })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'BRAND_NEW_NAME', value: 'v4' })).body.ok, true)
+})
+
+// ---------------------------------------------------------------- S14
+
+test('S14: set answers 404 for a missing memory, 403 for another user\'s, and says whether anything changed', async () => {
+  const rows = new Map([['m1', { id: 'm1', user_id: USER, kind: 'fact', kind_source: 'manual' }], ['x', { id: 'x', user_id: OTHER }]])
+  const runtime = { config: { userId: USER }, client: { get: async (id) => rows.get(id) ?? null, setKind: async (id, kind) => ({ kind: kind === 'none' ? null : kind, kind_source: kind === null ? null : 'manual' }) } }
+  assert.equal((await handleKindAction(null, runtime, { action: 'set', id: 'gone', kind: 'fact' })).status, 404)
+  assert.equal((await handleKindAction(null, runtime, { action: 'set', id: 'x', kind: 'fact' })).status, 403)
+  assert.equal((await handleKindAction(null, runtime, { action: 'set', id: 'm1', kind: 'fact' })).body.changed, false)
+  assert.equal((await handleKindAction(null, runtime, { action: 'set', id: 'm1', kind: 'decision' })).body.changed, true)
+})
+
+test('S14: the page state answers ok:false (not a thrown request) when the store cannot be read', async () => {
+  const runtime = { client: {}, config: { userId: USER }, kindBackfill: { status() {
+    throw new Error('database is locked')
+  } } }
+  const state = await kindState(runtime)
+  assert.equal(state.ok, false)
+  assert.match(state.error, /locked/)
+})
+
+test('S14: the registry takes each custom kind once and refuses odd ids such as __proto__', () => {
+  const registry = createKindRegistry([{ id: '__proto__', name: 'x' }, { id: 'idea', name: 'Idea' }, { id: 'idea', name: 'Again' }, { id: 'Bad Id' }, { id: 'none' }, { id: 'fact' }])
+  assert.deepEqual(registry.ids.slice(-1), ['idea'])
+  assert.equal(registry.ids.length, KIND_REGISTRY.ids.length + 1)
+  assert.equal(registry.has('__proto__'), false)
+  assert.ok(registry.promptLines().includes('"idea"'))
+})
+
+// ---------------------------------------------------------------- S15
+
+test('S15: a 200 from /systemone that is not an answer fails the batch instead of passing as "no kind"', async () => {
+  const items = [{ id: 'a', text: 'x' }]
+  const options = { baseUrl: 'http://127.0.0.1:51873/v1', model: 'd', items, timeoutMs: 2000, textLimit: 600, minConfidence: 0.5, kinds: KIND_REGISTRY.ids }
+  await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('<html>proxy</html>', { status: 200 }) }), /not readable/)
+  await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('{"ok":true}', { status: 200 }) }), /not readable/)
+})
+
+test('S15: when one of two parallel /systemone requests fails, the other is cancelled (no wait for it)', async () => {
+  const items = Array.from({ length: 16 }, (_, index) => ({ id: `i${index}`, text: `t${index}` }))
+  let siblingAborted = false
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body)
+    if (body.state.memory_1 === 't0') return new Response('{"error":{"message":"boom"}}', { status: 500 })
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        siblingAborted = true
+        reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+      })
+    })
+  }
+  const started = Date.now()
+  await assert.rejects(classifyWithMagpie({ baseUrl: 'http://127.0.0.1:51873/v1', model: 'd', items, timeoutMs: 30_000, textLimit: 600, minConfidence: 0.5, kinds: KIND_REGISTRY.ids, fetchImpl }), /HTTP 500/)
+  assert.equal(siblingAborted, true)
+  assert.ok(Date.now() - started < 5_000)
 })

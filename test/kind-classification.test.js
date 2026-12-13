@@ -220,14 +220,19 @@ test('a custom endpoint classifier posts to /chat/completions with the credentia
     requests.push({ url, headers: init.headers, body: JSON.parse(init.body) })
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ items: [{ id: 'm1', kind: 'problem', confidence: 0.9 }] }) } }], usage: { prompt_tokens: 3, completion_tokens: 2 } }), { status: 200 })
   }
+  // S13: the key comes from DSH credentials; an environment variable of the same name is not sent.
   process.env.KIND_TEST_KEY = 'secret-from-env'
+  const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (ref === 'KIND_TEST_KEY' ? { value: 'secret-from-credentials', source: 'file' } : undefined) } : undefined) }
   try {
-    const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: 'KIND_TEST_KEY' }, services: null, extraction: null, fetchImpl, logger: quiet })
+    const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: ' KIND_TEST_KEY ' }, services: null, extraction: null, ctx, fetchImpl, logger: quiet })
     assert.equal(classifier.info.source, 'custom')
     const out = await classifier.classify([{ id: 'x', text: 'build fails' }])
     assert.deepEqual(out.results, [{ kind: 'problem' }])
     assert.equal(requests[0].url, 'http://127.0.0.1:1/v1/chat/completions')
-    assert.equal(requests[0].headers.authorization, 'Bearer secret-from-env')
+    assert.equal(requests[0].headers.authorization, 'Bearer secret-from-credentials')
+    const envOnly = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: 'KIND_TEST_KEY' }, services: null, extraction: null, fetchImpl, logger: quiet })
+    await envOnly.classify([{ id: 'x', text: 'build fails' }])
+    assert.equal(requests[1].headers.authorization, undefined, 'no key from the environment')
     assert.equal(requests[0].body.model, 'cm')
   } finally {
     delete process.env.KIND_TEST_KEY
@@ -344,7 +349,7 @@ test('applying kinds changes only kind and kind_source, never text, vector, id, 
   const changelog = Number(store.db.prepare('SELECT COUNT(*) AS n FROM memory_changelog').get().n)
   store.startKindRun({ runId: 'r1', total: 5 })
   const out = store.applyKindBatch('r1', [{ id: 'm000', kind: 'decision', source: 'model' }, { id: 'm001', kind: null, source: 'model' }, { id: 'm002', kind: 'lesson', source: 'rules' }])
-  assert.deepEqual(out, { applied: 3, skipped: 0 })
+  assert.deepEqual(out, { applied: 3, skipped: 0, appliedIds: ['m000', 'm001', 'm002'] })
   for (const id of ['m000', 'm001', 'm002', 'm003']) assert.equal(frozenPart(store, id), before[id], id)
   assert.equal(Number(store.db.prepare('SELECT COUNT(*) AS n FROM memory_changelog').get().n), changelog)
   assert.equal(store.get('m000').updated_at, '2026-02-01T00:00:00.000000+00:00')
@@ -386,7 +391,7 @@ test('manual kinds: flagged, never overwritten by a batch, "unclassified" lifts 
   assert.throws(() => store.setKindManual('m002', 'bogus'))
   assert.deepEqual(store.kindCandidateIds(), ['m002'], 'manual ones are not candidates')
   store.startKindRun({ runId: 'r1', total: 3 })
-  assert.deepEqual(store.applyKindBatch('r1', [{ id: 'm000', kind: 'lesson', source: 'model' }, { id: 'm001', kind: 'decision', source: 'model' }]), { applied: 0, skipped: 2 })
+  assert.deepEqual(store.applyKindBatch('r1', [{ id: 'm000', kind: 'lesson', source: 'model' }, { id: 'm001', kind: 'decision', source: 'model' }]), { applied: 0, skipped: 2, appliedIds: [] })
   assert.deepEqual([store.get('m000').kind, store.get('m000').kind_source], ['problem', 'manual'])
   assert.deepEqual(store.setKindManual('m000', null), { kind: null, kind_source: null })
   assert.deepEqual(store.kindCandidateIds().sort(), ['m000', 'm002'])

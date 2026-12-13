@@ -341,7 +341,10 @@ export async function apply(ctx, rawConfig) {
   ctx.effect(() => () => {
     lifecycle.dispose()
     maintenance.dispose()
-    void client.dispose?.()
+    // A classification run ends (cancelled) before the store it writes to is closed; at most a few seconds.
+    const classifying = Promise.resolve(runtime.kindBackfill?.close?.())
+    const cap = new Promise((resolve) => setTimeout(resolve, 5_000).unref?.())
+    void Promise.race([classifying, cap]).then(() => client.dispose?.(), () => client.dispose?.())
   }, 'dsh-mem0: backend lifecycle')
 
   ctx.effect(() => {
