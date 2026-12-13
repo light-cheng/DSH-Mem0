@@ -1084,7 +1084,7 @@ test('REEMBED_REQUIRED: nothing is changed, the tested embedder is kept as a pen
   const kept = fs.readFileSync(path.join(dir, SETUP_APPLIED_FILE), 'utf8')
   assert.match(kept, /"pendingEmbedder"/)
   assert.doesNotMatch(kept, /key|secret|token|authorization|apiKeyRef|sk-/i)
-  assert.deepEqual(Object.keys(JSON.parse(kept).pendingEmbedder).sort(), ['at', 'baseUrl', 'memoryCount', 'model', 'provider'])
+  assert.deepEqual(Object.keys(JSON.parse(kept).pendingEmbedder).sort(), ['at', 'baseUrl', 'id', 'memoryCount', 'model', 'provider'])
 })
 
 test('a failed self-test keeps nothing; an address with credentials is not kept', async () => {
@@ -1154,7 +1154,8 @@ test('confirming recomputes the vectors in a job and saves the embedder; the pen
   const { runtime, ossConfigPath, storeFile } = storeOfAnotherModel()
   const { ctx } = await applyNewModel(runtime)
   const fetchImpl = makeMockFetch({ dims: 1024 })
-  const started = await handleSetupAction(ctx, runtime, { action: 'confirmPendingEmbedder' }, { fetchImpl, restart() {} })
+  // The confirmation names the kept embedder (#105 P4).
+  const started = await handleSetupAction(ctx, runtime, { action: 'confirmPendingEmbedder', pendingId: runtime.setupApplied.currentPendingEmbedder().id }, { fetchImpl, restart() {} })
   assert.equal(started.ok, true, JSON.stringify(started))
   assert.ok(started.job?.id, 'the recompute runs as a job (progress, Cancel)')
   let job
