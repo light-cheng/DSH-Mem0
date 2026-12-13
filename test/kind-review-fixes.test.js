@@ -512,3 +512,16 @@ test('S15: when one of two parallel /systemone requests fails, the other is canc
   assert.equal(siblingAborted, true)
   assert.ok(Date.now() - started < 5_000)
 })
+
+test('T: the page state counts memories a re-judge can take (machine "None"), never the user\'s', async (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('a', USER), record('b', USER), record('c', USER), record('x', OTHER)])
+  store.db.prepare("UPDATE memories SET kind_source = 'model' WHERE id IN ('a', 'x')").run()
+  store.db.prepare("UPDATE memories SET kind_source = 'extract' WHERE id = 'b'").run()
+  store.setKindManual('c', 'none')
+  const backfill = backfillOf(store, classifierOf(() => []))
+  const state = await kindState({ client: {}, config: { userId: USER }, kindBackfill: backfill })
+  assert.equal(state.stats.recheckable, 2)
+  assert.equal(state.stats.none, 3)
+  assert.equal(state.stats.manual, 1)
+})

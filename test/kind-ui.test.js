@@ -215,10 +215,14 @@ test('route: start, finish, undo; set by hand is flagged manual and survives the
   assert.deepEqual([none.body.kind, none.body.kindSource], [null, 'manual'])
   assert.equal((await handleKindAction(null, runtime, { action: 'set', id: 'r3', kind: 'bogus' })).status, 400)
   assert.equal((await handleKindAction(null, runtime, { action: 'set', id: '', kind: 'lesson' })).status, 400)
+  // The run filed r0; the user then sets r0 by hand: the undo must skip it (a row the run did write,
+  // so the check is not empty: r1 was never written by the run).
+  const r0 = await handleKindAction(null, runtime, { action: 'set', id: 'r0', kind: 'problem' })
+  assert.deepEqual([r0.body.kind, r0.body.kindSource, r0.body.changed], ['problem', 'manual', true])
   const undone = await handleKindAction(null, runtime, { action: 'revert', runId: result.runId })
-  assert.deepEqual([undone.body.ok, undone.body.reverted], [true, 1])
-  assert.equal(store.get('r0').kind, undefined)
-  assert.equal(store.get('r1').kind, 'lesson', 'the manual one is not touched by the undo')
+  assert.deepEqual([undone.body.ok, undone.body.reverted, undone.body.skipped], [true, 0, 1])
+  assert.equal(store.get('r0').kind, 'problem', 'the manual edit of a row the run wrote is not touched by the undo')
+  assert.equal(store.get('r1').kind, 'lesson')
   // The reset lifts the flag.
   assert.deepEqual((await handleKindAction(null, runtime, { action: 'set', id: 'r1', kind: null })).body.kindSource, null)
   assert.equal((await handleKindAction(null, runtime, { action: 'nope' })).status, 400)
