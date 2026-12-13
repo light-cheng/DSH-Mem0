@@ -21,14 +21,14 @@ Before tagging a release, besides CI on all three platforms:
 
 ### v0.6.2 — 2026-12-13
 
-A patch release focused on memory types and cloud embedding setup. Memories now get a type (decision, preference, problem, lesson, fact / finding, or none) from a type model you can choose, older memories are filed by a backfill that can be undone, and you can set a type by hand. The setup wizard explains why a cloud embedding test failed and what to change, can save a new embedding model and re-embed in one step, and can hand the cloud setup to a DSH conversation that leaves a draft for you to save. Stored keys are held tighter to the address they were saved for.
+A patch release focused on memory types, custom categories, and cloud embedding setup. Memories now get a type (decision, preference, problem, lesson, fact / finding, custom categories, or none) from a type model you can choose, older memories are filed by an undoable backfill with optional Stage-2 Chat LLM review and clustering-based category suggestions, and you can set a type by hand. The setup wizard explains why a cloud embedding test failed and what to change, can save a new embedding model and re-embed in one step, and can hand the cloud setup to a DSH conversation that leaves a draft for you to save. Stored keys are held tighter to the address they were saved for.
 
 No breaking changes. The SQLite schema stays on version 2: the new column and tables are additive, and 0.6.1 can still open the file.
 
 #### Upgrading from 0.6.1
 
 1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
-2. **Local OSS store:** on first open it adds a `kind_source` column to `memories` and three run tables (`kind_backfill_runs`, `kind_backfill_log`, `kind_backfill_reverts`). Memories, partitions and settings stay as they are.
+2. **Local OSS store:** on first open it adds a `kind_source` column to `memories` and five additive tables (`kind_backfill_runs`, `kind_backfill_log`, `kind_backfill_reverts`, `kind_categories`, `kind_suggestions`). Memories, partitions and settings stay as they are.
 3. **Older memories get a type over time.** **Classify during the check** is on by default: real memory checks (never a preview) file memories that have no type. **Maintenance › Memory types › Classify now** does it at once. Each run copies the store first and can be undone; only the type changes, never the text, vector, id or time.
 
 #### What changes for you
@@ -41,6 +41,13 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 - **Set a type by hand** in the memory details; it is marked *Set by you* and is never overwritten by a run, the check or a merge. The library filter tells *Uncategorized* (never classified) from *None* (judged none).
 - **Keys stay with their address.** The type-model key is saved together with the address shown and is sent only there, never across a redirect; keys are taken out of error messages and logs by value.
 - Dates on the settings page follow the plugin's language, not the system's.
+
+**Custom memory categories, clustering suggestions & Stage-2 LLM review (#110, #111)**
+
+- **Custom memory categories.** Create, rename, and delete custom categories with a 30-day undoable delete window. There is no hard cap (a non-blocking reminder appears above 12 categories). Custom categories sync dynamically across the memory library filter and the manual type dropdown in memory details, and their display names are injected into the extraction prompt while keeping the upstream Mem0 system prompt byte-for-byte unchanged.
+- **Vector clustering + Chat LLM category suggestions.** Clusters uncategorized memories (`none` and low-confidence `uncertain` candidates) and uses a Chat LLM to propose new categories — including automatic background suggestions during hygiene checks — with **Create & assign**, **Rename first…**, **No**, **Don't suggest again**, and `same_as` handling.
+- **Stage-2 Chat LLM review for remaining uncategorized memories.** Clearly shows the `uncertain` count and provides a one-click, undoable Stage-2 precision review for remaining uncategorized memories.
+- **Recycle bin badge sync.** Fixed the top-right "N recoverable" badge count in the hygiene recycle bin not syncing after restoring an entry.
 
 **Cloud embedding setup: hints, clearer errors, save and migrate (#104)**
 
@@ -68,7 +75,7 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 
 #### Included PRs
 
-#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse
+#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync
 
 ### v0.6.1 — 2026-12-12
 
@@ -600,14 +607,14 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 ### v0.6.2 — 2026-12-13
 
-小版本更新，重点是记忆类型和云端嵌入配置。记忆现在会被归类（决策、偏好、问题、经验、事实 / 结论，或「无」），分类用的模型可以自己选；旧记忆由可撤销的补分类补上类型，也可以手动设类型。配置向导会说明云端嵌入测试为什么失败、该改哪里，能一步完成「保存新嵌入模型并重算向量」，还能把云端配置交给 DSH 会话处理，会话只留下草稿，由你来保存。已保存的 key 更严格地只发往它所属的地址。
+小版本更新，重点是记忆类型、自定义类别与云端嵌入配置。记忆现在会被归类（决策、偏好、问题、经验、事实 / 结论、自定义类别，或「无」），分类用的模型可以自己选；旧记忆由可撤销的补分类补上类型，并支持二阶段 Chat LLM 复核与聚类新分类建议，也可以手动设类型。配置向导会说明云端嵌入测试为什么失败、该改哪里，能一步完成「保存新嵌入模型并重算向量」，还能把云端配置交给 DSH 会话处理，会话只留下草稿，由你来保存。已保存的 key 更严格地只发往它所属的地址。
 
 无破坏性变更。SQLite schema 仍是版本 2：新增的列和表都是追加的，0.6.1 仍能打开这个文件。
 
 #### 从 0.6.1 升级
 
 1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
-2. **本地 OSS 记忆库：** 首次打开时给 `memories` 加一列 `kind_source`，并新建三张运行记录表（`kind_backfill_runs`、`kind_backfill_log`、`kind_backfill_reverts`）。记忆、分区和设置都不变。
+2. **本地 OSS 记忆库：** 首次打开时给 `memories` 加一列 `kind_source`，并新建五张追加表（`kind_backfill_runs`、`kind_backfill_log`、`kind_backfill_reverts`、`kind_categories`、`kind_suggestions`）。记忆、分区和设置都不变。
 3. **旧记忆会陆续补上类型。** 「巡检时顺便补分类」默认打开：正式巡检（预览不算）会给没有类型的记忆补上类型；「维护 › 记忆类型 › 立即补分类」可以马上做。每次运行前先复制一份记忆库，可以撤销；只改类型，不改正文、向量、id 和时间。
 
 #### 有什么变化
@@ -620,6 +627,13 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **手动设类型。** 在记忆详情里设的类型标为「你设的」，补分类、巡检和合并都不会覆盖。记忆库筛选区分「未分类」（从没分过）和「无」（判为无）。
 - **key 跟着地址走。** 分类模型的 key 和显示的地址一起保存，只发往那个地址，不跟随重定向；错误信息和日志里按值去掉 key。
 - 设置页上的日期跟随插件界面语言，不再跟随系统。
+
+**自定义记忆类别、聚类新分类建议与二阶段复核（#110、#111）**
+
+- **自定义记忆类别。** 支持新建、改名以及 30 天可撤回删除自定义类别；不设硬上限，超过 12 个时仅给出非阻塞提醒。记忆库筛选与记忆详情的手动类型下拉框会动态同步自定义类别，记忆抽取 prompt 也会注入自定义显示名，同时保持上游 Mem0 系统提示词逐字节不变。
+- **向量聚类 + Chat LLM 新分类建议。** 候选池覆盖 `none` 与低置信度未归类记忆，结合向量聚类与 Chat LLM 提出新分类建议（支持巡检后台自动建议），提供「新建并归入」「先改名…」「不要」「不要再提这一类」及 `same_as` 处理。
+- **二阶段 Chat LLM 复核剩余未归类记忆。** 明确显示 `uncertain` 条数，并提供一键可撤回的二阶段精判。
+- **巡检回收站角标同步修复。** 修复巡检回收站恢复条目后，右上角「N 条可恢复」角标计数未同步的问题。
 
 **云端嵌入配置：地址提示、更清楚的报错、保存并迁移（#104）**
 
@@ -647,7 +661,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 #### 包含的 PR
 
-#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN
+#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN · #110 自定义记忆类别、向量聚类新分类建议与二阶段 LLM 复核后端 · #111 自定义记忆类别界面、二阶段 LLM 复核、新分类建议与巡检回收站角标同步
 
 ### v0.6.1 — 2026-12-12
 
