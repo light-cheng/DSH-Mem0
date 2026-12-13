@@ -692,3 +692,15 @@ test('R1 S13: a key is written under a name that is not Mem0\'s only when the cr
   assert.equal(free.body.ok, true)
   assert.deepEqual(writes, [['SHARED_KEY', 'k-123']])
 })
+
+test('R1 T: a row the run wrote and the user then set to "None" by hand keeps the user\'s "None" through the undo', async (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('a', USER, 'We decided on pnpm'), record('b', USER, 'We decided on npm')])
+  await run(backfillOf(store, classifierOf((items) => items.map(() => ({ kind: 'decision' })))))
+  store.setKindManual('a', 'none')
+  const [last] = store.kindRuns(1, { userId: USER })
+  const undo = store.revertKindRun(last.runId, { userId: USER })
+  assert.deepEqual([undo.reverted, undo.skipped], [1, 1])
+  assert.deepEqual([row(store, 'a').kind, row(store, 'a').kind_source], [null, 'manual'], 'the user\'s None stays')
+  assert.deepEqual([row(store, 'b').kind, row(store, 'b').kind_source], [null, null], 'the other row is undone')
+})

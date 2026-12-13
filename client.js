@@ -11140,6 +11140,8 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'mem0-kind-last' },
               h('p', { className: last.state === 'failed' ? 'mem0-error' : 'mem0-hint' }, last.state === 'done' ? kindRunLine(t, last) : `${kindRunLine(t, last)} ${outcomeText(last)}`),
+              // The run switched model on the way (the decision model failed): said after the run too, not only while it ran.
+              last.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-last-notice' }, t('kmMagpieFailed')) : null,
               last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: String(last.backup).split(/[\\/]/).pop() })) : null,
               last.changed > 0 && !last.revertedAt
                 ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))

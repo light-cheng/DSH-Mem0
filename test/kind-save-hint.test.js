@@ -423,13 +423,16 @@ test('T: a save that fails leaves the line (the change is still not saved)', asy
   const ui = await openSettings({ kindModelMode: 'auto' })
   ui.mode('custom')
   assert.equal(ui.hint(), true)
+  let tried = 0
   ui.form.mutate = async () => {
+    tried += 1
     throw new Error('config write failed')
   }
   const button = findAll(ui.root.tree(), (node) => node.type === 'button' && textOf(node) === 'save')[0]
   button.props.onClick()
   ui.root.flush()
   await settle(ui.root, 500)
+  assert.ok(tried > 0, 'the save was really tried')
   assert.equal(plugin.value.kindModelMode, 'auto', 'nothing was saved')
   assert.equal(ui.hint(), true, 'the line stays')
 })

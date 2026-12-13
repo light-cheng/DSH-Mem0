@@ -361,3 +361,11 @@ test('R1 U8: a run that ended before the card ever saw it running still asks the
   await settle(root)
   assert.equal(changed, 1)
 })
+
+test('R1 S5: a run that switched model on the way still says so after it ended', async () => {
+  const { api } = loadClient()
+  reset(async (url) => (isKind(url) ? kindAnswer({ runs: [{ runId: 'r1', state: 'done', changed: 2, total: 2, trigger: 'manual', notice: 'fell back' }] }) : {}))
+  const root = mountCard(api)
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'kind-last-notice').length, 1)
+})
