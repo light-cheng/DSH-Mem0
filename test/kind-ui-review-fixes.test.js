@@ -217,14 +217,23 @@ test('U9: the re-judge confirmation closes when a run starts or nothing is left 
   assert.equal(byTestId(root.tree(), 'kind-recheck-confirm').length, 0, 'not reopened after the run')
 })
 
-test('U9: a failed model list is not "no Magpie found"; a typed name that matches a listed one keeps its box', async () => {
+test('U9: a failed model list is not "no Magpie found"', async () => {
   const { api } = loadClient()
-  let fail = true
   reset(async (url) => {
     if (!isKind(url)) return {}
-    if (fail) throw new Error('timeout')
-    return kindAnswer({ magpie: { state: 'models' }, decisionModels: [{ value: 'magpie-decision::sample/decider', source: 'magpie', model: 'sample/decider' }], models: [] })
+    throw new Error('timeout')
   })
+  const draft = { kindModelMode: 'model', kindModelSelection: '', backend: 'oss' }
+  const root = createRoot(() => h(api.KindModelCard, { t, draft, saved: draft, setField() {} }))
+  root.flush()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'magpie-none').length, 0, 'no "Magpie not found" for a failed request')
+  assert.equal(byTestId(root.tree(), 'kind-load-error').length, 1)
+})
+
+test('U9 (T): a typed name that spells a listed Magpie model on the way keeps its box', async () => {
+  const { api } = loadClient()
+  reset(async (url) => (isKind(url) ? kindAnswer({ magpie: { state: 'models' }, decisionModels: [{ value: 'magpie-decision::sample/decider', source: 'magpie', model: 'sample/decider' }], models: [] }) : {}))
   let draft = { kindModelMode: 'model', kindModelSelection: '', backend: 'oss' }
   const setField = (name, value) => {
     draft = { ...draft, [name]: value }
@@ -232,10 +241,8 @@ test('U9: a failed model list is not "no Magpie found"; a typed name that matche
   const root = createRoot(() => h(api.KindModelCard, { t, draft, saved: draft, setField }))
   root.flush()
   await settle(root)
-  assert.equal(byTestId(root.tree(), 'magpie-none').length, 0, 'no "Magpie not found" for a failed request')
-  assert.equal(byTestId(root.tree(), 'kind-load-error').length, 1)
-  fail = false
-  root.flush()
+  // The listed model is there: typing its name exercises the "listed" case.
+  assert.equal(findAll(root.tree(), (node) => node.type === 'option' && node.props.value === 'magpie-decision::sample/decider').length, 1, 'the model is listed')
   findAll(root.tree(), (node) => node.type === 'select')[0].props.onChange({ target: { value: 'magpie-manual' } })
   root.flush()
   for (const typed of ['sample/decide', 'sample/decider', 'sample/decider-2']) {

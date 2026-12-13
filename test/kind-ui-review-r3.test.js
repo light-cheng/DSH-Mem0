@@ -130,3 +130,86 @@ test('M10: a run that ends while the maintenance tab is closed reloads the libra
   await settle(root)
   assert.ok(libraryReads() > before, 'the library is read again for the kinds the run changed')
 })
+
+// ---------------------------------------------------------------- L9
+
+/** The type card with a draft that follows its own edits, like the settings page. */
+function statefulCard(api, initial, saved = initial) {
+  const host = { draft: initial }
+  function Host() {
+    const [draft, setDraft] = react.useState(initial)
+    host.draft = draft
+    return h(api.KindModelCard, { t, draft, saved, setField: (name, value) => setDraft((current) => ({ ...current, [name]: value })) })
+  }
+  const root = createRoot(() => h(Host))
+  root.flush()
+  return { root, host }
+}
+
+const nameBox = (root) => byTestId(root.tree(), 'magpie-name')[0]
+
+test('L9: editing a saved Magpie name that is not listed keeps the box while it passes a listed name', async () => {
+  const { api } = loadClient()
+  reset(async (url) => (isKind(url) ? kindAnswer({ decisionModels: [{ value: 'magpie-decision::sample/decider', source: 'magpie', model: 'sample/decider' }], magpie: { state: 'models' }, models: [] }) : {}))
+  const saved = { kindModelMode: 'model', kindModelSelection: 'magpie-decision::sample/decider-x', backend: 'oss' }
+  const { root, host } = statefulCard(api, saved)
+  await settle(root)
+  assert.ok(nameBox(root), 'the typed name shows in its box')
+  // Backspace over the last two characters: on the way it spells a listed model's name.
+  nameBox(root).props.onChange({ target: { value: 'sample/decider-' } })
+  root.flush()
+  nameBox(root).props.onChange({ target: { value: 'sample/decider' } })
+  root.flush()
+  assert.ok(nameBox(root), 'the box stays while typing')
+  assert.equal(host.draft.kindModelSelection, 'magpie-decision::sample/decider')
+})
+
+test('L9: "key saved" goes once another key is typed or the address changes', async () => {
+  const { api } = loadClient()
+  reset(async (url, init) => {
+    if (!isKind(url)) return {}
+    if (init?.method === 'POST') return { ok: true, ref: 'DSH_MEM0_KIND_API_KEY' }
+    return kindAnswer({ keyRef: 'DSH_MEM0_KIND_API_KEY' })
+  })
+  const saved = { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:9/v1', kindModel: 'sample', kindApiKeyRef: 'DSH_MEM0_KIND_API_KEY', backend: 'oss' }
+  const { root } = statefulCard(api, saved)
+  await settle(root)
+  const saveKey = async (value) => {
+    keyBox(root).props.onChange({ target: { value } })
+    root.flush()
+    button(root, 'kmKeySave').props.onClick()
+    await settle(root)
+    assert.equal(textOf(byTestId(root.tree(), 'kind-key-state')[0]), 'kmKeySaved')
+  }
+  await saveKey('sk-sample-1')
+  keyBox(root).props.onChange({ target: { value: 'sk-sample-2' } })
+  root.flush()
+  assert.equal(byTestId(root.tree(), 'kind-key-state').length, 0, 'not about the key typed now')
+  await saveKey('sk-sample-2')
+  const address = findAll(root.tree(), (node) => node.type === 'input' && node.props.value === 'http://127.0.0.1:9/v1')[0]
+  assert.ok(address, 'the address box')
+  address.props.onChange({ target: { value: 'http://127.0.0.1:10/v1' } })
+  root.flush()
+  assert.equal(byTestId(root.tree(), 'kind-key-state').length, 0, 'not about the new address')
+})
+
+test('L9: a refresh that fails after "no Magpie found" shows the error, not the old "none" next to it', async () => {
+  const { api } = loadClient()
+  let fail = false
+  reset(async (url) => {
+    if (!isKind(url)) return {}
+    if (fail) throw new Error('plugin restarting')
+    return kindAnswer({ decisionModels: [], magpie: { state: 'none' }, models: [] })
+  })
+  let saved = { kindModelMode: 'model', kindModelSelection: '', backend: 'oss' }
+  const root = createRoot(() => h(api.KindModelCard, { t, draft: saved, saved, setField() {} }))
+  root.flush()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'magpie-none').length, 1)
+  fail = true
+  saved = { ...saved, kindModelSelection: 'p::sample' }
+  root.flush()
+  await settle(root, 600, 3)
+  assert.equal(byTestId(root.tree(), 'kind-load-error').length, 1, 'the error shows')
+  assert.equal(byTestId(root.tree(), 'magpie-none').length, 0, 'the old answer about Magpie is not shown as current')
+})

@@ -117,8 +117,9 @@ test('K1: the store\'s batch write and undo skip another user\'s rows even when 
   // A run logged for another user's row (an older build without scoping) is not undone onto it.
   store.db.prepare("UPDATE memories SET kind = 'fact', kind_source = 'model' WHERE id = 'theirs'").run()
   store.db.prepare("INSERT INTO kind_backfill_log(run_id, id, old_kind, old_source, new_kind, new_source, at) VALUES ('r1', 'theirs', NULL, NULL, 'fact', 'model', '2026-01-01')").run()
+  store.finishKindRun('r1', { state: 'done', changed: 1 })
   const undone = store.revertKindRun('r1', { userId: USER })
-  assert.deepEqual([undone.reverted, undone.skipped], [1, 1])
+  assert.deepEqual([undone.reverted, undone.skipped], [1, 0])
   assert.equal(row(store, 'theirs').kind, 'fact', 'another user\'s row is left as it is')
   assert.equal(row(store, 'mine').kind, null)
 })
@@ -362,7 +363,7 @@ test('S6: cancelled while the model is set up: no backup, no run record', async 
   assert.equal(row(store, 'm1').kind, null)
 })
 
-test('S7 (T): a rules-only run yields between batches, so a cancel and a status poll get in', async (t) => {
+test('S7 (T): a rules-only run yields between batches, so a cancel and a status poll get in after a batch was written', async (t) => {
   const { store } = tempStore(t)
   store.insert(Array.from({ length: 200 }, (_, index) => record(`m${String(index).padStart(3, '0')}`, USER, 'We decided to use pnpm')))
   const rules = { info: { source: 'rules', label: '' }, async classify(items) {
@@ -370,29 +371,43 @@ test('S7 (T): a rules-only run yields between batches, so a cancel and a status 
   } }
   const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => rules, getUserId: () => USER, logger: quiet, batchSize: 10 })
   assert.equal(backfill.start().started, true)
+  // Polled from outside the run (a timer turn, like the page's request): it must see a batch written and the run going.
   let polled = null
-  setImmediate(() => {
-    polled = backfill.status().running
-    backfill.cancel()
-  })
+  const poll = () => {
+    const running = backfill.status().running
+    if (running && running.processed >= 10) {
+      polled = running
+      backfill.cancel()
+    } else if (running) setImmediate(poll)
+  }
+  setImmediate(poll)
   const result = await backfill.wait()
+  assert.ok(polled, 'a poll saw the run going after its first batch')
   assert.equal(result.state, 'cancelled')
-  assert.ok(polled && polled.state === 'running', 'a poll saw the run going')
-  assert.ok(result.processed < 200, `stopped early (${result.processed})`)
+  assert.ok(result.processed >= 10 && result.processed < 200, `stopped between batches (${result.processed})`)
+  assert.ok(result.changed > 0, 'the first batches were written')
 })
 
-test('S11: close() cancels the run in flight, resolves once it ended, and no run starts after it', async (t) => {
+test('S11 (T): close() during a batch cancels the run, resolves only once it ended, and no run starts after it', async (t) => {
   const { store } = tempStore(t)
   store.insert(Array.from({ length: 50 }, (_, index) => record(`m${index}`, USER)))
+  let calls = 0
   const slow = classifierOf(async (items, { signal } = {}) => {
+    calls += 1
     await new Promise((resolve) => setTimeout(resolve, 5))
     return signal?.aborted ? [] : items.map(() => ({ kind: 'fact' }))
   })
   const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => slow, getUserId: () => USER, logger: quiet, batchSize: 5 })
   backfill.start()
+  // Past the model setup and one batch written, in the middle of the next call.
+  for (let index = 0; index < 500 && calls < 2; index += 1) await new Promise((resolve) => setTimeout(resolve, 1))
+  assert.ok(calls >= 2, 'the run reached its second batch')
   await backfill.close()
-  assert.equal(backfill.running, false)
+  assert.equal(backfill.running, false, 'close resolved after the run ended')
   assert.equal(backfill.last.state, 'cancelled')
+  const [run] = store.kindRuns(1, { userId: USER })
+  assert.equal(run.state, 'cancelled', 'the run record was finished before close resolved')
+  assert.ok(run.changed >= 5 && run.changed < 50, `partly done (${run.changed})`)
   assert.deepEqual(backfill.start(), { started: false, reason: 'closed' })
 })
 
@@ -749,6 +764,20 @@ test('R2 S13: a kind key the credential service answers from the environment is 
   const fileCtx = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'from-file', source: 'file' }) } : undefined) }
   const stored = magpieCandidates({ config: { kindBaseUrl: 'http://127.0.0.1:51878/v1', kindApiKeyRef: 'MY_KIND_KEY' }, ctx: fileCtx, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
   assert.equal(await stored[0].resolveKey(), 'from-file')
+})
+
+test('S13 (T): the custom classifier does not send a key the credential service answers from the environment', async () => {
+  const sent = []
+  const fetchImpl = async (url, init) => {
+    sent.push(new Headers(init.headers).get('authorization'))
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"items":[]}' } }] }), { status: 200 })
+  }
+  const config = { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'MY_KIND_KEY' }
+  const fromEnv = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'value-from-env', source: 'env' }) } : undefined) }
+  await (await createKindClassifier({ config, ctx: fromEnv, fetchImpl, logger: quiet })).classify([{ id: 'a', text: 'x' }])
+  const fromFile = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'value-from-file', source: 'file' }) } : undefined) }
+  await (await createKindClassifier({ config, ctx: fromFile, fetchImpl, logger: quiet })).classify([{ id: 'a', text: 'x' }])
+  assert.deepEqual(sent, [null, 'Bearer value-from-file'], 'the stored key is sent, the environment one is not')
 })
 
 test('R2 S12: a key with a value is tried before no key, so an open /models does not pick "no key"', async () => {

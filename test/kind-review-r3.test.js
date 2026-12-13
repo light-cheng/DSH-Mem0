@@ -3,15 +3,23 @@
  * round 3 of fixes): the kind key bound to the endpoint it was saved for
  * (M1), the names the type card may not overwrite (M2), no redirects for the
  * chat classifiers (M3), Magpie's key taken out by value before the patterns
- * (M7; the S2 test is in kind-magpie-decision.test.js) and out of the model list (L4).
+ * (M7; the S2 test is in kind-magpie-decision.test.js) and out of the model list (L4),
+ * and the low items: undo counts and later writes (L1, L2), run control per
+ * user (L3), undo across instances (L5), the model cache refreshed out of order (L7).
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { KIND_RUNS_KEPT, SqliteStore } from '../lib/store-sqlite.js'
+import { KindBackfill } from '../lib/kind-backfill.js'
 import { handleKindAction } from '../lib/kind-routes.js'
-import { createKindClassifier } from '../lib/kind-classifier.js'
+import { createKindClassifier, detectDecisionModels, refreshRegisteredModels } from '../lib/kind-classifier.js'
 import { magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
 
 const USER = 'dsh-mem0-review-r3-test-user'
+const OTHER = 'dsh-mem0-review-r3-other-user'
 const quiet = { warn() {}, debug() {}, info() {} }
 const BASE = 'http://127.0.0.1:51890/v1'
 
@@ -156,4 +164,168 @@ test('L4: a Magpie model list echoing the key shows no key: such a model is left
   const found = await probeMagpie({ candidates: [{ baseUrl: BASE, resolveKey: async () => key }], fetchImpl })
   assert.deepEqual(found.models.map((item) => item.id), ['decider-1'])
   assert.ok(!JSON.stringify(found.models).includes(key), JSON.stringify(found.models))
+})
+
+// ---------------------------------------------------------------- L1 / L2 (store)
+
+function tempStore(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-r3-'))
+  assert.ok(dir.startsWith(os.tmpdir()))
+  const store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite') }).open()
+  t.after(() => {
+    store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return store
+}
+
+function record(id, user, text = `memory ${id}`) {
+  return {
+    id,
+    text,
+    hash: `hash-${id}`,
+    vector: [1, 0, 0, 0.5],
+    payload: { user_id: user, agent_id: 'dsh', created_at: '2026-01-01T00:00:00.000000+00:00', updated_at: '2026-02-01T00:00:00.000000+00:00', source: 'dsh' },
+    embedModel: 'test-embed',
+  }
+}
+
+const kindOf = (store, id) => ({ ...store.db.prepare('SELECT kind, kind_source FROM memories WHERE id = ?').get(id) })
+
+test('L1: undoing an old run (no user) counts only this user\'s memories, not other users\' as skipped', (t) => {
+  const store = tempStore(t)
+  store.insert([record('a1', USER), record('a2', USER), record('b1', OTHER), record('b2', OTHER), record('b3', OTHER)])
+  store.startKindRun({ runId: 'legacy' })
+  store.applyKindBatch('legacy', ['a1', 'a2', 'b1', 'b2', 'b3'].map((id) => ({ id, kind: 'fact', source: 'model' })))
+  store.finishKindRun('legacy', { state: 'done', changed: 5 })
+  const undo = store.revertKindRun('legacy', { userId: USER })
+  assert.deepEqual([undo.reverted, undo.skipped], [2, 0])
+  assert.equal(kindOf(store, 'b1').kind, 'fact', 'the other user\'s rows are untouched')
+})
+
+test('L2: once a later run\'s log is pruned, undoing an older run does not undo the later run\'s write', (t) => {
+  const store = tempStore(t)
+  store.insert([record('a', USER)])
+  // An old run (before the user scoping) files "a"; the user resets it; a later run files it the same way.
+  store.startKindRun({ runId: 'old' })
+  store.applyKindBatch('old', [{ id: 'a', kind: 'fact', source: 'model' }])
+  store.finishKindRun('old', { state: 'done', changed: 1 })
+  store.db.prepare('UPDATE memories SET kind = NULL, kind_source = NULL WHERE id = ?').run('a')
+  store.startKindRun({ runId: 'later', userId: USER })
+  store.applyKindBatch('later', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  store.finishKindRun('later', { state: 'done', changed: 1 })
+  // Enough newer runs of this user that the later run and its log are pruned (the old group keeps its own).
+  for (let index = 0; index < KIND_RUNS_KEPT; index += 1) store.startKindRun({ runId: `filler-${index}`, userId: USER })
+  assert.equal(store.kindRun('later'), null, 'the later run was pruned')
+  assert.ok(store.kindRun('old'), 'the old run is still listed')
+  store.revertKindRun('old', { userId: USER })
+  assert.deepEqual(kindOf(store, 'a'), { kind: 'fact', kind_source: 'model' }, 'the later run\'s write stays')
+})
+
+// ---------------------------------------------------------------- L3 / L5 (runs)
+
+/** A classifier that waits for `gate` before it answers "fact" for everything. */
+function gatedClassifier() {
+  let open
+  const gate = new Promise((resolve) => {
+    open = resolve
+  })
+  const entered = []
+  return {
+    open: () => open(),
+    entered,
+    info: { source: 'slate-decision', label: 'test' },
+    async classify(items) {
+      entered.push(items.length)
+      await gate
+      return { results: items.map(() => ({ kind: 'fact' })), usage: null, via: 'test' }
+    },
+  }
+}
+
+const until = async (check) => {
+  for (let index = 0; index < 200 && !check(); index += 1) await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(check(), 'reached')
+}
+
+test('L3: another user can neither take over the run id nor cancel the run going on', async (t) => {
+  const store = tempStore(t)
+  store.insert([record('a', USER), record('b', OTHER)])
+  let user = USER
+  const classifier = gatedClassifier()
+  const service = new KindBackfill({ getStore: () => store, getClassifier: async () => classifier, getUserId: () => user, logger: quiet })
+  const started = service.start()
+  assert.equal(started.started, true)
+  await until(() => classifier.entered.length > 0)
+  user = OTHER
+  const second = service.start()
+  assert.deepEqual([second.started, second.reason, second.runId], [false, 'busy', undefined], 'no run id of another user')
+  const routed = await handleKindAction(null, { client: {}, kindBackfill: service, config: { userId: OTHER }, logger: quiet }, { action: 'start' })
+  assert.deepEqual([routed.body.ok, routed.body.runId], [false, undefined])
+  assert.deepEqual(service.cancel(), { cancelled: false }, 'another user cannot stop it')
+  user = USER
+  assert.equal(service.cancel().cancelled, true, 'its own user can')
+  classifier.open()
+  await service.wait()
+})
+
+test('L3: closing the plugin still stops the run, whoever is configured', async (t) => {
+  const store = tempStore(t)
+  store.insert([record('a', USER)])
+  let user = USER
+  const classifier = gatedClassifier()
+  const service = new KindBackfill({ getStore: () => store, getClassifier: async () => classifier, getUserId: () => user, logger: quiet })
+  service.start()
+  await until(() => classifier.entered.length > 0)
+  user = OTHER
+  const closing = service.close()
+  classifier.open()
+  const summary = await service.wait()
+  await closing
+  assert.equal(summary.state, 'cancelled')
+})
+
+test('L5: a run still going on in another instance (same file) cannot be undone; a run left by a crash can', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-r3-two-'))
+  let clock = Date.UTC(2026, 5, 1)
+  const open = () => new SqliteStore({ filePath: path.join(dir, 'memory.sqlite'), now: () => new Date(clock) }).open()
+  const first = open()
+  const second = open()
+  t.after(() => {
+    first.close()
+    second.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  first.insert([record('a', USER)])
+  first.startKindRun({ runId: 'busy', userId: USER })
+  first.applyKindBatch('busy', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  first.updateKindRun('busy', { processed: 1, changed: 1 })
+  // The other instance (its own service: no active run there) is asked to undo it.
+  const service = new KindBackfill({ getStore: () => second, getClassifier: async () => null, getUserId: () => USER, logger: quiet })
+  assert.deepEqual(service.revert('busy'), { ok: false, reason: 'running' })
+  assert.equal(kindOf(second, 'a').kind, 'fact', 'nothing undone under the running run')
+  // Nothing heard from it for a long while (the process died): it can be undone.
+  clock += 30 * 60_000
+  const undone = service.revert('busy')
+  assert.equal(undone.ok, true, JSON.stringify(undone))
+  assert.equal(kindOf(second, 'a').kind, null)
+})
+
+// ---------------------------------------------------------------- L7
+
+test('L7: an older model listing that answers late does not overwrite a newer one', async () => {
+  const answers = []
+  const llm = {
+    listProviders: async () => ['sample'],
+    listModels: () => new Promise((resolve) => answers.push(resolve)),
+  }
+  const older = refreshRegisteredModels(llm)
+  const newer = refreshRegisteredModels(llm)
+  await until(() => answers.length === 2)
+  answers[1]([]) // the newer listing: the model was removed
+  await newer
+  answers[0]([{ id: 'sample-decider-1' }]) // the older one, late, still naming the removed model
+  await older
+  // Read from the cache (no new listing): what the picker and Auto see.
+  assert.deepEqual(detectDecisionModels(llm).models.map((item) => item.model), [], 'the removed model does not come back')
 })

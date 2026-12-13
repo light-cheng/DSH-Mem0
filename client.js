@@ -6986,8 +6986,9 @@ window.__ModuleLoader__.load({
     function stripEmbedPath(value, knowledge, previous) {
       const suffix = String(knowledge?.embedPath || '/embeddings').toLowerCase()
       const raw = String(value ?? '')
-      // Typed one character at a time (the box grew by one): left as typed, so "…/embeddings-v2" can be written.
-      if (typeof previous === 'string' && raw.length - previous.length === 1 && raw.startsWith(previous)) return { url: raw, stripped: false }
+      // Typed by hand (the box grew by at most one character: a key press, a backspace, an edit in the middle): left
+      // as typed, so "…/embeddings-v2" can be written and edited. Only a paste (several characters at once) is cut.
+      if (typeof previous === 'string' && raw.length - previous.length <= 1) return { url: raw, stripped: false }
       const trimmed = raw.trim().replace(/\/+$/, '')
       if (!trimmed.toLowerCase().endsWith(suffix)) return { url: raw, stripped: false }
       let url = trimmed
@@ -7292,10 +7293,17 @@ window.__ModuleLoader__.load({
             seenAppliedAtRef.current = appliedAt
             setDraft(synced.draft)
             setKeys({ embedder: '', llm: '' })
+            // Every result was about the draft before the new settings: none stays, and tests still out are dropped.
+            embedderTestSeq.current += 1
+            selfTestSeq.current += 1
             setResults((current) => ({
               ...current,
               embedder: null,
+              llm: null,
               selftest: null,
+              save: null,
+              keyAttention: false,
+              dshDraft: null,
               assistFound: null,
               draftRefreshed: synced.draftRefreshed,
             }))
@@ -7363,11 +7371,16 @@ window.__ModuleLoader__.load({
         // An edit makes it the user's draft, no longer DSH's.
         clearEmbedderResults()
       }
+      // The self-test and the save line describe the whole draft: any edit that changes what would be tested drops
+      // them, and a self-test still out for the draft as it was is dropped too (its answer must not mark the new one).
+      const clearSelfTest = () => {
+        selfTestSeq.current += 1
+        setResults((current) => ({ ...current, selftest: null, save: null }))
+      }
       const setLlm = (patch) => {
         setDraft((current) => ({ ...current, llm: { ...current.llm, ...patch } }))
         record('llm', null)
-        record('selftest', null)
-        record('save', null)
+        clearSelfTest()
       }
 
       // "Let DSH install it" and the recheck when the user comes back.
@@ -7605,7 +7618,8 @@ window.__ModuleLoader__.load({
                   setDraft((current) => ({ ...current, useLiteralKey: { ...current.useLiteralKey, [component]: checked } }))
                   // Another key for the endpoint: tests and the key marker about the old one go.
                   if (component === 'embedder') clearEmbedderResults()
-                  record('save', null)
+                  else record('llm', null)
+                  clearSelfTest()
                 },
               })
             : null,
@@ -7643,6 +7657,7 @@ window.__ModuleLoader__.load({
         if (item.action === 'fix_v1' && item.url) {
           const next = { ...draft, embedder: { ...draft.embedder, baseUrl: item.url } }
           setDraft(next)
+          clearSelfTest()
           void testEmbedderNow(next)
           return
         }
@@ -8013,7 +8028,7 @@ window.__ModuleLoader__.load({
                 onChange: (value) => {
                   setDraft((current) => ({ ...current, storePath: value, storeConfirmed: false }))
                   record('store', null)
-                  record('selftest', null)
+                  clearSelfTest()
                 },
               })
             : h('div', { key: 'change', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', onClick: () => record('storeEditing', true) }, t('wzStoreChange'))),
@@ -8028,7 +8043,7 @@ window.__ModuleLoader__.load({
                 checked: draft.storeConfirmed === true,
                 onChange: (checked) => {
                   setDraft((current) => ({ ...current, storeConfirmed: checked }))
-                  record('selftest', null)
+                  clearSelfTest()
                 },
               })
             : null,
@@ -10905,9 +10920,11 @@ window.__ModuleLoader__.load({
       const mode = draft.kindModelMode
       const refName = draft.kindApiKeyRef || kind.data?.keyRef || 'DSH_MEM0_KIND_API_KEY'
       // A message about the key belongs to the name and mode it was about: another name or mode clears it.
+      const dropKeyMessage = () => setKeyState((current) => (current.phase === 'saving' || current.phase === 'idle' ? current : { phase: 'idle', key: '', detail: '' }))
+      // ...and to the address: another one clears it too (L9).
       useEffect(() => {
-        setKeyState((current) => (current.phase === 'saving' || current.phase === 'idle' ? current : { phase: 'idle', key: '', detail: '' }))
-      }, [refName, mode])
+        dropKeyMessage()
+      }, [refName, mode, draft.kindBaseUrl])
       // The name the card shows now, for a save that answers after the user changed it.
       const refNow = useRef(refName)
       refNow.current = refName
@@ -10991,8 +11008,8 @@ window.__ModuleLoader__.load({
               ),
             )
           : null,
-        // Only with an answer: a failed request is not "no Magpie found".
-        mode === 'model' && kind.data && magpieState !== 'models'
+        // Only with an answer, and not while the last request failed: a failed request is not "no Magpie found".
+        mode === 'model' && kind.data && kind.phase !== 'error' && magpieState !== 'models'
           ? h(
               'p',
               { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-none' },
@@ -11013,7 +11030,11 @@ window.__ModuleLoader__.load({
                 'data-testid': 'magpie-name',
                 placeholder: 'google/gemini-decision-1',
                 value: magpieName,
-                onChange: (event) => setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value.trimStart()}` : 'magpie-manual'),
+                onChange: (event) => {
+                  // Typing in the box keeps it, also for a saved name being edited that passes a listed one.
+                  setTypingMagpie(true)
+                  setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value.trimStart()}` : 'magpie-manual')
+                },
               }),
             )
           : null,
@@ -11025,7 +11046,17 @@ window.__ModuleLoader__.load({
               h(
                 Field,
                 { label: t('kmCustomKey'), hint: t('kmCustomKeyHint') },
-                h('input', { className: 'mem0-input', type: 'password', autoComplete: 'off', value: keyValue, onChange: (event) => setKeyValue(event.target.value) }),
+                h('input', {
+                  className: 'mem0-input',
+                  type: 'password',
+                  autoComplete: 'off',
+                  value: keyValue,
+                  onChange: (event) => {
+                    setKeyValue(event.target.value)
+                    // "Saved" or "failed" was about the key sent before: another key typed clears it.
+                    if (event.target.value) dropKeyMessage()
+                  },
+                }),
               ),
               settingControls({ t, names: ['kindApiKeyRef'], draft: { ...draft, backend: 'oss' }, setField }),
             )

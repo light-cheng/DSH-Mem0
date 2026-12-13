@@ -144,6 +144,8 @@ test('R2 U1: a save job that ends after an edit leaves no job state behind (it w
   ui.root.flush()
   job.resolve({ job: { id: 'j1', state: 'done', result: { ok: true, reembedded: 5 } } })
   await settle(ui.root, 1500, 12)
+  assert.ok(server.requests.some((item) => item.url.includes('job=j1')), 'the job was followed to its end')
+  assert.doesNotMatch(ui.text(), /MIGRATED|wzFailed/, 'no line of the job for the edited draft')
   await ui.click('wzTest')
   await ui.click('SAVEMIGRATE')
   assert.ok(ui.button('SAVEMIGRATE'), 'the save is offered again, not a stale job line')
@@ -225,13 +227,27 @@ test('U8 (T): coming back to the page checks at most once per 5 s, and a failed 
 
 // ---------------------------------------------------------------- U9 (wizard parts)
 
-test('U9: a jump from Maintenance runs once (reported back, so a remount does not replay it)', async () => {
+test('U9 (T): a jump from Maintenance runs once: reported back, so the wizard mounted again does not replay it', async () => {
   let done = 0
   let selfTests = 0
-  const ui = mountWizard({ actions: { selfTest: () => (selfTests += 1, { ok: true, steps: [] }) }, props: { jump: { step: 'selftest', n: 7 }, onJumpDone: () => (done += 1) } })
-  await settle(ui.root)
-  assert.equal(done, 1)
-  assert.equal(selfTests, 1)
+  const base = mountWizard({ actions: { selfTest: () => (selfTests += 1, { ok: true, steps: [] }) } })
+  // The page's part: it holds the jump and clears it when told (onJumpDone); the wizard comes and goes with the tab.
+  let shown = true
+  function Host() {
+    const [jump, setJump] = react.useState({ step: 'selftest', n: 7 })
+    return shown ? h(base.api.SetupWizard, { t, ctx: { get: () => null }, backend: 'oss', onClose() {}, onEnable() {}, onAppliedChange() {}, onPendingModel() {}, jump, onJumpDone: () => (done += 1, setJump(null)) }) : null
+  }
+  const root = createRoot(() => h(Host))
+  root.flush()
+  await settle(root)
+  assert.deepEqual([done, selfTests], [1, 1], 'the jump ran once')
+  shown = false
+  root.flush()
+  shown = true
+  root.flush()
+  await settle(root)
+  assert.ok(textOf(root.tree()).includes('wzTitle'), 'the wizard is mounted again')
+  assert.deepEqual([done, selfTests], [1, 1], 'mounted again: no replay')
 })
 
 test('U9: typing an address one character at a time is left as typed; a pasted …/embeddings is cut back', () => {

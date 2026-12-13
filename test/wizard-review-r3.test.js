@@ -174,3 +174,78 @@ test('M11: with a local install waiting to be checked, a failed check on coming 
   assert.ok(!ui.text().includes('wzFailed'), `no error page: ${ui.text()}`)
   assert.ok(ui.button('wzTest'), 'the wizard is still there')
 })
+
+// ---------------------------------------------------------------- L6 / L8
+
+test('L6: a self-test still out when the extraction model is changed does not mark the new draft as tested', async () => {
+  const late = deferred()
+  const ui = mountWizard({ actions: { selfTest: () => late.promise } })
+  await settle(ui.root)
+  await ui.click('4. wzStepSelfTest')
+  ui.button('wzRunSelfTest').props.onClick()
+  ui.root.flush()
+  await ui.click('2. wzStepLlm')
+  await ui.click('wzLlmViaManual')
+  late.resolve({ ok: true, steps: [] })
+  await settle(ui.root)
+  // Leaving an untested extraction model asks once ("next anyway"): the second click goes.
+  await ui.click('4. wzStepSelfTest')
+  await ui.click('4. wzStepSelfTest')
+  assert.ok(ui.button('wzRunSelfTest'), 'on the self-test step')
+  assert.doesNotMatch(ui.text(), /wzSelfTestOk/, 'the answer was about the draft before the change')
+})
+
+test('L6: a self-test still out when the memory file path is changed does not mark the new draft as tested', async () => {
+  const late = deferred()
+  const ui = mountWizard({ actions: { selfTest: () => late.promise } })
+  await settle(ui.root)
+  await ui.click('4. wzStepSelfTest')
+  ui.button('wzRunSelfTest').props.onClick()
+  ui.root.flush()
+  await ui.click('3. wzStepStore')
+  await ui.click('wzStoreChange')
+  ui.type('', '/sample/other-memory.sqlite')
+  late.resolve({ ok: true, steps: [] })
+  await settle(ui.root)
+  await ui.click('4. wzStepSelfTest')
+  assert.doesNotMatch(ui.text(), /wzSelfTestOk/)
+})
+
+test('L8: a saved line does not stay after the memory file path is changed', async () => {
+  const ui = mountWizard({ actions: { selfTest: { ok: true, steps: [] }, save: { ok: true, written: { path: '/sample/oss.json' } } } })
+  await settle(ui.root)
+  await toSave(ui)
+  await ui.click('wzSaveEnable', 900, 10)
+  assert.match(ui.text(), /wzSaved/)
+  await ui.click('3. wzStepStore')
+  await ui.click('wzStoreChange')
+  ui.type('', '/sample/other-memory.sqlite')
+  await ui.click('4. wzStepSelfTest')
+  assert.doesNotMatch(ui.text(), /wzSaved/, 'the saved line was about the old path')
+})
+
+test('L8: switching the extraction model\'s "keep the key in the file" drops its test result', async () => {
+  const state = setupState({ current: { embedder: { provider: 'openai', baseUrl: 'https://api.example.test/v1', model: 'old-embed', dims: 1536, apiKeyRef: 'DSH_MEM0_EMBEDDER_KEY' }, llm: { provider: 'openai', baseUrl: 'https://llm.example.test/v1', model: 'sample-llm', literalKey: true }, storePath: '' } })
+  const ui = mountWizard({ state, actions: { testLlm: { ok: true, model: 'sample-llm' } } })
+  await settle(ui.root)
+  await ui.click('2. wzStepLlm')
+  await ui.click('wzTest')
+  assert.match(ui.text(), /wzLlmPassed/)
+  const row = findAll(ui.root.tree(), (node) => node.props.className === 'mem0-toggle-row' && textOf(node).includes('wzLiteral'))[0]
+  assert.ok(row, 'the literal-key switch of the extraction model')
+  findAll(row, (node) => node.type === 'button')[0].props.onClick()
+  ui.root.flush()
+  assert.doesNotMatch(ui.text(), /wzLlmPassed/, 'the test was about the other key')
+})
+
+// ---------------------------------------------------------------- L10
+
+test('L10: deleting back to …/embeddings, or typing a character in the middle, is left as typed; a paste is cut back', () => {
+  const { api } = loadClient()
+  const strip = (value, previous) => JSON.parse(JSON.stringify(api.stripEmbedPath(value, null, previous)))
+  const base = 'https://x.example.test/v1'
+  assert.deepEqual(strip(`${base}/embeddings`, `${base}/embeddings-`), { url: `${base}/embeddings`, stripped: false }, 'backspace')
+  assert.deepEqual(strip(`${base}/embeddings`, `${base}/embedings`), { url: `${base}/embeddings`, stripped: false }, 'a letter typed in the middle')
+  assert.deepEqual(strip(`${base}/embeddings`, ''), { url: base, stripped: true }, 'pasted into an empty box')
+  assert.deepEqual(strip(`${base}/embeddings`, 'https://old.example.test/v1'), { url: base, stripped: true }, 'pasted over another address')
+})
