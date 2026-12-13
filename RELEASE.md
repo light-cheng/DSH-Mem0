@@ -54,9 +54,9 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 - On the **Cloud API** tab, **Let DSH set it up** and, on every failed test, **Let DSH find out why** open a DSH conversation carrying the address, the model and the last error (never the key). It asks up to four short questions, tests with the new `mem0_test_embedder` tool (nothing saved), and leaves a **draft**. Back on the settings page the wizard loads and tests the draft; nothing changes until you press **Save and migrate**.
 - `mem0_apply_setup` no longer clears the saved credential name when the embedder changes on the same service.
 
-**Credential scope, endpoint probing and wizard state (#107)**
+**Credential scope, endpoint probing and wizard state (#107, #109)**
 
-- An embedding test reads a saved key only for its own credential name at the same scheme, host and port; test addresses are limited to the saved service, an official preset, the page's own origin or a recognised local service. Prompts get only the address's origin and standard path.
+- An embedding test reads a saved key only for its own credential name at the same scheme, host and port (matched via `URL.origin` with IDN normalization in the wizard); cloud embedding assistant test targets are limited to the saved service, an official preset, a recognised local service, or a loopback address confirmed on the page. Prompts and prompt error summaries keep only the address's origin and standard path, with IPv6 URL paths and credentials redacted.
 - A DSH draft is kept apart from a re-embed that is waiting for confirmation; loading a draft clears a key typed in the page.
 - Two 404s no longer suggest adding `/v1`; the address changes only when the retry reached the endpoint; Qdrant counts as running only when Qdrant itself answers.
 - Windows: a settings file lock that is still being deleted is waited for instead of failing with EPERM.
@@ -68,7 +68,7 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 
 #### Included PRs
 
-#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM
+#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse
 
 ### v0.6.1 — 2026-12-12
 
@@ -633,9 +633,9 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - 「云端 API」页签上，「让 DSH 帮我配置」以及每次测试失败时出现的「让 DSH 查原因」会开一个 DSH 会话，带上地址、模型和最近一次报错（不带 key）。会话最多问四个小问题，用新工具 `mem0_test_embedder` 测试（不保存任何东西），最后留下一份**草稿**。回到设置页，向导会载入草稿并再测一次；在你点「保存并迁移」之前什么都不会变。
 - 同一服务上换嵌入模型时，`mem0_apply_setup` 不再清掉已保存的凭据名。
 
-**凭据范围、端点探测和向导状态修复（#107）**
+**凭据范围、端点探测与向导安全加固（#107、#109）**
 
-- 嵌入测试只在协议、主机、端口都一致时读取该凭据名下保存的 key；测试地址只限已保存的服务、官方预设、设置页自身的来源或识别到的本机服务。提示词里只带地址的来源和标准路径。
+- 嵌入测试只在协议、主机、端口都一致时读取该凭据名下保存的 key（前端向导沿用 key 时的域名对比对齐 `URL.origin` 与 IDN 规范化）；云端嵌入助手测试目标收紧为仅限已保存的服务、官方预设、识别到的本机服务或页面确认的本机回环地址。提示词与报错仅保留地址来源和标准路径，并补齐 IPv6 URL 路径与凭据脱敏。
 - DSH 草稿和等待确认的重算向量分开存放；载入草稿会清掉页面上手输的 key。
 - 两次都是 404 时不再建议加 `/v1`；只有重试真正连到端点时才改地址；只有 Qdrant 本身应答才算在运行。
 - Windows：设置文件锁正处于删除中时会等待，不再报 EPERM 失败。
@@ -647,7 +647,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 #### 包含的 PR
 
-#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM
+#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN
 
 ### v0.6.1 — 2026-12-12
 
