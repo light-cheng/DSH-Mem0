@@ -6,7 +6,7 @@
 // `DSH_MEM0_CLIENT_JS=<older client.js>` runs these against another build.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRoot, deferred, findAll, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
+import { browser, createRoot, deferred, findAll, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
 
 const h = react.createElement
 const words = { wzErr_CANCELLED: 'ERR-CANCELLED', wzErr_SAVE_OTHER_DONE: 'ERR-OTHER-SAVE', wzMigrateDone: 'MIGRATED {count}', wzSaveMigrate: 'SAVEMIGRATE {count}', wzKeyStored: 'stored {ref}' }
@@ -106,4 +106,71 @@ test('M6: a save that finds another save running does not take that save\'s succ
   assert.match(ui.text(), /ERR-OTHER-SAVE/, ui.text())
   await ui.click('1. wzStepEmbedder')
   assert.equal(ui.keyInput().props.value, 'sk-sample-b', 'the key that was not saved stays')
+})
+
+// ---------------------------------------------------------------- M5
+
+const confirmAsk = (model, confirmFor) => ({ ok: false, step: 'reembed', code: 'REEMBED_CONFIRM_REQUIRED', reembed: 5, memoryCount: 5, from: { model: 'old-embed', dims: 1536 }, to: { model, dims: 1536 }, batchCount: 1, batchSize: 32, storePath: '/sample/memory.sqlite', confirmFor })
+
+async function toSave(ui) {
+  await ui.click('4. wzStepSelfTest')
+  await ui.click('wzRunSelfTest')
+}
+
+test('M5: a confirmation question that answers after an edit is not shown for the edited draft', async () => {
+  const asking = deferred()
+  const ui = mountWizard({ actions: { testEmbedder: { ok: true, dims: 1536 }, selfTest: { ok: true, steps: [] }, save: () => asking.promise } })
+  await settle(ui.root)
+  ui.type('old-embed', 'model-a')
+  await toSave(ui)
+  await ui.click('wzSaveEnable')
+  await ui.click('1. wzStepEmbedder')
+  ui.type('model-a', 'model-b')
+  asking.resolve(confirmAsk('model-a', 'fp-a'))
+  await settle(ui.root)
+  assert.equal(ui.button('reembedConfirm'), undefined, 'no dialog about model A over the draft of model B')
+})
+
+test('M5: confirming a dialog after the draft changed sends no confirmation; the confirmation names its question', async () => {
+  const ui = mountWizard({ actions: { testEmbedder: { ok: true, dims: 1536 }, selfTest: { ok: true, steps: [] }, save: (body) => (body.confirmReembed ? { ok: true, reembedded: 5 } : confirmAsk(body.draft.embedder.model, `fp-${body.draft.embedder.model}`)) } })
+  await settle(ui.root)
+  ui.type('old-embed', 'model-a')
+  await toSave(ui)
+  await ui.click('wzSaveEnable')
+  assert.ok(ui.button('reembedConfirm'), 'asked about model A')
+  // The steps stay clickable behind the dialog: the draft changes to model B.
+  await ui.click('1. wzStepEmbedder')
+  ui.type('model-a', 'model-b')
+  await ui.click('reembedConfirm')
+  assert.deepEqual(posts('save').map((item) => JSON.parse(item.init.body).confirmReembed ?? false), [false], 'model B was not confirmed by the answer about model A')
+  // Asked and confirmed for the same draft: the confirmation carries what it was about.
+  await toSave(ui)
+  await ui.click('wzSaveEnable')
+  await ui.click('reembedConfirm', 900, 10)
+  const last = JSON.parse(posts('save').at(-1).init.body)
+  assert.deepEqual([last.confirmReembed, last.confirmFor, last.draft.embedder.model], [true, 'fp-model-b', 'model-b'])
+})
+
+// ---------------------------------------------------------------- M11
+
+test('M11: with a local install waiting to be checked, a failed check on coming back keeps the wizard', async () => {
+  let fail = false
+  const local = setupState({ current: { embedder: { provider: 'openai', baseUrl: 'http://127.0.0.1:9/v1', model: 'sample-local', dims: 768 }, llm: { provider: 'dsh' }, storePath: '' } })
+  const ui = mountWizard({ get: () => {
+    if (fail) throw new Error('plugin restarting')
+    return local
+  } })
+  await settle(ui.root)
+  // The user let DSH install a local model: the wizard checks again when the page comes back.
+  ui.api.assistRechecks.arm(ui.api.ASSIST_LOCAL_EMBEDDER)
+  fail = true
+  const gets = () => server.requests.filter((item) => isSetup(item.url) && !item.init?.method).length
+  const before = gets()
+  browser.tick(6_000)
+  browser.fire('visibilitychange')
+  // Long enough for the reads to give up (they are retried a few times).
+  await settle(ui.root, 300, 30)
+  assert.ok(gets() > before, 'the check ran')
+  assert.ok(!ui.text().includes('wzFailed'), `no error page: ${ui.text()}`)
+  assert.ok(ui.button('wzTest'), 'the wizard is still there')
 })

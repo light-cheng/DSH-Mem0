@@ -403,7 +403,7 @@ test('a store of another embedder: the self-test runs in a temporary store, vect
   unchanged.close()
   assert.equal(restarted, 0)
   // Confirm: the save backs the store up, then recomputes.
-  const saved = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys: { embedder: 'sk', llm: 'sk' }, confirmReembed: true }, { fetchImpl: providerFetch(), restart: () => { restarted += 1 } })
+  const saved = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys: { embedder: 'sk', llm: 'sk' }, confirmReembed: true, confirmFor: asked.confirmFor }, { fetchImpl: providerFetch(), restart: () => { restarted += 1 } })
   assert.equal(saved.ok, true)
   assert.equal(saved.reembed, 1)
   const job = await waitJob(saved.job.id)
@@ -585,4 +585,37 @@ test('SetupWizard declares every hook before its first early return (React #310 
   const hooks = [...body.matchAll(/\buse(State|Effect|Memo|Ref|Callback|LayoutEffect)\(/g)]
   assert.ok(hooks.length > 10)
   assert.ok(hooks.every((m) => m.index < early || !/^\s{6}(const|let) /.test(body.slice(body.lastIndexOf('\n', m.index) + 1, m.index)) ), 'a top-level hook after the early return changes the hook count between renders')
+})
+
+test('M5: a re-embedding confirmation holds only for the settings it was asked for', async () => {
+  const dir = tempDir()
+  const { ctx } = credentialsCtx()
+  const storePath = path.join(dir, 'memory.sqlite')
+  const store = new SqliteStore({ filePath: storePath })
+  store.insert([{ id: 'a', text: 'one', hash: md5('one'), vector: [1, 0], payload: { user_id: 'u' }, embedModel: 'old' }])
+  store.setEmbedderInfo({ model: 'old', dims: 2 })
+  store.close()
+  const ossConfigPath = path.join(dir, 'oss.json')
+  const runtime = { config: { backend: 'oss', ossConfigPath, profileFields: [] } }
+  const keys = { embedder: 'sk', llm: 'sk' }
+  const asked = await handleSetupAction(ctx, runtime, { action: 'save', draft: DRAFT(dir), keys }, { fetchImpl: providerFetch() })
+  assert.equal(asked.code, 'REEMBED_CONFIRM_REQUIRED')
+  assert.equal(typeof asked.confirmFor, 'string', 'the question names what it is about')
+  // Confirmed for model A, sent with model B: asked again, nothing written.
+  const other = DRAFT(dir, { embedder: { ...DRAFT(dir).embedder, model: 'test-embed-other' } })
+  const refused = await handleSetupAction(ctx, runtime, { action: 'save', draft: other, keys, confirmReembed: true, confirmFor: asked.confirmFor }, { fetchImpl: providerFetch() })
+  assert.equal(refused.code, 'REEMBED_CONFIRM_REQUIRED', JSON.stringify(refused))
+  assert.equal(refused.to.model, 'test-embed-other')
+  assert.notEqual(refused.confirmFor, asked.confirmFor)
+  // A confirmation that names nothing is no confirmation.
+  const bare = await handleSetupAction(ctx, runtime, { action: 'save', draft: other, keys, confirmReembed: true }, { fetchImpl: providerFetch() })
+  assert.equal(bare.code, 'REEMBED_CONFIRM_REQUIRED')
+  assert.equal(fs.existsSync(ossConfigPath), false, 'no setting written')
+  const unchanged = new SqliteStore({ filePath: storePath })
+  assert.deepEqual(unchanged.embedderInfo(), { model: 'old', dims: 2 }, 'no vector recomputed')
+  unchanged.close()
+  // The same settings with their own confirmation: saved.
+  const saved = await handleSetupAction(ctx, runtime, { action: 'save', draft: other, keys, confirmReembed: true, confirmFor: refused.confirmFor }, { fetchImpl: providerFetch() })
+  assert.equal(saved.ok, true, JSON.stringify(saved))
+  assert.equal((await waitJob(saved.job.id)).state, 'done')
 })

@@ -566,5 +566,5 @@ test('the wizard\'s save question shows in the same dialog as the AI path: old (
 
 test('client.js: the wizard save asks first (REEMBED_CONFIRM_REQUIRED), and confirming sends confirmReembed', () => {
   assert.match(CLIENT_SOURCE, /outcome\?\.code === 'REEMBED_CONFIRM_REQUIRED'/)
-  assert.match(CLIENT_SOURCE, /saveNow\(\{ confirmReembed: true \}\)/)
+  assert.match(CLIENT_SOURCE, /saveNow\(\{ confirmReembed: true, confirmFor: ask\.preflight\?\.confirmFor \}\)/)
 })

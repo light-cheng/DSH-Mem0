@@ -7255,7 +7255,20 @@ window.__ModuleLoader__.load({
         }
       }, [followsDshNow])
 
+      // A background read already out is shared (coming back runs two checks at once: one request for both).
+      const backgroundRead = useRef(null)
       const load = useCallback(async ({ background = false } = {}) => {
+        if (background) {
+          if (!backgroundRead.current) {
+            backgroundRead.current = loadNow({ background: true }).finally(() => {
+              backgroundRead.current = null
+            })
+          }
+          return backgroundRead.current
+        }
+        return loadNow({ background: false })
+      }, [])
+      const loadNow = async ({ background = false } = {}) => {
         try {
           const data = await fetchJson(SETUP_PATH)
           setState(data)
@@ -7296,7 +7309,7 @@ window.__ModuleLoader__.load({
           if (!background || !draftRef.current) setLoadError(error.message)
           return null
         }
-      }, [])
+      }
 
       useEffect(() => {
         let resumed = false
@@ -7718,7 +7731,8 @@ window.__ModuleLoader__.load({
         let appliedAlready = false
         let outcome = { found: [], pick: null }
         try {
-          const fresh = await load()
+          // In the background, like the other check when the page comes back: a failed read keeps the wizard.
+          const fresh = await load({ background: true })
           if (isAppliedSince(fresh?.appliedSetup, marker.since)) {
             appliedAlready = true
             record('assistFound', null)
@@ -8038,7 +8052,9 @@ window.__ModuleLoader__.load({
         let outcome = await post('save', extra)
         if (outcome?.code === 'REEMBED_CONFIRM_REQUIRED') {
           record('save', null)
-          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome })
+          // The question is about the draft that was sent: edited meanwhile, it is not asked over the new one.
+          if (editedSince()) return
+          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome, sentDraft, sentKeys })
           return
         }
         if (outcome?.ok && outcome.job?.id && outcome.job.already) {
@@ -8324,9 +8340,17 @@ window.__ModuleLoader__.load({
           t,
           dialog: reembedAsk,
           onConfirm: () => {
-            // The save backs the store up first, then recomputes (one job).
+            const ask = reembedAsk
             setReembedAsk(null)
-            void saveNow({ confirmReembed: true })
+            // The answer holds for the draft it was asked about: changed since (the steps stay clickable behind
+            // the dialog), nothing is confirmed and the save starts over from the button.
+            const same = ask && JSON.stringify(draftRef.current) === ask.sentDraft && keysRef.current.embedder === ask.sentKeys?.embedder && keysRef.current.llm === ask.sentKeys?.llm
+            if (!same) {
+              record('save', null)
+              return
+            }
+            // The save backs the store up first, then recomputes (one job); `confirmFor` names what was confirmed.
+            void saveNow({ confirmReembed: true, confirmFor: ask.preflight?.confirmFor })
           },
           onCancelJob: () => {},
           onRetry: closeReembedAsk,
@@ -10791,13 +10815,26 @@ window.__ModuleLoader__.load({
         void load()
       }, [load])
       const running = state.data?.running?.state === 'running'
-      // While a run goes on: every second, and after a failed request too (a little later), never stopping on one error.
+      // A run this page started (`follow(runId)`): asked about until the plugin shows it, running or ended, so a
+      // first read that fails (the store busy right after the start) does not leave the page idle while it runs.
+      const [awaited, setAwaited] = useState(null)
+      const follow = useCallback((runId) => setAwaited(runId ? { runId: String(runId), tries: 0 } : null), [])
+      const data = state.data
       useEffect(() => {
-        if (!running) return undefined
+        if (!awaited || state.phase !== 'ready' || !data) return
+        const seen = data.running?.runId === awaited.runId || data.last?.runId === awaited.runId || (Array.isArray(data.runs) && data.runs.some((run) => run?.runId === awaited.runId))
+        // Seen (the run's own state drives the polling from here), or asked about long enough (a minute or so).
+        setAwaited((current) => (!current ? current : seen || current.tries >= 40 ? null : { ...current, tries: current.tries + 1 }))
+      }, [state.answers])
+      // While a run goes on (or one started here is not seen yet): every second, and after a failed request too
+      // (a little later), never stopping on one error.
+      const watching = running || Boolean(awaited)
+      useEffect(() => {
+        if (!watching) return undefined
         const timer = setTimeout(() => void load(), state.phase === 'error' ? 3000 : 1000)
         return () => clearTimeout(timer)
-      }, [running, state.answers, state.phase, load])
-      return { ...state, reload: load }
+      }, [watching, state.answers, state.phase, load])
+      return { ...state, reload: load, follow }
     }
 
     /** "In use: model (where it came from)" for the type model, from the plugin's description. Pure. */
@@ -11030,7 +11067,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The maintenance card that files memories without a type: start, progress, cancel, result, undo. */
-    function KindBackfillCard({ t, refreshKey = null, onKindsChanged }) {
+    function KindBackfillCard({ t, refreshKey = null, onKindsChanged, doneRef = null }) {
       const kind = useKindState()
       const [busy, setBusy] = useState('')
       const [message, setMessage] = useState(null)
@@ -11049,7 +11086,10 @@ window.__ModuleLoader__.load({
       // A run that ended (here or in the patrol) changed kinds: the library's pages are read again. Told by the
       // newest finished run changing, so a run that ended before the page ever saw it running counts too.
       const lastDone = last && last.state !== 'running' ? `${last.runId}:${last.state}` : ''
-      const seenDone = useRef(null)
+      // `doneRef`: kept by the page, so a run that ended while this card was not shown (another tab) is still new
+      // when the card comes back; without it, the card's own memory.
+      const ownDone = useRef(null)
+      const seenDone = doneRef ?? ownDone
       useEffect(() => {
         if (!data) return
         if (seenDone.current === null) {
@@ -11076,6 +11116,7 @@ window.__ModuleLoader__.load({
         try {
           const outcome = await post({ action: 'start' })
           if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbStartFailed'))
+          kind.follow(outcome.runId)
           await kind.reload()
         } catch (error) {
           setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
@@ -11090,6 +11131,7 @@ window.__ModuleLoader__.load({
         try {
           const outcome = await post({ action: 'recheck' })
           if (!outcome?.ok) throw new Error(outcome?.reason === 'nothing' ? t('kbRecheckNothing') : outcome?.error || outcome?.reason || t('kbStartFailed'))
+          kind.follow(outcome.runId)
           await kind.reload()
         } catch (error) {
           setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
@@ -11293,7 +11335,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions, onKindsChanged }) {
+    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions, onKindsChanged, kindDoneRef }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const migration = migrationState(data)
@@ -11332,7 +11374,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
-        showLocal ? h(KindBackfillCard, { t, refreshKey: data?.maintenance?.lastRunAt ?? null, onKindsChanged }) : null,
+        showLocal ? h(KindBackfillCard, { t, refreshKey: data?.maintenance?.lastRunAt ?? null, onKindsChanged, doneRef: kindDoneRef }) : null,
         maintenance ? h(RecycleBinCard, { t, count: maintenance.recycleBin }) : null,
         h(
           FoldCard,
@@ -11613,6 +11655,8 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      // The newest finished classification run seen on the maintenance tab: outlives the tab being closed (M10).
+      const kindDoneRef = useRef(null)
       const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree, sessions = librarySessions) =>
         libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
       const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, facets: libraryFacets, size: selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE, ...overrides })
@@ -12859,6 +12903,8 @@ window.__ModuleLoader__.load({
           data,
           hygiene: { run: () => void runHygiene(), state: hygieneState, message: hygieneMessage },
           reportTexts,
+          // The newest finished classification run the page has seen, kept while the tab is closed.
+          kindDoneRef,
           // A classification run ended or was undone: the library and its counts are read again.
           onKindsChanged: () => {
             void reloadLibrary()
