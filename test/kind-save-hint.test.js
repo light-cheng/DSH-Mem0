@@ -305,6 +305,7 @@ async function openSettings(saved) {
   const card = () => findAll(root.tree(), (node) => node.props.id === 'mem0-kind-model')[0]
   const ui = {
     root,
+    form,
     card,
     hint: () => findAll(card(), (node) => node.type === 'p' && textOf(node) === 'kmSaveToApply').length > 0,
     inUse: () => textOf(findAll(card(), (node) => node.props.role === 'status')[0] ?? { children: [] }),
@@ -416,4 +417,19 @@ test('Auto ↔ Specify: switching away and back shows no line; Auto saved after 
   ui.mode('custom')
   ui.mode('auto')
   assert.equal(ui.hint(), false)
+})
+
+test('T: a save that fails leaves the line (the change is still not saved)', async () => {
+  const ui = await openSettings({ kindModelMode: 'auto' })
+  ui.mode('custom')
+  assert.equal(ui.hint(), true)
+  ui.form.mutate = async () => {
+    throw new Error('config write failed')
+  }
+  const button = findAll(ui.root.tree(), (node) => node.type === 'button' && textOf(node) === 'save')[0]
+  button.props.onClick()
+  ui.root.flush()
+  await settle(ui.root, 500)
+  assert.equal(plugin.value.kindModelMode, 'auto', 'nothing was saved')
+  assert.equal(ui.hint(), true, 'the line stays')
 })
