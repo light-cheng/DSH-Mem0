@@ -63,7 +63,7 @@ function insertSynthetic(store, items) {
     hash: `h-${item.id}`,
     vector: item.vector ?? [1, 0, 0, 0],
     payload: {
-      user_id: item.userId ?? USER_A,
+      ...(item.userId === null ? {} : { user_id: item.userId ?? USER_A }),
       ...(item.agentId !== undefined ? { agent_id: item.agentId } : {}),
       created_at: item.createdAt ?? `2026-01-01T00:00:${String(idx % 60).padStart(2, '0')}.000000+00:00`,
       updated_at: '2026-02-01T00:00:00.000000+00:00',
@@ -102,6 +102,42 @@ test('HIGH-1: userId-consistent counts and store-wide deleteKindCategory leaves 
     assert.equal(store.get(id).kind, undefined, `${id} must not remain dangling`)
     assert.equal(store.get(id).kind_source, undefined)
   }
+
+  // Reverting the store-wide deletion restores ALL cleared memories across agents and users (preserving manual source)
+  const rev = await handleKindAction(null, runtime, { action: 'revert', runId: del.body.runId })
+  assert.equal(rev.status, 200)
+  assert.equal(rev.body.ok, true)
+  assert.equal(rev.body.reverted, 4)
+  assert.equal(rev.body.categoryRestored, true)
+  assert.equal(store.get('a1').kind, cat.id)
+  assert.equal(store.get('a1').kind_source, 'model')
+  assert.equal(store.get('a2').kind, cat.id)
+  assert.equal(store.get('a2').kind_source, 'manual')
+  assert.equal(store.get('a3').kind, cat.id)
+  assert.equal(store.get('a3').kind_source, 'model')
+  assert.equal(store.get('b1').kind, cat.id)
+  assert.equal(store.get('b1').kind_source, 'model')
+
+  // Also cover user_id IS NULL memories on store-wide category delete + revert
+  const nullCat = store.createKindCategory({ name: 'NullUserCat', description: 'includes null user_id rows' })
+  insertSynthetic(store, [
+    { id: 'n1', userId: null, agentId: undefined, kind: nullCat.id, kindSource: 'manual' },
+  ])
+  assert.equal(store.get('n1').user_id, undefined)
+  const delNull = await handleKindAction(null, runtime, { action: 'deleteCategory', id: nullCat.id })
+  assert.equal(delNull.status, 200)
+  assert.equal(delNull.body.ok, true)
+  assert.equal(delNull.body.affected, 1)
+  assert.equal(store.get('n1').kind, undefined)
+  assert.equal(store.get('n1').kind_source, undefined)
+
+  const revNull = await handleKindAction(null, runtime, { action: 'revert', runId: delNull.body.runId })
+  assert.equal(revNull.status, 200)
+  assert.equal(revNull.body.ok, true)
+  assert.equal(revNull.body.reverted, 1)
+  assert.equal(revNull.body.categoryRestored, true)
+  assert.equal(store.get('n1').kind, nullCat.id)
+  assert.equal(store.get('n1').kind_source, 'manual')
 })
 
 test('HIGH-2: revertKindRun name conflict aborts transaction and returns ok:false reason:name-conflict; categoryGone returns ok:false reason:category-gone', async (t) => {
