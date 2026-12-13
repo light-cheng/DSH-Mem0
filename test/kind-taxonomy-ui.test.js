@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { SqliteStore } from '../lib/store-sqlite.js'
 import { registerGuiRoutes } from '../lib/gui-routes.js'
-import { byTestId, createRoot, findAll, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
+import { byTestId, createRoot, fakeForm, findAll, httpError, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
 
 const h = react.createElement
 
@@ -62,6 +62,12 @@ test('validateCategoryForm, revertErrorText, and kindRunLine with uncertain coun
   assert.ok(conflictMsg.includes('论文笔记'))
   const goneMsg = api.revertErrorText(t, { reason: 'category-gone' })
   assert.ok(goneMsg.includes('30'))
+  for (const dict of [api.en, api.zh]) {
+    const dt = makeT(dict)
+    const catGone = api.categoryErrorText(dt, { reason: 'category-gone', error: 'Target category c_dead01 no longer exists' })
+    assert.equal(catGone, dict.kbCatErrGone)
+    assert.ok(!catGone.includes('c_dead01'), 'category-gone error must never leak raw custom id')
+  }
 
   const uncertainLine = api.kindRunLine(t, {
     trigger: 'manual',
@@ -238,7 +244,12 @@ test('KindBackfillCard: categories (>12 warning), Stage-2 LLM review, suggestion
     llmReviewSource: 'extraction',
   }
 
-  let revertResponse = { ok: false, reason: 'name-conflict', conflictName: 'Custom 1', error: 'conflict' }
+  let revertResponse = httpError(409, { ok: false, reason: 'name-conflict', conflictName: 'Custom 1', error: 'conflict' })
+  let acceptResponse = (body) => ({
+    ok: true,
+    assigned: 6,
+    createdCategory: { id: 'c_new111', name: body.name || 'Created Paper Notes' },
+  })
 
   resetServer(async (_url, init) => {
     if (init?.method === 'POST') {
@@ -247,7 +258,7 @@ test('KindBackfillCard: categories (>12 warning), Stage-2 LLM review, suggestion
       if (body.action === 'revert') return revertResponse
       if (body.action === 'reviewUncertain') return { ok: true, runId: 'r-llm' }
       if (body.action === 'suggestCategories') return { ok: true, skipped: true, reason: 'too-few', poolSize: 3, minPool: 5, suggestions: [] }
-      if (body.action === 'acceptSuggestion') return { ok: true, assigned: 6, category: { id: 'c_new111', name: body.name || 'Paper notes' } }
+      if (body.action === 'acceptSuggestion') return acceptResponse(body)
       return { ok: true }
     }
     return statePayload
@@ -274,10 +285,18 @@ test('KindBackfillCard: categories (>12 warning), Stage-2 LLM review, suggestion
   assert.ok(textOf(sameCard).includes('Custom 1'))
   assert.ok(!textOf(sameCard).includes('c_cat000'))
 
-  // Trigger revert name-conflict error
+  // Trigger revert name-conflict error via real HTTP 409 payload
   byTestId(root.tree(), 'kind-revert-btn')[0].props.onClick()
   await settle(root)
   assert.ok(textOf(byTestId(root.tree(), 'kind-message')[0]).includes('Custom 1'))
+
+  // Trigger revert category-gone error via real HTTP 409 payload
+  revertResponse = httpError(409, { ok: false, reason: 'category-gone', error: 'Category c_dead01 purged' })
+  byTestId(root.tree(), 'kind-revert-btn')[0].props.onClick()
+  await settle(root)
+  const revertGoneText = textOf(byTestId(root.tree(), 'kind-message')[0])
+  assert.equal(revertGoneText, api.zh.kbRevertCategoryGone)
+  assert.ok(!revertGoneText.includes('c_dead01'))
 
   // Trigger revert with categoryKeptInUse
   revertResponse = { ok: true, reverted: 3, skipped: 0, categoryKeptInUse: true }
@@ -285,6 +304,21 @@ test('KindBackfillCard: categories (>12 warning), Stage-2 LLM review, suggestion
   await settle(root)
   assert.ok(textOf(byTestId(root.tree(), 'kind-message')[0]).includes('保持启用'))
   assert.ok(kindChangedCalls >= 1)
+
+  // Accept new suggestion: reads outcome.createdCategory.name
+  const newSugCard = byTestId(root.tree(), 'kind-suggestion-sug-new')[0]
+  findAll(newSugCard, (n) => n.type === 'button')[0].props.onClick()
+  await settle(root)
+  assert.ok(textOf(byTestId(root.tree(), 'kind-suggest-message')[0]).includes('Created Paper Notes'))
+
+  // Accept sameAs suggestion when target category is gone: localized error, no raw c_xxxxxx
+  acceptResponse = () => httpError(400, { ok: false, reason: 'category-gone', error: 'Target category c_cat000 no longer exists' })
+  const sameSugCard = byTestId(root.tree(), 'kind-suggestion-sug-same')[0]
+  findAll(sameSugCard, (n) => n.type === 'button')[0].props.onClick()
+  await settle(root)
+  const goneAcceptText = textOf(byTestId(root.tree(), 'kind-suggest-message')[0])
+  assert.equal(goneAcceptText, api.zh.kbCatErrGone)
+  assert.ok(!goneAcceptText.includes('c_cat000'))
 
   // Trigger suggestCategories too-few message
   byTestId(root.tree(), 'kind-suggest-btn')[0].props.onClick()
@@ -414,4 +448,108 @@ test('gui-routes: /gui/memories and /gui/memories?detail include active kindCate
   const detailRes = await callGet('/dsh-mem0/gui/memories?detail=m1')
   assert.equal(detailRes.status, 200)
   assert.deepEqual(detailRes.body.kindCategories, [{ id: cat.id, name: 'Paper notes', description: 'Notes from research papers' }])
+})
+
+test('ConfigPage: clears stale deleted libraryFacets.kind and refreshes open MemoryDrawer on onKindsChanged', async () => {
+  let activeCustom = [{ id: 'c_del001', name: 'Paper notes', description: 'Notes from papers', count: 1, manualCount: 0 }]
+  let memoryKind = 'c_del001'
+  let runs = []
+  resetServer(async (url, init) => {
+    if (url.includes('/gui/kind')) {
+      if (init?.method === 'POST') {
+        const body = init?.body ? JSON.parse(init.body) : {}
+        if (body.action === 'deleteCategory') {
+          activeCustom = []
+          memoryKind = null
+          runs = [{ runId: 'r-del', trigger: 'delete-category', state: 'done', startedAt: '2026-06-01T10:00:00Z', total: 1, changed: 1, uncertain: 0 }]
+          return { ok: true, deleted: { id: 'c_del001', name: 'Paper notes' }, affected: 1 }
+        }
+        return { ok: true }
+      }
+      return {
+        ok: true,
+        supported: true,
+        stats: { total: 1, unclassified: memoryKind ? 0 : 1, none: 0, classified: memoryKind ? 1 : 0, manual: 0, recheckable: 0 },
+        running: null,
+        runs,
+        categories: {
+          core: [{ id: 'fact', label: { en: 'Fact / Finding', zh: '事实 / 结论' }, description: 'fact', count: 0, manualCount: 0 }],
+          custom: activeCustom,
+          warnThreshold: 12,
+          overWarnThreshold: false,
+        },
+        suggestions: [],
+        canLlmReview: false,
+      }
+    }
+    if (url.includes('tree=1')) return { ok: true, partitioned: false }
+    if (url.includes('detail=m1')) {
+      return {
+        ok: true,
+        memory: { id: 'm1', memory: 'Transformer attention note', kind: memoryKind, kindSource: memoryKind ? 'manual' : null, kindEditable: true, deletable: true },
+        kindCategories: activeCustom.map(({ id, name, description }) => ({ id, name, description })),
+      }
+    }
+    if (url.includes('gui/memories')) {
+      const hasStaleFilter = url.includes('kind=c_del001') && activeCustom.length === 0
+      return {
+        ok: true,
+        memories: hasStaleFilter ? [] : [{ id: 'm1', memory: 'Transformer attention note', kind: memoryKind, kindSource: memoryKind ? 'manual' : null, deletable: true }],
+        total: hasStaleFilter ? 0 : 1,
+        offset: 0,
+        limit: 20,
+        kindCategories: activeCustom.map(({ id, name, description }) => ({ id, name, description })),
+      }
+    }
+    return { ok: true, backend: 'oss', enabled: true }
+  })
+
+  const form = fakeForm({ backend: 'oss' })
+  const { page } = loadClient({ form })
+  const root = createRoot(() => page())
+  root.flush()
+  await settle(root)
+
+  const tab = (label) => findAll(root.tree(), (node) => node.props.role === 'tab' && textOf(node) === label)[0]
+
+  // Switch to Memories tab, filter by custom category c_del001, and open MemoryDrawer for m1
+  tab('tabMemories').props.onClick()
+  await settle(root)
+  const kindSelect = findAll(root.tree(), (n) => n.type === 'select' && n.props?.['aria-label'] === 'drawerType')[0]
+  assert.ok(kindSelect, 'kind filter select exists')
+  kindSelect.props.onChange({ target: { value: 'c_del001' } })
+  await settle(root)
+  const rowBtn = findAll(root.tree(), (n) => n.props?.id === 'mem0-m-m1')[0]
+  assert.ok(rowBtn, 'memory row exists')
+  rowBtn.props.onClick()
+  await settle(root)
+  const detailCallsBefore = server.requests.filter((r) => r.url.includes('detail=m1')).length
+  assert.equal(detailCallsBefore, 1, 'drawer opened and fetched detail once')
+
+  // Switch to Maintenance tab and delete c_del001 -> triggers onKindsChanged
+  tab('tabMaintenance').props.onClick()
+  await settle(root)
+  const delBtn = findAll(root.tree(), (n) => n.type === 'button' && textOf(n) === 'kbCatDelete')[0]
+  assert.ok(delBtn, 'delete category button exists')
+  delBtn.props.onClick()
+  await settle(root)
+  const confirmDelBtn = findAll(root.tree(), (n) => n.type === 'button' && textOf(n) === 'kbCatDeleteGo')[0]
+  assert.ok(confirmDelBtn, 'confirm delete button exists')
+  confirmDelBtn.props.onClick()
+  await settle(root)
+
+  // Verify onKindsChanged refreshed the open MemoryDrawer (new detail=m1 request)
+  const detailCallsAfter = server.requests.filter((r) => r.url.includes('detail=m1')).length
+  assert.ok(detailCallsAfter > detailCallsBefore, 'open MemoryDrawer was refreshed on onKindsChanged')
+
+  // Verify stale libraryFacets.kind was cleared and memories were re-fetched without kind=c_del001
+  const listRequests = server.requests.filter((r) => r.url.includes('gui/memories') && !r.url.includes('tree=1') && !r.url.includes('detail='))
+  assert.ok(!listRequests[listRequests.length - 1].url.includes('kind=c_del001'), 'latest library fetch cleared stale custom kind filter')
+
+  // Switch back to Memories tab and verify select value is reset to '' and memory m1 is shown
+  tab('tabMemories').props.onClick()
+  await settle(root)
+  const kindSelectAfter = findAll(root.tree(), (n) => n.type === 'select' && n.props?.['aria-label'] === 'drawerType')[0]
+  assert.equal(kindSelectAfter.props.value, '', 'stale deleted custom category filter was reset')
+  assert.ok(textOf(root.tree()).includes('Transformer attention note'), 'unfiltered memory list is visible')
 })

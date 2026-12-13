@@ -1216,6 +1216,7 @@ window.__ModuleLoader__.load({
       kbCatErrDescTooLong: 'Description must be at most 80 characters.',
       kbCatErrDescControl: 'Description cannot contain line breaks or control characters.',
       kbCatErrConflict: 'A category with that name already exists (or matches a built-in name).',
+      kbCatErrGone: 'That target category no longer exists. Dismiss this suggestion or check again.',
       kbCatFailed: 'Category update failed',
       kbLlmReview: 'Review unclassified with LLM…',
       kbLlmReviewUsing: 'Stage-2 Chat LLM: {label}',
@@ -2562,6 +2563,7 @@ window.__ModuleLoader__.load({
       kbCatErrDescTooLong: '说明不能超过 80 个字。',
       kbCatErrDescControl: '说明不能包含换行或控制字符。',
       kbCatErrConflict: '该名称与已有类别或核心类别重名。',
+      kbCatErrGone: '该目标类别已不存在，请忽略此建议或重新检查。',
       kbCatFailed: '类别操作失败',
       kbLlmReview: '用 LLM 复核未分类…',
       kbLlmReviewUsing: '二阶段对话模型：{label}',
@@ -11452,6 +11454,7 @@ window.__ModuleLoader__.load({
         'description-too-long': 'kbCatErrDescTooLong',
         'description-control': 'kbCatErrDescControl',
         'name-conflict': 'kbCatErrConflict',
+        'category-gone': 'kbCatErrGone',
       }
       if (map[reason]) return t(map[reason])
       const detail = error instanceof Error ? error.message : String(error?.error || error || '')
@@ -11721,12 +11724,12 @@ window.__ModuleLoader__.load({
           const outcome = await post(payload)
           if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || ''), { reason: outcome?.reason })
           setRenamingSug(null)
-          const label = sug.sameAs ? resolveSuggestionTargetName(t, sug, categories) : (outcome.category?.name || overrides?.name || sug.name)
+          const label = sug.sameAs ? resolveSuggestionTargetName(t, sug, categories) : (outcome.createdCategory?.name || overrides?.name || sug.name)
           setSuggestMessage({ error: false, text: template(t('kbSuggestAccepted'), { count: outcome.assigned ?? 0, name: label }) })
           await kind.reload()
           onKindsChanged?.()
         } catch (error) {
-          const detail = error?.reason ? categoryErrorText(t, error) : `${t('kbSuggestAcceptFailed')}: ${error instanceof Error ? error.message : String(error)}`
+          const detail = (error?.reason || error?.payload?.reason) ? categoryErrorText(t, error) : `${t('kbSuggestAcceptFailed')}: ${error instanceof Error ? error.message : String(error)}`
           setSuggestMessage({ error: true, text: detail })
         } finally {
           setBusy('')
@@ -12537,6 +12540,12 @@ window.__ModuleLoader__.load({
         try {
           const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: pageLanguage(ctx), locate, facets, size }))) ?? { ok: false, error: 'empty answer', memories: [] }
           if (request !== memoryRequest.current) return null
+          if (Array.isArray(data?.kindCategories) && isCustomKindId(facets?.kind) && !data.kindCategories.some((cat) => cat?.id === facets.kind)) {
+            const nextFacets = { ...facets, kind: '' }
+            setLibraryFacets((current) => (current?.kind === facets.kind ? { ...current, kind: '' } : current))
+            if (page !== 1) setLibraryPage(1)
+            return loadMemories({ query, key, page: 1, order, locate, facets: nextFacets, size })
+          }
           setMemoryState({ phase: 'ready', data, message: '' })
           return data
         } catch (error) {
@@ -13804,10 +13813,11 @@ window.__ModuleLoader__.load({
           reportTexts,
           // The newest finished classification run the page has seen, kept while the tab is closed.
           kindDoneRef,
-          // A classification run ended or was undone: the library and its counts are read again.
+          // A classification run ended or was undone: the library, its counts, and any open drawer are read again.
           onKindsChanged: () => {
             void reloadLibrary()
             void loadTree()
+            if (drawerNow.current?.id) void openDrawer(drawerNow.current.id)
           },
           onShowSessions: (state) => {
             setTab('memories')
