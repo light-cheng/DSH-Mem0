@@ -236,7 +236,7 @@ test('route: another user\'s memory cannot be edited, and a key goes to credenti
   assert.equal(store.get('other').kind, undefined)
   const stored = []
   const ctx = { get: () => ({ resolve() {}, async set(ref, value) { stored.push([ref, value]) } }) }
-  const saved = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'MY_KIND_KEY', value: 'k-123' })
+  const saved = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'MY_KIND_KEY', value: 'k-123', baseUrl: 'https://kind.example.test/v1' })
   assert.deepEqual([saved.body.ok, saved.body.ref], [true, 'MY_KIND_KEY'])
   assert.deepEqual(stored, [['MY_KIND_KEY', 'k-123']])
   assert.ok(!JSON.stringify(saved.body).includes('k-123'), 'the key is never sent back')

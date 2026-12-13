@@ -12,9 +12,11 @@ import assert from 'node:assert/strict'
 import { SLATE_SELECTION, createKindClassifier, decisionModelOptions, inspectKindModel } from '../lib/kind-classifier.js'
 import { MAGPIE_DEFAULT_BASE_URL, MAGPIE_MANUAL_SELECTION, SYSTEMONE_BATCH, buildSystemOneRequest, describeMagpie, magpieCandidates, magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
 import { kindState } from '../lib/kind-routes.js'
+import { boundKeyStore } from './fixtures/kind-key.mjs'
 
 const BASE = 'http://127.0.0.1:51873/v1'
 const FAKE_KEY = 'sk-test-magpie-key-0123456789abcdef'
+
 const quiet = { warn() {}, debug() {}, info() {} }
 const registry = (models) => ({ listProviders: () => [{ id: 'p', models }], stream() {} })
 
@@ -358,7 +360,8 @@ test('S2 (T): a custom endpoint echoing its key in a JSON error leaves the key n
     sent.push(new Headers(init.headers).get('authorization'))
     return new Response(JSON.stringify({ error: { message: `key ${key} is not allowed` } }), { status: 401, headers: { 'content-type': 'application/json' } })
   }
-  const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'KIND_TEST_KEY' }, ctx, fetchImpl, logger: quiet })
+  const keyStore = boundKeyStore('KIND_TEST_KEY', 'https://kind.example.test/v1', key)
+  const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'KIND_TEST_KEY' }, ctx, keyStore, fetchImpl, logger: quiet })
   const error = await classifier.classify([{ id: 'a', text: 'x' }]).then(() => null, (cause) => cause)
   assert.deepEqual(sent, [`Bearer ${key}`], 'the request did carry the key')
   assert.ok(error)

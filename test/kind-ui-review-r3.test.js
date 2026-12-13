@@ -6,7 +6,7 @@
 // `DSH_MEM0_CLIENT_JS=<older client.js>` runs these against another build.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { byTestId, createRoot, fakeForm, findAll, httpError, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
+import { byTestId, createRoot, fakeForm, findAll, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
 
 const h = react.createElement
 const t = (key) => key
@@ -27,11 +27,11 @@ const keyBox = (root) => findAll(root.tree(), (node) => node.type === 'input' &&
 
 // ---------------------------------------------------------------- M1
 
-test('M1: the key is sent with the address the page shows, and "save the settings first" is said in words', async () => {
+test('M1: the key is sent with the address the page shows (R3-1: stored with it, used once the settings are saved)', async () => {
   const { api } = loadClient()
   reset(async (url, init) => {
     if (!isKind(url)) return {}
-    if (init?.method === 'POST') return httpError(409, { ok: false, reason: 'endpoint-unsaved', error: 'server words' })
+    if (init?.method === 'POST') return { ok: true, ref: 'DSH_MEM0_KIND_API_KEY', pending: true }
     return kindAnswer({ keyRef: 'DSH_MEM0_KIND_API_KEY' })
   })
   const saved = { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:9/v1', kindModel: 'sample', kindApiKeyRef: 'DSH_MEM0_KIND_API_KEY', backend: 'oss' }
@@ -44,8 +44,7 @@ test('M1: the key is sent with the address the page shows, and "save the setting
   button(root, 'kmKeySave').props.onClick()
   await settle(root)
   assert.equal(kindPosts('saveKey')[0].body.baseUrl, 'https://b.example.test/v1')
-  assert.equal(textOf(byTestId(root.tree(), 'kind-key-state')[0]), 'kmKeyEndpointUnsaved')
-  assert.equal(keyBox(root).props.value, 'sk-sample-b', 'the key stays typed for after the save')
+  assert.equal(textOf(byTestId(root.tree(), 'kind-key-state')[0]), 'kmKeySavedPending')
 })
 
 // ---------------------------------------------------------------- M9

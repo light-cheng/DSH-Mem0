@@ -1128,8 +1128,10 @@ window.__ModuleLoader__.load({
       kmKeySavedUnder: 'Key saved under {name} (the name was changed meanwhile; save the key again for the new name).',
       wzKeyLiteralKept: 'The key written in the settings file is kept (type one to replace it).',
       kmKeyFailed: 'Could not save the key',
-      kmKeyEndpointUnsaved: 'Save the settings with the new address first: {name} is the key the saved address uses. Or store this key under another name.',
-      kmKeyInUse: '{name} holds the key of another part of Mem0 (embedding, extraction or Platform). Pick another name.',
+      kmKeySavedPending: 'Key saved for this address. It is used once you save the settings; until then the saved address is sent no key.',
+      kmKeySavedForAddress: 'Key saved for {address} (the address was changed meanwhile; save the key again for the new one).',
+      kmKeyNotForAddress: 'No key is sent: the key under {name} was not saved for this address here. Type it and press Save key.',
+      kmKeyInUse: '{name} holds the key of another part of Mem0 (embedding, extraction, reranking or Platform). Pick another name.',
       kmSaveToApply: 'Save to apply this change.',
       kindModelMode: 'Type model',
       kindModelSelection: 'Model',
@@ -2398,8 +2400,10 @@ window.__ModuleLoader__.load({
       kmKeySavedUnder: 'Key 已保存到 {name}（保存期间改了凭据名；要用新名字请再保存一次 key）。',
       wzKeyLiteralKept: '沿用设置文件里写着的密钥（输入新的就替换）。',
       kmKeyFailed: '没能保存 key',
-      kmKeyEndpointUnsaved: '请先保存设置让新地址生效：{name} 是已保存地址正在用的 key。也可以换个凭据名保存这把 key。',
-      kmKeyInUse: '{name} 存的是 Mem0 其他部分（向量、抽取或 Platform）的 key，请换个名字。',
+      kmKeySavedPending: 'Key 已和这个地址一起保存。保存设置后才会启用；在那之前，已保存的地址不会收到任何 key。',
+      kmKeySavedForAddress: 'Key 已保存，对应地址 {address}（保存期间改了地址；要用新地址请再保存一次 key）。',
+      kmKeyNotForAddress: '现在不会发送 key：{name} 里的 key 不是在这里为这个地址保存的。请输入 key 后点「保存 key」。',
+      kmKeyInUse: '{name} 存的是 Mem0 其他部分（向量、抽取、重排或 Platform）的 key，请换个名字。',
       kmSaveToApply: '保存后这项改动才生效。',
       kindModelMode: '分类模型',
       kindModelSelection: '模型',
@@ -10925,32 +10929,44 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         dropKeyMessage()
       }, [refName, mode, draft.kindBaseUrl])
-      // The name the card shows now, for a save that answers after the user changed it.
+      // The name, address and key the card shows now, for a save that answers after the user changed them.
+      const addressNow = typeof draft.kindBaseUrl === 'string' ? draft.kindBaseUrl.trim() : ''
       const refNow = useRef(refName)
       refNow.current = refName
+      const addressRef = useRef(addressNow)
+      addressRef.current = addressNow
+      const keyNow = useRef(keyValue)
+      keyNow.current = keyValue
       const saveKey = async () => {
         const submitted = keyValue
         const submittedRef = refName
+        const submittedAddress = addressNow
         setKeyState({ phase: 'saving', key: '', detail: '' })
         try {
-          // The address the key is for: the plugin refuses a key for the saved endpoint's name while the address differs.
-          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim(), baseUrl: typeof draft.kindBaseUrl === 'string' ? draft.kindBaseUrl.trim() : '' }) })
+          // The address the key is for: the plugin stores the key with it, and sends it only there.
+          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim(), baseUrl: submittedAddress }) })
           if (!outcome?.ok) throw new Error(outcome?.error || '')
           // Only the key that was sent is cleared; one typed while it was being saved stays.
           setKeyValue((current) => (current === submitted ? '' : current))
           if (refNow.current !== submittedRef) {
             // The name was changed while saving: the key went under the old name, and the new name is left as typed.
             setKeyState({ phase: 'ok', key: 'kmKeySavedUnder', detail: '', vars: { name: submittedRef } })
+          } else if (addressRef.current !== submittedAddress) {
+            // The address was changed while saving: the key is for the one it was sent with.
+            setKeyState({ phase: 'ok', key: 'kmKeySavedForAddress', detail: '', vars: { address: submittedAddress } })
+          } else if (keyNow.current && keyNow.current !== submitted) {
+            // Another key was typed meanwhile: "saved" would be read as about that one.
+            setKeyState({ phase: 'idle', key: '', detail: '' })
           } else {
             if (draft.kindApiKeyRef !== submittedRef) setField('kindApiKeyRef', submittedRef)
-            setKeyState({ phase: 'ok', key: 'kmKeySaved', detail: '' })
+            setKeyState({ phase: 'ok', key: outcome.pending ? 'kmKeySavedPending' : 'kmKeySaved', detail: '' })
           }
           // "In use" may change now that the endpoint has its key.
           void kind.reload()
         } catch (error) {
           const reason = error && typeof error === 'object' ? error.reason : ''
-          if (reason === 'endpoint-unsaved' || reason === 'in-use') {
-            setKeyState({ phase: 'error', key: reason === 'in-use' ? 'kmKeyInUse' : 'kmKeyEndpointUnsaved', detail: '', vars: { name: submittedRef } })
+          if (reason === 'in-use') {
+            setKeyState({ phase: 'error', key: 'kmKeyInUse', detail: '', vars: { name: submittedRef } })
           } else {
             setKeyState({ phase: 'error', key: 'kmKeyFailed', detail: error instanceof Error ? error.message : String(error) })
           }
@@ -11068,6 +11084,11 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving', onClick: () => void saveKey() }, t('kmKeySave')),
               keyText ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved', 'data-testid': 'kind-key-state' }, keyText) : null,
             )
+          : null,
+        // The settings in force read no key: the one under the name was saved for another address, changed outside
+        // the card, or never saved here (R3-1: a key goes only with the address it was saved for).
+        mode === 'custom' && !unsaved && ['other-endpoint', 'changed', 'unbound'].includes(info?.custom?.keyState)
+          ? h('p', { className: 'mem0-hint', role: 'note', 'data-testid': 'kind-key-unbound' }, template(t('kmKeyNotForAddress'), { name: info.custom.apiKeyRef || refName }))
           : null,
         info
           ? h(

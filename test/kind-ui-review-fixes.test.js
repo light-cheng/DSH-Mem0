@@ -133,6 +133,11 @@ test('U6: the type card\'s key message follows the page language, a key typed wh
   assert.equal(kindPosts('saveKey')[0].body.value, 'sk-sample-first')
   assert.equal(keyBox().props.value, 'sk-sample-second', 'the key typed meanwhile is kept')
   assert.ok(kindGets() > getsBefore, '"In use" read again after the key was saved')
+  // L9 (r4): "saved" would be read as about the key now in the box, so none is shown; saving that one says it.
+  assert.equal(byTestId(card(), 'kind-key-state').length, 0)
+  findAll(card(), (node) => node.type === 'button' && textOf(node) === 'kmKeySave')[0].props.onClick()
+  await settle(root)
+  assert.equal(kindPosts('saveKey')[1].body.value, 'sk-sample-second')
   assert.equal(textOf(byTestId(card(), 'kind-key-state')[0]), 'Key saved.')
   language = 'zh'
   root.flush()

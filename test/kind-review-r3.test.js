@@ -17,9 +17,11 @@ import { KindBackfill } from '../lib/kind-backfill.js'
 import { handleKindAction } from '../lib/kind-routes.js'
 import { createKindClassifier, detectDecisionModels, refreshRegisteredModels } from '../lib/kind-classifier.js'
 import { magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
+import { metaStore } from './fixtures/kind-key.mjs'
 
 const USER = 'dsh-mem0-review-r3-test-user'
 const OTHER = 'dsh-mem0-review-r3-other-user'
+
 const quiet = { warn() {}, debug() {}, info() {} }
 const BASE = 'http://127.0.0.1:51890/v1'
 
@@ -43,27 +45,26 @@ function credentials(initial = {}) {
 
 // ---------------------------------------------------------------- M1
 
-test('M1: a key for the name the saved endpoint uses is refused while the page shows another address', async () => {
+test('M1: a key typed for an address not saved yet never goes to the saved one (R3-1: stored with its own address)', async () => {
   const { ctx, writes } = credentials({ DSH_MEM0_KIND_API_KEY: 'key-for-a' })
-  const runtime = { client: {}, config: { userId: USER, kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:51891/v1', kindModel: 'm', kindApiKeyRef: 'DSH_MEM0_KIND_API_KEY' }, logger: quiet }
-  const refused = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'key-for-b', baseUrl: 'https://b.example.test/v1' })
-  assert.deepEqual([refused.status, refused.body.ok, refused.body.reason], [409, false, 'endpoint-unsaved'])
-  // Without an address the page says nothing about where the key goes: refused too.
-  const silent = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'key-for-b' })
-  assert.equal(silent.body.reason, 'endpoint-unsaved')
-  assert.deepEqual(writes, [], 'the old endpoint\'s key is untouched')
-  // The address in force (as typed, slash and spaces aside): stored.
-  const same = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'key-for-a2', baseUrl: ' http://127.0.0.1:51891/v1/ ' })
-  assert.equal(same.body.ok, true)
-  // Another name is used by nothing yet: stored, whatever the address.
-  const other = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_B_KEY', value: 'key-for-b', baseUrl: 'https://b.example.test/v1' })
-  assert.equal(other.body.ok, true)
-  assert.deepEqual(writes, [['DSH_MEM0_KIND_API_KEY', 'key-for-a2'], ['DSH_MEM0_KIND_B_KEY', 'key-for-b']])
+  const store = metaStore()
+  const runtime = { client: { kindStore: () => store }, config: { userId: USER, kindModelMode: 'custom', kindBaseUrl: 'https://a.example.test/v1', kindModel: 'm', kindApiKeyRef: 'DSH_MEM0_KIND_API_KEY' }, logger: quiet }
+  const saved = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'key-for-b', baseUrl: 'https://b.example.test/v1' })
+  assert.deepEqual([saved.status, saved.body.ok, saved.body.pending], [200, true, true])
+  assert.deepEqual(writes, [['DSH_MEM0_KIND_API_KEY', 'key-for-b']])
+  const sent = []
+  const fetchImpl = async (url, init) => {
+    sent.push(new Headers(init.headers).get('authorization'))
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"items":[]}' } }] }), { status: 200 })
+  }
+  const classifier = await createKindClassifier({ config: runtime.config, ctx, keyStore: store, fetchImpl, logger: quiet })
+  await classifier.classify([{ id: 'a', text: 'x' }])
+  assert.deepEqual(sent, [null], 'the saved address A gets no key')
 })
 
 test('M1: with no endpoint saved, the key is stored for the address being set up', async () => {
   const { ctx, writes } = credentials()
-  const runtime = { client: {}, config: { userId: USER, kindModelMode: 'auto', kindBaseUrl: '', kindApiKeyRef: '' }, logger: quiet }
+  const runtime = { client: { kindStore: () => metaStore() }, config: { userId: USER, kindModelMode: 'auto', kindBaseUrl: '', kindApiKeyRef: '' }, logger: quiet }
   const saved = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'k-new', baseUrl: 'https://b.example.test/v1' })
   assert.equal(saved.body.ok, true)
   assert.deepEqual(writes, [['DSH_MEM0_KIND_API_KEY', 'k-new']])
@@ -90,11 +91,12 @@ test('M2: the type card never overwrites the embedding, extraction or Platform k
 
 test('M2: another DSH_MEM0_ name is checked like any other; the kind names are written directly', async () => {
   const { ctx, writes } = credentials({ DSH_MEM0_SOMETHING_ELSE: 'taken' })
-  const runtime = { client: {}, config: { userId: USER, kindApiKeyRef: '' }, logger: quiet }
-  const taken = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_SOMETHING_ELSE', value: 'kind-key' })
+  const runtime = { client: { kindStore: () => metaStore() }, config: { userId: USER, kindApiKeyRef: '' }, logger: quiet }
+  const baseUrl = 'https://kind.example.test/v1'
+  const taken = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_SOMETHING_ELSE', value: 'kind-key', baseUrl })
   assert.deepEqual([taken.status, taken.body.reason], [409, 'exists'])
-  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'a' })).body.ok, true)
-  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_SECOND', value: 'b' })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'a', baseUrl })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_SECOND', value: 'b', baseUrl })).body.ok, true)
   assert.deepEqual(writes, [['DSH_MEM0_KIND_API_KEY', 'a'], ['DSH_MEM0_KIND_SECOND', 'b']])
 })
 

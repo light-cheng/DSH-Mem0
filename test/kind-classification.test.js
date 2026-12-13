@@ -28,8 +28,10 @@ import { mergedKind, mergedKindInfo, mergedKindOptions } from '../lib/mem0-recal
 import { MemoryMaintenance } from '../lib/memory-maintenance.js'
 import { MaintenanceState } from '../lib/maintenance-state.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
+import { boundKeyStore } from './fixtures/kind-key.mjs'
 
 const USER = 'dsh-mem0-kind-test-user'
+
 const quiet = { warn() {}, debug() {}, info() {} }
 
 function tempStore(t) {
@@ -224,13 +226,15 @@ test('a custom endpoint classifier posts to /chat/completions with the credentia
   process.env.KIND_TEST_KEY = 'secret-from-env'
   const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (ref === 'KIND_TEST_KEY' ? { value: 'secret-from-credentials', source: 'file' } : undefined) } : undefined) }
   try {
-    const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: ' KIND_TEST_KEY ' }, services: null, extraction: null, ctx, fetchImpl, logger: quiet })
+    // R3-1: the key was saved in the type card for this address.
+    const keyStore = boundKeyStore('KIND_TEST_KEY', 'http://127.0.0.1:1/v1', 'secret-from-credentials')
+    const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: ' KIND_TEST_KEY ' }, services: null, extraction: null, ctx, keyStore, fetchImpl, logger: quiet })
     assert.equal(classifier.info.source, 'custom')
     const out = await classifier.classify([{ id: 'x', text: 'build fails' }])
     assert.deepEqual(out.results, [{ kind: 'problem' }])
     assert.equal(requests[0].url, 'http://127.0.0.1:1/v1/chat/completions')
     assert.equal(requests[0].headers.authorization, 'Bearer secret-from-credentials')
-    const envOnly = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: 'KIND_TEST_KEY' }, services: null, extraction: null, fetchImpl, logger: quiet })
+    const envOnly = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'cm', kindApiKeyRef: 'KIND_TEST_KEY' }, services: null, extraction: null, keyStore, fetchImpl, logger: quiet })
     await envOnly.classify([{ id: 'x', text: 'build fails' }])
     assert.equal(requests[1].headers.authorization, undefined, 'no key from the environment')
     assert.equal(requests[0].body.model, 'cm')

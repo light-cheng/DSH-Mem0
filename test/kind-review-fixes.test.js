@@ -21,9 +21,12 @@ import { mergedKindOptions } from '../lib/mem0-recall.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { chatCompletion } from '../lib/providers.js'
 import { KIND_RUNS_KEPT } from '../lib/store-sqlite.js'
+import { boundKeyStore, metaStore } from './fixtures/kind-key.mjs'
+import { resolveKindKey } from '../lib/kind-key.js'
 
 const USER = 'dsh-mem0-review-test-user'
 const OTHER = 'dsh-mem0-review-other-user'
+
 const quiet = { warn() {}, debug() {}, info() {} }
 
 function tempStore(t) {
@@ -477,13 +480,14 @@ test('S12: Slate\'s endpoint left over while Slate is not in custom mode is not 
 test('S13: saveKey writes Mem0\'s own names and the configured one, but does not overwrite another existing credential', async () => {
   const stored = new Map([['OPENAI_API_KEY', 'someone-elses-key'], ['MY_KIND_KEY', 'old']])
   const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (stored.has(ref) ? { value: stored.get(ref), source: 'file' } : undefined), set: async (ref, value) => stored.set(ref, value) } : undefined) }
-  const runtime = { client: {}, config: { userId: USER, kindApiKeyRef: 'MY_KIND_KEY' }, logger: quiet }
-  const refused = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'OPENAI_API_KEY', value: 'new-value' })
+  const runtime = { client: { kindStore: () => metaStore() }, config: { userId: USER, kindApiKeyRef: 'MY_KIND_KEY' }, logger: quiet }
+  const baseUrl = 'https://kind.example.test/v1'
+  const refused = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'OPENAI_API_KEY', value: 'new-value', baseUrl })
   assert.equal(refused.status, 409)
   assert.equal(stored.get('OPENAI_API_KEY'), 'someone-elses-key')
-  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'MY_KIND_KEY', value: 'v2' })).body.ok, true)
-  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'v3' })).body.ok, true)
-  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'BRAND_NEW_NAME', value: 'v4' })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'MY_KIND_KEY', value: 'v2', baseUrl })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'v3', baseUrl })).body.ok, true)
+  assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'BRAND_NEW_NAME', value: 'v4', baseUrl })).body.ok, true)
 })
 
 // ---------------------------------------------------------------- S14
@@ -694,8 +698,8 @@ test('R1 S13: the probe reads the kind endpoint\'s key from DSH credentials only
 test('R1 S13: a key is written under a name that is not Mem0\'s only when the credential store says the name is free', async () => {
   const writes = []
   const ctxOf = (resolve) => ({ get: (name) => (name === 'credentials' ? { resolve, set: async (ref, value) => writes.push([ref, value]) } : undefined) })
-  const runtime = { client: {}, config: { userId: USER, kindApiKeyRef: '' }, logger: quiet }
-  const body = { action: 'saveKey', ref: 'SHARED_KEY', value: 'k-123' }
+  const runtime = { client: { kindStore: () => metaStore() }, config: { userId: USER, kindApiKeyRef: '' }, logger: quiet }
+  const body = { action: 'saveKey', ref: 'SHARED_KEY', value: 'k-123', baseUrl: 'https://kind.example.test/v1' }
   const broken = await handleKindAction(ctxOf(async () => {
     throw new Error('keychain locked')
   }), runtime, body)
@@ -758,12 +762,18 @@ test('R2: old runs without a user are pruned as a group of their own', (t) => {
 })
 
 test('R2 S13: a kind key the credential service answers from the environment is not used', async () => {
+  const base = 'http://127.0.0.1:51878/v1'
+  const store = boundKeyStore('MY_KIND_KEY', base, 'from-env')
+  const kindKey = (ctx) => async () => (await resolveKindKey({ ctx, store, ref: 'MY_KIND_KEY', baseUrl: base })).key
   const ctx = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'from-env', source: 'env' }) } : undefined) }
-  const candidates = magpieCandidates({ config: { kindBaseUrl: 'http://127.0.0.1:51878/v1', kindApiKeyRef: 'MY_KIND_KEY' }, ctx, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
+  const candidates = magpieCandidates({ config: { kindBaseUrl: base, kindApiKeyRef: 'MY_KIND_KEY' }, ctx, kindKey: kindKey(ctx), env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
   assert.equal(await candidates[0].resolveKey(), '')
+  boundKeyStore('MY_KIND_KEY', base, 'from-file', store)
   const fileCtx = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'from-file', source: 'file' }) } : undefined) }
-  const stored = magpieCandidates({ config: { kindBaseUrl: 'http://127.0.0.1:51878/v1', kindApiKeyRef: 'MY_KIND_KEY' }, ctx: fileCtx, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
+  const stored = magpieCandidates({ config: { kindBaseUrl: base, kindApiKeyRef: 'MY_KIND_KEY' }, ctx: fileCtx, kindKey: kindKey(fileCtx), env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
   assert.equal(await stored[0].resolveKey(), 'from-file')
+  // Without the kind key resolver nothing is sent to that address.
+  assert.equal(await magpieCandidates({ config: { kindBaseUrl: base, kindApiKeyRef: 'MY_KIND_KEY' }, ctx: fileCtx, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })[0].resolveKey(), '')
 })
 
 test('S13 (T): the custom classifier does not send a key the credential service answers from the environment', async () => {
@@ -774,9 +784,9 @@ test('S13 (T): the custom classifier does not send a key the credential service 
   }
   const config = { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'MY_KIND_KEY' }
   const fromEnv = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'value-from-env', source: 'env' }) } : undefined) }
-  await (await createKindClassifier({ config, ctx: fromEnv, fetchImpl, logger: quiet })).classify([{ id: 'a', text: 'x' }])
+  await (await createKindClassifier({ config, ctx: fromEnv, keyStore: boundKeyStore('MY_KIND_KEY', config.kindBaseUrl, 'value-from-env'), fetchImpl, logger: quiet })).classify([{ id: 'a', text: 'x' }])
   const fromFile = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'value-from-file', source: 'file' }) } : undefined) }
-  await (await createKindClassifier({ config, ctx: fromFile, fetchImpl, logger: quiet })).classify([{ id: 'a', text: 'x' }])
+  await (await createKindClassifier({ config, ctx: fromFile, keyStore: boundKeyStore('MY_KIND_KEY', config.kindBaseUrl, 'value-from-file'), fetchImpl, logger: quiet })).classify([{ id: 'a', text: 'x' }])
   assert.deepEqual(sent, [null, 'Bearer value-from-file'], 'the stored key is sent, the environment one is not')
 })
 
