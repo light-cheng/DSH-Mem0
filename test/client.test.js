@@ -9,7 +9,7 @@ import vm from 'node:vm'
 function loadClient() {
   let registered
   const window = { __ModuleLoader__: { load: (entry) => { registered = entry } } }
-  vm.runInNewContext(fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8'), { window })
+  vm.runInNewContext(fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8'), { window, URL })
   const react = { createElement: () => null, useCallback: (fn) => fn, useEffect() {}, useLayoutEffect() {}, useMemo: (fn) => fn(), useRef: () => ({}), useState: (v) => [v, () => {}] }
   const exports = registered.factory((name) => {
     if (name === 'react') return react

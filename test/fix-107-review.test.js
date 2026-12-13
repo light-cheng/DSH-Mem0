@@ -187,28 +187,31 @@ test('r1-P1: with a cloud key saved, the local gateway the page named gets no ke
   assert.equal(tested.calls.length, 1)
   assert.equal(tested.calls[0].auth, null, 'the saved cloud key does not go to the page\'s local gateway')
   assert.deepEqual(tested.reads, [])
-  // A draft for a new remote does not keep the saved or the default credential name.
+  // A draft for an official preset does not keep the saved or the default credential name.
   const fresh = runtimeAt(tempDir(), { embedder: { embedderProvider: 'openai', embedderBaseUrl: `${CLOUD}/v1`, embedderModel: MODEL } })
-  const staged = await stageDraft({ baseUrl: `${NEW_REMOTE}/v1` }, { runtime: fresh, origin: `${NEW_REMOTE}/v1` })
+  const staged = await stageDraft({ baseUrl: 'https://api.openai.com/v1' }, { runtime: fresh })
   assert.ok(staged.draft, staged.text)
   assert.equal(staged.draft.apiKeyRef, undefined, 'no fall back to the wizard\'s default credential name')
 })
 
 // ---- P2: no target the user did not pick; the page's automatic retest follows no redirect -----------------------
 
-test('r1-P2: an unpicked local service, a private or plain-http page address are refused; the draft retest follows no redirect', async () => {
+test('r1-P2: an unpicked local service, private, plain-http, or arbitrary public https page addresses are refused; the draft retest follows no redirect', async () => {
   const runtime = runtimeAt(tempDir())
   // LM Studio's port: the user did not pick it.
   const unpicked = await runTest({ baseUrl: 'http://127.0.0.1:1234/v1', model: MODEL }, { runtime })
   assert.equal(unpicked.calls.length, 0)
   assert.match(unpicked.text, /^拒绝测试/)
-  for (const origin of ['http://elsewhere.example.test/v1', 'https://10.0.0.5/v1', 'https://169.254.169.254/v1', 'https://192.168.1.9:8443/v1']) {
+  for (const origin of ['http://elsewhere.example.test/v1', 'https://10.0.0.5/v1', 'https://169.254.169.254/v1', 'https://192.168.1.9:8443/v1', `${NEW_REMOTE}/v1`]) {
     const refused = await runTest({ baseUrl: origin, model: MODEL }, { runtime, origin })
     assert.equal(refused.calls.length, 0, origin)
   }
-  // An https remote the page had is still a target.
-  const page = await runTest({ baseUrl: `${NEW_REMOTE}/v1`, model: MODEL }, { runtime, origin: `${NEW_REMOTE}/v1` })
-  assert.equal(page.calls.length, 1)
+  // A page-confirmed loopback address and official presets are allowed targets.
+  const local = 'http://127.0.0.1:43121/v1'
+  const localPage = await runTest({ baseUrl: local, model: MODEL }, { runtime, origin: local })
+  assert.equal(localPage.calls.length, 1)
+  const preset = await runTest({ baseUrl: 'https://api.openai.com/v1', model: MODEL }, { runtime })
+  assert.equal(preset.calls.length, 1)
   // The settings page's test of a DSH draft: no redirect followed.
   const gw = gateway()
   const draft = { embedder: { provider: 'openai', baseUrl: `${NEW_REMOTE}/v1`, model: MODEL }, llm: { provider: 'dsh' } }
@@ -288,7 +291,7 @@ test('r1-N1: the page words PENDING_EMBEDDER_CHANGED in both languages', () => {
 
 test('r1-N2: a withheld key is not said to go to an address on this computer', async () => {
   const runtime = runtimeAt(tempDir())
-  const tested = await runTest({ baseUrl: `${NEW_REMOTE}/v1`, model: MODEL, apiKeyRef: REF }, { runtime, origin: `${NEW_REMOTE}/v1` })
+  const tested = await runTest({ baseUrl: 'https://api.openai.com/v1', model: MODEL, apiKeyRef: REF }, { runtime })
   assert.match(tested.text, /这次没有带 key/)
   assert.doesNotMatch(tested.text, /本机地址/)
 })
@@ -473,7 +476,7 @@ test('r2-P1: on first setup with a leftover default credential, omitted apiKeyRe
   assert.equal(otherPort.calls.length, 0)
   assert.deepEqual(otherPort.reads, [])
 
-  const remote = await runTest({ action: 'test', baseUrl: `${NEW_REMOTE}/v1`, model: MODEL, apiKeyRef: REF }, { runtime, origin: `${NEW_REMOTE}/v1`, stored: leftover })
+  const remote = await runTest({ action: 'test', baseUrl: 'https://api.openai.com/v1', model: MODEL, apiKeyRef: REF }, { runtime, stored: leftover })
   assert.equal(remote.calls.length, 1)
   assert.equal(remote.calls[0].auth, null)
   assert.deepEqual(remote.reads, [])
