@@ -449,6 +449,7 @@ window.__ModuleLoader__.load({
       wzProgress: "Working… {done}/{total}",
       wzCancel: 'Cancel',
       wzErr_CANCELLED: 'Cancelled; nothing was changed',
+      wzErr_SAVE_OTHER_DONE: 'A save started earlier was still running; it has finished, but this draft was not saved. Check the settings and save again.',
       wzFailed: "Failed: {error}",
       wzAuthFailed: "The server refused the key (HTTP 401/403).",
       wzFail_authOmlx: "oMLX has API key verification on (HTTP {status}). Either: (1) put the value of auth.api_key in {file} into the API key field below, or click \"Read the key from oMLX\"; or (2) stop oMLX, set auth.skip_api_key_verification to true in that file, and start it again (this works only while oMLX listens on this computer only).",
@@ -1718,6 +1719,7 @@ window.__ModuleLoader__.load({
       wzProgress: "处理中… {done}/{total}",
       wzCancel: '取消',
       wzErr_CANCELLED: '已取消，没有做任何改动',
+      wzErr_SAVE_OTHER_DONE: '之前开始的一次保存还在进行，现在已结束，但这份草稿没有保存。请核对设置后再保存一次。',
       wzFailed: "失败：{error}",
       wzAuthFailed: "服务拒绝了这个 key（HTTP 401/403）。",
       wzFail_authOmlx: "oMLX 开启了 API key 验证（HTTP {status}）。你可以：① 把 {file} 里 auth.api_key 的值填到下面的 API key 栏，或者点「从 oMLX 读取 key」；② 或者停掉 oMLX，把这个文件里的 auth.skip_api_key_verification 改成 true，再重启（只在 oMLX 只监听本机时有效）。",
@@ -6837,6 +6839,12 @@ window.__ModuleLoader__.load({
     }
 
     /** A route's failure in the page language; the server's English text after it. */
+    /** A save job's end as a save answer: its result, or why it failed (or stopped being followed). Pure. */
+    function saveJobOutcome(job) {
+      if (job?.state === 'done') return job.result
+      return { ok: false, step: job?.error?.step ?? 'reembed', code: job?.error?.code ?? null, error: job?.error?.message ?? '' }
+    }
+
     function wizardError(t, result) {
       if (result?.failure?.reason) return failureText(t, result.failure)
       const code = result?.code
@@ -7302,6 +7310,9 @@ window.__ModuleLoader__.load({
             setStep(key === 'migrate' ? 'migrate' : 'selftest')
             setResults((current) => ({ ...current, [key]: { id: job.id, cancellable: job.cancellable === true, running: true, progress: job.progress } }))
             void pollJobRef.current?.(job.id, key).then((done) => {
+              // A save job's answer is read like the one of a save made here (its result, or why it failed);
+              // the job's own record would read as a failed save.
+              if (key === 'save' && done) setResults((current) => ({ ...current, save: saveJobOutcome(done) }))
               if (done?.state === 'done') void load()
             })
           }
@@ -8030,11 +8041,20 @@ window.__ModuleLoader__.load({
           setReembedAsk({ open: true, phase: 'confirm', preflight: outcome })
           return
         }
+        if (outcome?.ok && outcome.job?.id && outcome.job.already) {
+          // Another save (started before this one) is still running: its progress shows, but its result is not
+          // this draft's. Nothing here was saved, so the keys typed stay; the settings are read again after it.
+          record('save', { running: true })
+          const other = await pollJob(outcome.job.id, 'save')
+          record('save', editedSince() ? null : { ok: false, step: 'save', code: 'SAVE_OTHER_DONE', error: other?.state === 'done' ? '' : other?.error?.message ?? '' })
+          await load({ background: true })
+          return
+        }
         if (outcome?.ok && outcome.job?.id) {
           // Vectors to recompute first: a job.
           record('save', { running: true })
           const job = await pollJob(outcome.job.id, 'save')
-          outcome = job?.state === 'done' ? job.result : { ok: false, step: job?.error?.step ?? 'reembed', code: job?.error?.code ?? null, error: job?.error?.message ?? '' }
+          outcome = saveJobOutcome(job)
         }
         const edited = editedSince()
         // Edited meanwhile: no result for the new draft, and no job state (it would read as a failed save) either.

@@ -1005,3 +1005,55 @@ test('packing: single memories share calls with each other, not with clusters', 
   const plan = await planReview({ memories, watermark: null, baseline: null, backlog: null, neighborsOf: async (item) => pairs[item.id] ?? [] })
   assert.deepEqual(plan.groups.map((group) => group.map((item) => item.id).sort()), [['a1', 'a2', 'b1', 'b2'], ['s1', 's2']])
 })
+
+// ------------------------------------------------------------- #106 round 3: a kind set meanwhile (M4)
+
+test('M4: a merge source whose kind the user set while the model is asked skips the whole merge', async (t) => {
+  const store = memoryStore([memory('a', 'Likes tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes green tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+  let armed = false
+  const llm = fakeLlm(() => (armed ? { actions: [{ type: 'merge', ids: ['m1', 'm2'], text: 'Likes (green) tea', reason: 'same' }] } : { actions: [] }), {
+    gate: () => {
+      // The type is set by hand (no updated_at change: a kind is not an edit of the text).
+      if (armed) Object.assign(store.rows.get('b'), { kind: null, kind_source: 'manual' })
+    },
+  })
+  const { maintenance } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  touch(store, ['a', 'b'])
+  armed = true
+  const report = await maintenance.run('schedule')
+  assert.deepEqual(store.log.added, [], 'no merged memory with the old kind')
+  assert.deepEqual(store.log.removed, [], 'nothing went to the recycle bin with the old kind')
+  assert.ok(report.skippedDetails.some((item) => item.id === 'b' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
+})
+
+test('M4: a memory to delete whose kind the user set while the model is asked is kept', async (t) => {
+  const store = memoryStore([memory('a', 'Uses npm', { kind: 'fact', kind_source: 'model' }), memory('b', 'Uses pnpm now')], { neighbors: { a: ['b'] } })
+  let armed = false
+  const llm = fakeLlm((records) => (armed ? { actions: [{ type: 'delete', ids: [refOf(records, 'Uses npm')], by: refOf(records, 'Uses pnpm now'), reason: 'switched' }] } : { actions: [] }), {
+    gate: () => {
+      if (armed) Object.assign(store.rows.get('a'), { kind: 'decision', kind_source: 'manual' })
+    },
+  })
+  const { maintenance } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  touch(store, ['a'], 1_000)
+  touch(store, ['b'], 2_000)
+  armed = true
+  const report = await maintenance.run('schedule')
+  assert.deepEqual(store.log.removed, [])
+  assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'))
+})
+
+test('M4: a confirmed preview skips a merge whose source had its kind set after the preview', async (t) => {
+  const store = memoryStore([memory('a', 'Prefers tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+  const llm = fakeLlm((records) => ({ actions: refOf(records, 'Likes tea') ? [{ type: 'merge', ids: [refOf(records, 'Prefers tea'), refOf(records, 'Likes tea')], text: 'Prefers tea', reason: 'same' }] : [] }))
+  const { maintenance } = maintenanceWith(t, store, llm)
+  const preview = await maintenance.run('manual', { dryRun: true })
+  assert.equal(preview.mergePlan.length, 1)
+  Object.assign(store.rows.get('a'), { kind: null, kind_source: 'manual' })
+  const report = await maintenance.runPlan({ planId: preview.planId, idempotencyKey: 'm4-plan' })
+  assert.deepEqual(store.log.removed, [])
+  assert.deepEqual(store.log.added, [])
+  assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'))
+})

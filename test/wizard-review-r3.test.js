@@ -1,0 +1,109 @@
+// Front-end fixes from the second cross review (#106, round 3 of fixes), the
+// setup wizard: M5 a confirmation that belongs to the draft it was asked for,
+// M6 another save's job is not this draft's save, M8 a save job picked up
+// again after the page came back reads its result, M11 the check when the
+// page comes back never puts the error page over the wizard.
+// `DSH_MEM0_CLIENT_JS=<older client.js>` runs these against another build.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRoot, deferred, findAll, loadClient, react, server, settle, textOf } from './fixtures/hook-dom.mjs'
+
+const h = react.createElement
+const words = { wzErr_CANCELLED: 'ERR-CANCELLED', wzErr_SAVE_OTHER_DONE: 'ERR-OTHER-SAVE', wzMigrateDone: 'MIGRATED {count}', wzSaveMigrate: 'SAVEMIGRATE {count}', wzKeyStored: 'stored {ref}' }
+const t = (key) => words[key] ?? key
+const isSetup = (url) => url.includes('gui/setup')
+
+function setupState(extra = {}) {
+  return {
+    ok: true,
+    platform: 'darwin',
+    current: { embedder: { provider: 'openai', baseUrl: 'https://api.example.test/v1', model: 'old-embed', dims: 1536, apiKeyRef: 'DSH_MEM0_EMBEDDER_KEY' }, llm: { provider: 'dsh' }, storePath: '' },
+    refs: { embedder: 'DSH_MEM0_EMBEDDER_KEY', llm: 'DSH_MEM0_LLM_KEY' },
+    credentials: { embedder: { configured: true, ref: 'DSH_MEM0_EMBEDDER_KEY' } },
+    recommendations: { cloud: [] },
+    store: { memoryCount: 5 },
+    ...extra,
+  }
+}
+
+function mountWizard({ state = setupState(), actions = {}, props = {}, get } = {}) {
+  server.requests.length = 0
+  server.handle = async (url, init) => {
+    if (isSetup(url) && !init?.method) return get ? get() : state
+    if (init?.method === 'POST') {
+      const body = JSON.parse(init.body)
+      const answer = actions[body.action]
+      return typeof answer === 'function' ? answer(body) : answer ?? { ok: true }
+    }
+    return {}
+  }
+  const { api } = loadClient()
+  const root = createRoot(() => h(api.SetupWizard, { t, ctx: { get: () => null }, backend: 'oss', onClose() {}, onEnable() {}, onAppliedChange() {}, onPendingModel() {}, ...props }))
+  root.flush()
+  const ui = {
+    root,
+    api,
+    text: () => textOf(root.tree()),
+    button: (label) => findAll(root.tree(), (node) => node.type === 'button' && textOf(node).startsWith(label))[0],
+    input: (value) => findAll(root.tree(), (node) => node.type === 'input' && node.props.value === value)[0],
+    keyInput: () => findAll(root.tree(), (node) => node.type === 'input' && node.props.id === 'mem0-wz-embedder-key')[0],
+    type(from, to) {
+      const box = ui.input(from)
+      assert.ok(box, `a box holding "${from}"`)
+      box.props.onChange({ target: { value: to } })
+      root.flush()
+    },
+    async click(label, ms = 0, rounds = 8) {
+      const button = ui.button(label)
+      assert.ok(button, `a "${label}" button`)
+      button.props.onClick()
+      await settle(root, ms, rounds)
+    },
+  }
+  return ui
+}
+
+const posts = (action) => server.requests.filter((item) => item.init?.method === 'POST' && JSON.parse(item.init.body).action === action)
+
+// ---------------------------------------------------------------- M8
+
+test('M8: a save job picked up after the page was reloaded shows its success, not a failure', async () => {
+  const state = setupState({ jobs: [{ id: 'j9', kind: 'save', state: 'running', cancellable: false, progress: { done: 1, total: 5 } }] })
+  const ui = mountWizard({ state })
+  const base = server.handle
+  server.handle = async (url, init) => (url.includes('job=j9') ? { job: { id: 'j9', state: 'done', result: { ok: true, reembedded: 5, written: { path: '/sample/oss.json' } } } } : base(url, init))
+  await settle(ui.root, 400, 12)
+  assert.match(ui.text(), /wzSaved/, ui.text())
+  assert.doesNotMatch(ui.text(), /wzFailed/)
+})
+
+test('M8: a picked-up save job that failed says why', async () => {
+  const state = setupState({ jobs: [{ id: 'j9', kind: 'save', state: 'running', cancellable: false }] })
+  const ui = mountWizard({ state })
+  const base = server.handle
+  server.handle = async (url, init) => (url.includes('job=j9') ? { job: { id: 'j9', state: 'failed', error: { step: 'reembed', code: 'CANCELLED', message: '' } } } : base(url, init))
+  await settle(ui.root, 400, 12)
+  assert.match(ui.text(), /ERR-CANCELLED/, ui.text())
+})
+
+// ---------------------------------------------------------------- M6
+
+test('M6: a save that finds another save running does not take that save\'s success, and keeps the key typed', async () => {
+  const other = deferred()
+  const ui = mountWizard({ actions: { testEmbedder: { ok: true, dims: 1536 }, selfTest: { ok: true, steps: [] }, save: { ok: true, job: { id: 'other', already: true } } } })
+  const base = server.handle
+  server.handle = async (url, init) => (url.includes('job=other') ? other.promise : base(url, init))
+  await settle(ui.root)
+  ui.keyInput().props.onChange({ target: { value: 'sk-sample-b' } })
+  ui.root.flush()
+  await ui.click('4. wzStepSelfTest')
+  await ui.click('wzRunSelfTest')
+  await ui.click('wzSaveEnable')
+  assert.equal(posts('save').length, 1, 'the save was sent')
+  other.resolve({ job: { id: 'other', state: 'done', result: { ok: true, reembedded: 0, written: { path: '/sample/oss.json' } } } })
+  await settle(ui.root, 1000, 12)
+  assert.doesNotMatch(ui.text(), /wzSaved/, 'the other save is not shown as this one')
+  assert.match(ui.text(), /ERR-OTHER-SAVE/, ui.text())
+  await ui.click('1. wzStepEmbedder')
+  assert.equal(ui.keyInput().props.value, 'sk-sample-b', 'the key that was not saved stays')
+})
