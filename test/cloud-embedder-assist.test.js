@@ -279,7 +279,7 @@ test('mem0_test_embedder: action list names the embedding models; no key field, 
   const official = await runTest({ baseUrl: 'https://api.openai.com/v1', model: 'text-embedding-3-small' }, { route: () => ({ status: 401, body: { error: { message: 'no key' } } }) })
   assert.equal(official.calls[0].auth, null)
   assert.equal(official.reads.length, 0)
-  assert.match(official.text, /这次没有带 key：凭据 DSH_MEM0_EMBEDDER_API_KEY 属于已保存的服务（127\.0\.0\.1:43110）/)
+  assert.match(official.text, /这次没有带 key：凭据 DSH_MEM0_EMBEDDER_API_KEY 的 key 只发给它所属的已保存服务（127\.0\.0\.1:43110）/)
 })
 
 test('mem0_test_embedder: needs the setup token (not used up), offered under the same condition as mem0_apply_setup', async () => {

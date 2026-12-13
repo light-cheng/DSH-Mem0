@@ -1128,7 +1128,8 @@ test('the settings page learns of the pending embedder, preflights it, and Cance
   assert.deepEqual({ from: pre.from, memoryCount: pre.memoryCount, mismatch: pre.mismatch, model: pre.to.model, dims: pre.to.dims }, { from: { model: 'text-embedding-3-small', dims: 1536 }, memoryCount: 1, mismatch: true, model: 'bge-m3', dims: 1024 })
   assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'the preflight writes nothing')
   // Cancel: the page drops it; the settings stay as they were, and it cannot be confirmed any more.
-  assert.deepEqual(await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder' }, { fetchImpl }), { ok: true })
+  // P4 (#107 review): the page names the record it cancels.
+  assert.deepEqual(await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder', id: pre.pendingId }, { fetchImpl }), { ok: true })
   assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before)
   assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
   for (const action of ['pendingEmbedderPreflight', 'confirmPendingEmbedder']) {
@@ -1179,6 +1180,6 @@ test('a manual wizard save also drops a pending embedder', async () => {
   assert.ok(runtime.setupApplied.currentPendingEmbedder())
   runtime.setupApplied.clear()
   assert.ok(runtime.setupApplied.currentPendingEmbedder(), 'clear() is the AI-banner clear: it leaves the pending one')
-  await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder' })
+  await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder', id: runtime.setupApplied.currentPendingEmbedder().id })
   assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
 })

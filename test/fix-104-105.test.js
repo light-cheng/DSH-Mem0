@@ -102,12 +102,11 @@ async function runTest(args, { route = () => ({ status: 200, body: vector(8) }),
 
 test('P1: a saved cloud key is not sent to another address on this computer; an unsaved credential name is not read', async () => {
   const runtime = runtimeAt(tempDir(), { embedder: { ...SAVED, embedderBaseUrl: `${CLOUD}/v1` } })
-  // LM Studio's port on this computer: a target the session may test, but not the saved server.
+  // LM Studio's port on this computer, not the saved server and not picked by the user: not even a target (#107 review P2).
   const local = await runTest({ baseUrl: 'http://127.0.0.1:1234/v1', model: MODEL, apiKeyRef: REF }, { runtime })
-  assert.equal(local.calls.length, 1)
-  assert.equal(local.calls[0].auth, null, 'no key to a loopback port the user did not name')
+  assert.equal(local.calls.length, 0, 'no request to a loopback port the user did not name')
   assert.deepEqual(local.reads, [])
-  assert.match(local.text, /这次没有带 key/)
+  assert.match(local.text, /^拒绝测试/)
   // The saved server itself gets it.
   const own = await runTest({ baseUrl: `${CLOUD}/v1`, model: MODEL }, { runtime })
   assert.equal(own.calls[0].auth, `Bearer ${TEST_KEY}`)
@@ -305,9 +304,9 @@ test('P6: a prompt gets the origin and a standard path only; one-line model; pla
 
 // ---- #105 P7: the draft is tested like the test tool tests ------------------------------------------------------------
 
-async function draftApply(args, { runtime = runtimeAt(tempDir()), route = () => ({ status: 200, body: vector(8) }), stored } = {}) {
+async function draftApply(args, { runtime = runtimeAt(tempDir()), route = () => ({ status: 200, body: vector(8) }), stored, origin = '' } = {}) {
   const tokens = new apply.SetupTokenStore()
-  const token = tokens.issue('embedder', { lang: 'zh', draftOnly: true }).token
+  const token = tokens.issue('embedder', { lang: 'zh', draftOnly: true, origin }).token
   const gw = gateway(route)
   const { ctx, reads } = credentialsCtx(stored)
   const text = await apply.executeApplySetup({ kind: 'embedder', setupToken: token, ...args }, { ctx, getRuntime: () => runtime, tokens, fetchImpl: gw.fetchImpl, platform: 'linux' })
@@ -321,7 +320,8 @@ test('P7: a draft cuts /embeddings back, retries /v1, keeps no credential name f
   const retried = await draftApply({ provider: 'openai', baseUrl: GATEWAY, model: MODEL }, { route: (url) => (url === `${GATEWAY}/v1/embeddings` ? { status: 200, body: vector(8) } : { status: 404, body: {} }) })
   assert.equal(retried.runtime.setupApplied.currentPendingDraft().baseUrl, `${GATEWAY}/v1`)
   assert.match(retried.text, /草稿里存的是这个地址/)
-  const ollama = await draftApply({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'sample-ollama-embed' })
+  // The user picked Ollama on the settings page (#107 review P2: only a picked local service is a target).
+  const ollama = await draftApply({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'sample-ollama-embed' }, { origin: 'http://127.0.0.1:11434' })
   assert.equal(ollama.runtime.setupApplied.currentPendingDraft().apiKeyRef, undefined)
   assert.deepEqual(ollama.reads, [])
   assert.equal(ollama.calls[0].auth, null)
