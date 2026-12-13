@@ -14,11 +14,13 @@ import { SqliteStore } from '../lib/store-sqlite.js'
 import { KindBackfill, pruneKindBackups } from '../lib/kind-backfill.js'
 import { handleKindAction, kindState } from '../lib/kind-routes.js'
 import { classifyByRules, createKindClassifier, detectDecisionModels, inspectKindModel, parseKindAnswer, refreshRegisteredModels } from '../lib/kind-classifier.js'
-import { MAGPIE_DEFAULT_BASE_URL, classifyWithMagpie, magpieCandidates, parseSystemOneAnswers } from '../lib/magpie-decision.js'
+import { MAGPIE_DEFAULT_BASE_URL, classifyWithMagpie, magpieCandidates, parseSystemOneAnswers, probeMagpie } from '../lib/magpie-decision.js'
 import { readSlateDecision, resolveSlateDecision } from '../lib/slate-decision.js'
 import { KIND_REGISTRY, createKindRegistry } from '../lib/kind-registry.js'
 import { mergedKindOptions } from '../lib/mem0-recall.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
+import { chatCompletion } from '../lib/providers.js'
+import { KIND_RUNS_KEPT } from '../lib/store-sqlite.js'
 
 const USER = 'dsh-mem0-review-test-user'
 const OTHER = 'dsh-mem0-review-other-user'
@@ -34,6 +36,14 @@ function tempStore(t) {
   })
   return { store, dir }
 }
+
+// The page state never probes a real gateway from a test: no Magpie, and any request fails the test.
+const NO_NETWORK = Object.freeze({
+  probeMagpie: async () => ({ state: 'none' }),
+  fetchImpl: async (url) => {
+    throw new Error(`unexpected request to ${url}`)
+  },
+})
 
 function record(id, user, text = `memory ${id}`) {
   return {
@@ -304,7 +314,7 @@ test('S5: a run that fails before it is recorded (backup) shows its error in the
   assert.deepEqual(status.runs, [], 'no run was recorded')
   assert.equal(status.last.state, 'failed')
   assert.match(status.last.error, /could not back up.*disk full/)
-  const state = await kindState({ client: {}, config: { userId: USER }, kindBackfill: backfill })
+  const state = await kindState({ client: {}, config: { userId: USER }, kindBackfill: backfill, ...NO_NETWORK })
   assert.equal(state.last.state, 'failed', 'the page gets it (T: start -> backup fails -> GET)')
 
   store.backupSnapshot = real
@@ -481,12 +491,12 @@ test('S14: the page state answers ok:false (not a thrown request) when the store
   assert.match(state.error, /locked/)
 })
 
-test('S14: the registry takes each custom kind once and refuses odd ids such as __proto__', () => {
-  const registry = createKindRegistry([{ id: '__proto__', name: 'x' }, { id: 'idea', name: 'Idea' }, { id: 'idea', name: 'Again' }, { id: 'Bad Id' }, { id: 'none' }, { id: 'fact' }])
-  assert.deepEqual(registry.ids.slice(-1), ['idea'])
-  assert.equal(registry.ids.length, KIND_REGISTRY.ids.length + 1)
+test('S14: the registry takes each custom kind once, refuses __proto__, and keeps ids earlier builds took', () => {
+  const registry = createKindRegistry([{ id: '__proto__', name: 'x' }, { id: 'idea', name: 'Idea' }, { id: 'idea', name: 'Again' }, { id: 'MyKind' }, { id: 'project.note' }, { id: 'constructor' }, { id: '' }, { id: 'none' }, { id: 'fact' }])
+  assert.deepEqual(registry.ids.slice(KIND_REGISTRY.ids.length), ['idea', 'MyKind', 'project.note', 'constructor'])
   assert.equal(registry.has('__proto__'), false)
   assert.ok(registry.promptLines().includes('"idea"'))
+  assert.ok(registry.promptLines().includes('"constructor": "constructor": .'), 'a name like constructor gets its own criteria, not Object.prototype\'s')
 })
 
 // ---------------------------------------------------------------- S15
@@ -496,6 +506,11 @@ test('S15: a 200 from /systemone that is not an answer fails the batch instead o
   const options = { baseUrl: 'http://127.0.0.1:51873/v1', model: 'd', items, timeoutMs: 2000, textLimit: 600, minConfidence: 0.5, kinds: KIND_REGISTRY.ids }
   await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('<html>proxy</html>', { status: 200 }) }), /not readable/)
   await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('{"ok":true}', { status: 200 }) }), /not readable/)
+  await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('{"answers":[]}', { status: 200 }) }), /not readable/)
+  await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('{"answers":{}}', { status: 200 }) }), /not readable/)
+  await assert.rejects(classifyWithMagpie({ ...options, fetchImpl: async () => new Response('{"answers":{"other":{}}}', { status: 200 }) }), /not readable/)
+  const fine = await classifyWithMagpie({ ...options, fetchImpl: async () => new Response('{"answers":{"kind_1":{"type":"choice","choice":"fact","confidence":0.9}}}', { status: 200 }) })
+  assert.deepEqual(fine.results, [{ kind: 'fact' }])
 })
 
 test('S15: when one of two parallel /systemone requests fails, the other is cancelled (no wait for it)', async () => {
@@ -524,8 +539,156 @@ test('T: the page state counts memories a re-judge can take (machine "None"), ne
   store.db.prepare("UPDATE memories SET kind_source = 'extract' WHERE id = 'b'").run()
   store.setKindManual('c', 'none')
   const backfill = backfillOf(store, classifierOf(() => []))
-  const state = await kindState({ client: {}, config: { userId: USER }, kindBackfill: backfill })
+  const state = await kindState({ client: {}, config: { userId: USER }, kindBackfill: backfill, ...NO_NETWORK })
   assert.equal(state.stats.recheckable, 2)
   assert.equal(state.stats.none, 3)
   assert.equal(state.stats.manual, 1)
+})
+
+// ---------------------------------------------------------------- review round 1
+
+test('R1 K1: a run recorded before the user scoping is undone per user; one user\'s undo leaves the other\'s rows and button', (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('mine', USER), record('theirs', OTHER)])
+  store.startKindRun({ runId: 'legacy' })
+  store.applyKindBatch('legacy', [{ id: 'mine', kind: 'fact', source: 'model' }, { id: 'theirs', kind: 'fact', source: 'model' }])
+  store.finishKindRun('legacy', { state: 'done', processed: 2, changed: 2 })
+  const first = store.revertKindRun('legacy', { userId: USER })
+  assert.deepEqual([first.reverted, first.alreadyReverted], [1, false])
+  assert.equal(row(store, 'mine').kind, null)
+  assert.equal(row(store, 'theirs').kind, 'fact', 'the other user\'s row is not touched')
+  assert.ok(store.kindRuns(5, { userId: USER })[0].revertedAt, 'undone for this user')
+  assert.equal(store.kindRuns(5, { userId: OTHER })[0].revertedAt, null, 'still open for the other user')
+  const second = store.revertKindRun('legacy', { userId: OTHER })
+  assert.deepEqual([second.reverted, second.alreadyReverted], [1, false])
+  assert.equal(row(store, 'theirs').kind, null)
+  assert.equal(store.revertKindRun('legacy', { userId: USER }).alreadyReverted, true)
+})
+
+test('R1 K4: "a later run" is the order runs were recorded in, not the clock (a clock set back does not undo the later run\'s row)', (t) => {
+  let clock = Date.UTC(2026, 5, 1)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-clock-'))
+  const store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite'), now: () => new Date(clock) }).open()
+  t.after(() => {
+    store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  store.insert([record('a', USER)])
+  store.startKindRun({ runId: 'A', userId: USER })
+  store.applyKindBatch('A', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  store.finishKindRun('A', { state: 'done' })
+  store.db.prepare('UPDATE memories SET kind = NULL, kind_source = NULL WHERE id = ?').run('a')
+  clock -= 3_600_000 // the clock goes back an hour
+  store.startKindRun({ runId: 'B', userId: USER })
+  store.applyKindBatch('B', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  store.finishKindRun('B', { state: 'done' })
+  const undo = store.revertKindRun('A', { userId: USER })
+  assert.deepEqual([undo.reverted, undo.skipped], [0, 1])
+  assert.equal(row(store, 'a').kind, 'fact', 'B\'s value stays')
+})
+
+test('R1: the undo looks up later runs through an index on the memory id', (t) => {
+  const { store } = tempStore(t)
+  const plan = store.db.prepare(`EXPLAIN QUERY PLAN SELECT 1 FROM kind_backfill_log log JOIN kind_backfill_runs runs ON runs.run_id = log.run_id WHERE log.id = ? AND runs.rowid > ?`).all('x', 0)
+  assert.ok(plan.some((step) => /kind_backfill_log_by_id/.test(String(step.detail))), JSON.stringify(plan))
+})
+
+test('R1: old runs are pruned per user, so one user\'s many runs do not drop another user\'s run and its undo', (t) => {
+  const { store } = tempStore(t)
+  store.startKindRun({ runId: 'theirs', userId: OTHER })
+  for (let index = 0; index < KIND_RUNS_KEPT + 3; index += 1) store.startKindRun({ runId: `mine-${index}`, userId: USER })
+  assert.ok(store.kindRun('theirs'), 'kept')
+  assert.equal(store.kindRuns(100, { userId: USER }).length, KIND_RUNS_KEPT)
+})
+
+test('R1: another user sees neither the run going on nor the last result', async (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('a', USER), record('b', OTHER)])
+  let user = USER
+  let release
+  const gate = new Promise((resolve) => (release = resolve))
+  const classifier = classifierOf(async (items) => {
+    await gate
+    return items.map(() => ({ kind: 'fact' }))
+  })
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => classifier, getUserId: () => user, logger: quiet })
+  assert.equal(backfill.start().started, true)
+  assert.ok(backfill.status().running, 'the user who started it sees it')
+  user = OTHER
+  assert.equal(backfill.status().running, null)
+  release()
+  await backfill.wait()
+  assert.equal(backfill.status().last, null)
+  user = USER
+  assert.equal(backfill.status().last.state, 'done')
+  assert.equal(backfill.status().last.userId, undefined, 'the page does not get the user id')
+})
+
+test('R1 S10: a provider whose model listing fails keeps the models it listed last', async () => {
+  let fail = false
+  const llm = { listProviders: async () => [{ id: 'p' }], listModels: async () => {
+    if (fail) throw new Error('offline')
+    return [{ id: 'judge' }]
+  } }
+  assert.deepEqual((await refreshRegisteredModels(llm)).map((item) => item.model), ['judge'])
+  fail = true
+  assert.deepEqual((await refreshRegisteredModels(llm)).map((item) => item.model), ['judge'])
+})
+
+test('R1 S14: a store error while checking the owner is a failed request (500), not "another user\'s memory"', async () => {
+  const runtime = { config: { userId: USER }, client: { setKind: async () => ({}), get: async () => {
+    throw new Error('database is locked')
+  } } }
+  const answer = await handleKindAction(null, runtime, { action: 'set', id: 'm1', kind: 'fact' })
+  assert.equal(answer.status, 500)
+  assert.equal(answer.body.reason, 'failed')
+})
+
+test('R1 S2: a key the server echoes back is removed before the message is cut, so no part of it is left', async () => {
+  const key = 'zq7-unprefixed-key-0123456789abcdefghijkl'
+  const fetchImpl = async () => new Response(JSON.stringify({ error: { message: `${'x'.repeat(280)} bad key ${key}` } }), { status: 401 })
+  const error = await chatCompletion({ baseUrl: 'http://127.0.0.1:51875/v1', model: 'm' }, [{ role: 'user', content: 'hi' }], { apiKey: key, fetchImpl }).catch((caught) => caught)
+  assert.ok(error instanceof Error)
+  for (const text of [error.message, String(error.detail ?? '')]) assert.equal(text.includes(key.slice(0, 8)), false, text.slice(-60))
+})
+
+test('R1 S12: the probe tries the next key for the same address when the gateway refuses the first', async () => {
+  const base = 'http://127.0.0.1:51876/v1'
+  const env = { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' }
+  const candidates = magpieCandidates({ embedder: { provider: 'openai', baseUrl: base, apiKey: 'stale' }, extraction: { provider: 'openai', baseUrl: base, apiKey: 'good' }, env })
+  const seen = []
+  const fetchImpl = async (url, init) => {
+    assert.ok(String(url).startsWith(base), String(url))
+    const auth = new Headers(init.headers).get('authorization')
+    seen.push(auth)
+    if (auth !== 'Bearer good') return new Response('{"error":{"message":"bad key"}}', { status: 401 })
+    return new Response(JSON.stringify({ object: 'list', data: [{ id: 'judge', object: 'model', kind: 'decision' }] }), { status: 200 })
+  }
+  const found = await probeMagpie({ candidates, fetchImpl })
+  assert.equal(found.state, 'models')
+  assert.deepEqual(seen, ['Bearer stale', 'Bearer good'])
+  assert.equal(await found.resolveKey(), 'good')
+})
+
+test('R1 S13: the probe reads the kind endpoint\'s key from DSH credentials only, never from the environment', async () => {
+  const candidates = magpieCandidates({ config: { kindBaseUrl: 'http://127.0.0.1:51877/v1', kindApiKeyRef: 'MY_KIND_KEY' }, env: { MY_KIND_KEY: 'from-env', DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
+  assert.equal(candidates.length, 1)
+  assert.equal(await candidates[0].resolveKey(), '')
+})
+
+test('R1 S13: a key is written under a name that is not Mem0\'s only when the credential store says the name is free', async () => {
+  const writes = []
+  const ctxOf = (resolve) => ({ get: (name) => (name === 'credentials' ? { resolve, set: async (ref, value) => writes.push([ref, value]) } : undefined) })
+  const runtime = { client: {}, config: { userId: USER, kindApiKeyRef: '' }, logger: quiet }
+  const body = { action: 'saveKey', ref: 'SHARED_KEY', value: 'k-123' }
+  const broken = await handleKindAction(ctxOf(async () => {
+    throw new Error('keychain locked')
+  }), runtime, body)
+  assert.deepEqual([broken.status, broken.body.reason], [503, 'unverified'])
+  const taken = await handleKindAction(ctxOf(async () => ({ value: 'other-service', source: 'file' })), runtime, body)
+  assert.deepEqual([taken.status, taken.body.reason], [409, 'exists'])
+  assert.deepEqual(writes, [], 'nothing written so far')
+  const free = await handleKindAction(ctxOf(async () => undefined), runtime, body)
+  assert.equal(free.body.ok, true)
+  assert.deepEqual(writes, [['SHARED_KEY', 'k-123']])
 })
