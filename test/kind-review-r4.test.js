@@ -9,8 +9,13 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { classifyWithMagpie, magpieCandidates, probeMagpie } from '../lib/magpie-decision.js'
-import { createKindClassifier } from '../lib/kind-classifier.js'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { KIND_RUNS_KEPT, SqliteStore } from '../lib/store-sqlite.js'
+import { KindBackfill } from '../lib/kind-backfill.js'
+import { MAGPIE_MANUAL_SELECTION, classifyWithMagpie, magpieCandidates, magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
+import { KindModelUnavailableError, createKindClassifier, inspectKindModel, refreshRegisteredModels } from '../lib/kind-classifier.js'
 import { handleKindAction, kindState } from '../lib/kind-routes.js'
 import { boundKeyStore, metaStore } from './fixtures/kind-key.mjs'
 
@@ -195,4 +200,226 @@ test('S2: the classifier takes the endpoint key out of a failure by value, even 
   assert.ok(error)
   assert.ok(error.message.includes('upstream said: bad key'), error.message)
   assert.ok(!error.message.includes(key), error.message)
+})
+
+// ---------------------------------------------------------------- R3-4
+
+function deferredValue() {
+  let resolve
+  const promise = new Promise((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+/** A remote extraction endpoint that records every request: nothing may reach it when a chosen model is gone. */
+function remoteExtraction() {
+  const calls = []
+  const fetchImpl = async (url) => {
+    calls.push(String(url))
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"kinds":["fact"]}' } }] }), { status: 200 })
+  }
+  return { calls, fetchImpl, extraction: { provider: 'openai', baseUrl: 'https://remote-extraction.example.test/v1', model: 'remote-m', apiKey: 'remote-key-0123456789' } }
+}
+
+test('R3-4: two registry refreshes at once share one listing; the chosen local model is found, nothing goes to the remote extraction model', async () => {
+  const listings = []
+  const llm = {
+    listProviders() {
+      const answer = deferredValue()
+      listings.push(answer)
+      return answer.promise
+    },
+    listModels: async () => [{ id: 'local-decider' }],
+    stream() {},
+  }
+  const remote = remoteExtraction()
+  const config = { kindModelMode: 'model', kindModelSelection: 'local::local-decider' }
+  // The run's refresh (A) starts on a cold cache; the page's refresh (B) starts while A waits.
+  const run = createKindClassifier({ config, services: { llm }, extraction: remote.extraction, fetchImpl: remote.fetchImpl, logger: quiet })
+  const page = refreshRegisteredModels(llm)
+  // A answers first; B (if it is a listing of its own) has not answered yet.
+  listings[0].resolve([{ id: 'local' }])
+  const classifier = await run
+  assert.deepEqual([classifier.info.source, classifier.info.model], ['selected', 'local-decider'])
+  assert.equal(listings.length, 1, 'the second refresh joined the one in flight')
+  await page
+  assert.deepEqual(remote.calls, [])
+})
+
+test('R3-4: a chosen model that cannot be used stops the run; no memory text goes to a model the user did not choose', async () => {
+  const llm = { listProviders: async () => [{ id: 'p', models: [{ id: 'my-decider' }] }], stream() {} }
+  const cases = [
+    [{ kindModelMode: 'model', kindModelSelection: 'p::gone' }, 'selected-missing'],
+    [{ kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1' }, 'custom-incomplete'],
+    [{ kindModelMode: 'model', kindModelSelection: 'slate-decision' }, 'slate-unavailable'],
+    [{ kindModelMode: 'model', kindModelSelection: magpieSelection('retired') }, 'magpie-unavailable'],
+    [{ kindModelMode: 'model', kindModelSelection: MAGPIE_MANUAL_SELECTION }, 'magpie-name-missing'],
+  ]
+  const magpie = { state: 'models', baseUrl: BASE, models: [{ id: 'magpie/decider-1', name: 'magpie/decider-1' }], resolveKey: async () => '' }
+  for (const [config, note] of cases) {
+    const remote = remoteExtraction()
+    const sent = []
+    const fetchImpl = async (url, init) => (sent.push(String(url)), remote.fetchImpl(url, init))
+    const page = inspectKindModel({ config, services: { llm }, extraction: remote.extraction, magpie: note === 'magpie-unavailable' ? { state: 'none' } : magpie })
+    assert.deepEqual([page.source, page.note], ['unavailable', note], note)
+    const classifier = await createKindClassifier({ config, services: { llm }, extraction: remote.extraction, magpie: note === 'magpie-unavailable' ? { state: 'none' } : magpie, fetchImpl, logger: quiet })
+    assert.deepEqual([classifier.info.source, classifier.info.note], ['unavailable', note], note)
+    await assert.rejects(() => classifier.classify([{ id: 'a', text: 'private memory text' }]), KindModelUnavailableError, note)
+    assert.deepEqual(sent, [], note)
+  }
+})
+
+test('R3-4: a chosen Magpie model that /v1/systemone refuses stops; only Auto moves on to its next model', async () => {
+  const remote = remoteExtraction()
+  const sent = []
+  const fetchImpl = async (url, init) => {
+    sent.push(String(url))
+    if (String(url).endsWith('/systemone')) return new Response('{"error":{"message":"no such model"}}', { status: 404 })
+    return remote.fetchImpl(url, init)
+  }
+  const magpie = { state: 'models', baseUrl: BASE, models: [{ id: 'magpie/decider-1', name: 'magpie/decider-1' }], resolveKey: async () => '' }
+  const chosen = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('magpie/decider-1') }, extraction: remote.extraction, magpie, fetchImpl, logger: quiet })
+  await assert.rejects(() => chosen.classify([{ id: 'a', text: 'private memory text' }]), KindModelUnavailableError)
+  assert.ok(sent.every((url) => url.startsWith(BASE)), sent.join(', '))
+  const auto = await createKindClassifier({ config: { kindModelMode: 'auto' }, extraction: remote.extraction, magpie, fetchImpl, logger: quiet })
+  const answer = await auto.classify([{ id: 'a', text: 'x' }])
+  assert.ok(answer.notice)
+  assert.equal(auto.info.source, 'extraction')
+})
+
+function tempStore(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-r4-'))
+  assert.ok(dir.startsWith(os.tmpdir()))
+  const store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite') }).open()
+  t.after(() => {
+    store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return { store, dir }
+}
+
+function record(id, user = USER, text = `memory ${id}`) {
+  return {
+    id,
+    text,
+    hash: `hash-${id}`,
+    vector: [1, 0, 0, 0.5],
+    payload: { user_id: user, agent_id: 'dsh', created_at: '2026-01-01T00:00:00.000000+00:00', updated_at: '2026-02-01T00:00:00.000000+00:00', source: 'dsh' },
+    embedModel: 'test-embed',
+  }
+}
+
+test('R3-4: a run whose chosen model cannot be used stops before the backup, with the reason', async (t) => {
+  const { store, dir } = tempStore(t)
+  store.insert([record('a1'), record('a2')])
+  const getClassifier = () => createKindClassifier({ config: { userId: USER, kindModelMode: 'model', kindModelSelection: 'gone::model' }, extraction: remoteExtraction().extraction, logger: quiet })
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier, getUserId: () => USER, logger: quiet })
+  assert.equal(backfill.start().started, true)
+  const summary = await backfill.wait()
+  assert.equal(summary.state, 'failed')
+  assert.match(summary.error, /chosen type model cannot be used.*selected-missing/)
+  assert.deepEqual(fs.readdirSync(dir).filter((name) => name !== 'memory.sqlite' && !name.startsWith('memory.sqlite-')), [], 'no backup was made')
+  assert.equal(store.kindRuns(5, { userId: USER }).length, 0)
+})
+
+// ---------------------------------------------------------------- R3-5 (the store's side)
+
+test('R3-5: the store deletes a memory only while its kind is the one the pass expects', (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('k1'), record('k2')])
+  store.setKindManual('k1', 'decision')
+  assert.equal(store.delete('k1', { expectKind: '|' }), 'changed', 'the user set its kind since: kept')
+  assert.ok(store.get('k1'))
+  assert.equal(store.delete('k2', { expectKind: '|' }), true)
+  assert.equal(store.get('k2'), null)
+  assert.equal(store.delete('k2', { expectKind: '|' }), false)
+  assert.equal(store.delete('k1', { expectKind: 'decision|manual' }), true)
+})
+
+// ---------------------------------------------------------------- L5 (heartbeat, fence, undo of a crashed run)
+
+function twoInstances(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-r4-two-'))
+  assert.ok(dir.startsWith(os.tmpdir()))
+  const clock = { now: Date.UTC(2026, 5, 1) }
+  const open = () => new SqliteStore({ filePath: path.join(dir, 'memory.sqlite'), now: () => new Date(clock.now) }).open()
+  const first = open()
+  const second = open()
+  t.after(() => {
+    first.close()
+    second.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return { first, second, clock }
+}
+
+const kindRow = (store, id) => ({ ...store.db.prepare('SELECT kind, kind_source FROM memories WHERE id = ?').get(id) })
+
+test('L5c: the heartbeat, not the start time, keeps a run from being undone under it', (t) => {
+  const { first, second, clock } = twoInstances(t)
+  first.insert([record('a')])
+  first.startKindRun({ runId: 'beat', userId: USER })
+  first.applyKindBatch('beat', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  // 8 minutes in: the run is heard from.
+  clock.now += 8 * 60_000
+  first.updateKindRun('beat', { processed: 1, changed: 1 })
+  // 12 minutes after the start, 4 after the heartbeat: still going on.
+  clock.now += 4 * 60_000
+  assert.equal(second.revertKindRun('beat', { userId: USER }).running, true, 'heard from 4 minutes ago')
+  assert.equal(kindRow(second, 'a').kind, 'fact')
+  // 11 minutes after the heartbeat: silent, it can be undone.
+  clock.now += 7 * 60_000
+  assert.equal(second.revertKindRun('beat', { userId: USER }).reverted, 1)
+})
+
+test('L5a: undoing a silent run closes it; the instance that wakes up later writes nothing more to it', (t) => {
+  const { first, second, clock } = twoInstances(t)
+  first.insert([record('a'), record('b')])
+  first.startKindRun({ runId: 'sleepy', userId: USER })
+  first.applyKindBatch('sleepy', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  clock.now += 30 * 60_000
+  assert.equal(second.revertKindRun('sleepy', { userId: USER }).reverted, 1)
+  assert.equal(second.kindRun('sleepy').state, 'failed', 'the undo closes the run')
+  // The process wakes up and goes on with its next batch: refused, nothing written.
+  assert.throws(() => first.applyKindBatch('sleepy', [{ id: 'b', kind: 'decision', source: 'model' }], { userId: USER }), (error) => error.code === 'RUN_CLOSED')
+  assert.equal(kindRow(first, 'b').kind, null)
+  // Its end is not recorded over the undo, and a second undo says it was done.
+  first.finishKindRun('sleepy', { state: 'done', processed: 2, changed: 2 })
+  assert.equal(second.kindRun('sleepy').state, 'failed')
+  assert.equal(second.revertKindRun('sleepy', { userId: USER }).alreadyReverted, true)
+})
+
+test('L5b: a run silent for more than 10 minutes is listed as stale (the page offers its undo)', (t) => {
+  const { first, clock } = twoInstances(t)
+  first.insert([record('a')])
+  first.startKindRun({ runId: 'crashed', userId: USER })
+  first.applyKindBatch('crashed', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  first.updateKindRun('crashed', { processed: 1, changed: 1 })
+  assert.equal(first.kindRuns(5, { userId: USER })[0].stale, undefined)
+  clock.now += 11 * 60_000
+  const [run] = first.kindRuns(5, { userId: USER })
+  assert.deepEqual([run.state, run.stale, run.changed], ['running', true, 1])
+})
+
+// ---------------------------------------------------------------- LOW-1
+
+test('LOW-1: pruning an undone run keeps the undo log of an earlier run that still holds its writes', (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('a')])
+  // A (no user: an old run, kept in a group of its own) files "a" as none.
+  store.startKindRun({ runId: 'A' })
+  store.applyKindBatch('A', [{ id: 'a', kind: null, source: 'model' }])
+  store.finishKindRun('A', { state: 'done', processed: 1, changed: 1 })
+  // B (this user) re-judges it as a fact, and is undone: "a" is A's "none" again.
+  store.startKindRun({ runId: 'B', userId: USER })
+  store.applyKindBatch('B', [{ id: 'a', kind: 'fact', source: 'model', from: 'model' }], { userId: USER })
+  store.finishKindRun('B', { state: 'done', processed: 1, changed: 1 })
+  assert.equal(store.revertKindRun('B', { userId: USER }).reverted, 1)
+  // Enough later runs of this user to prune B.
+  for (let index = 0; index < KIND_RUNS_KEPT; index += 1) store.startKindRun({ runId: `later-${index}`, userId: USER })
+  assert.equal(store.kindRun('B'), null, 'B was pruned')
+  // A can still be undone: "a" goes back to unclassified.
+  assert.equal(store.revertKindRun('A').reverted, 1)
+  assert.deepEqual(kindRow(store, 'a'), { kind: null, kind_source: null })
 })

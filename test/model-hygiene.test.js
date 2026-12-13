@@ -63,8 +63,11 @@ function memoryStore(initial = [], { neighbors = {} } = {}) {
     async get(id) {
       return rows.get(id) ?? null
     },
-    async remove(id) {
+    async remove(id, options = {}) {
       if (!rows.has(id)) throw Object.assign(new Error('not found'), { status: 404 })
+      // Like the local client: a delete that names the kind it expects leaves a memory whose kind changed since.
+      const row = rows.get(id)
+      if (options.expectKind !== undefined && `${row.kind ?? ''}|${row.kind_source ?? ''}` !== options.expectKind) throw Object.assign(new Error('changed'), { code: 'CHANGED', status: 409 })
       rows.delete(id)
       log.removed.push(id)
       return { message: 'deleted' }
@@ -1056,4 +1059,66 @@ test('M4: a confirmed preview skips a merge whose source had its kind set after 
   assert.deepEqual(store.log.removed, [])
   assert.deepEqual(store.log.added, [])
   assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'))
+})
+
+// ------------------------------------------------------------- #106 round 4: after the recheck (R3-5)
+
+test('R3-5: a merge source whose kind the user set while the merged memory is written keeps all sources; the merged memory goes', async (t) => {
+  const store = memoryStore([memory('a', 'Likes tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes green tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+  const add = store.add
+  store.add = async (messages, options) => {
+    const answer = await add(messages, options)
+    // Set by hand after the recheck, while the merged memory is being written.
+    if (armed) Object.assign(store.rows.get('b'), { kind: 'fact', kind_source: 'manual' })
+    return answer
+  }
+  let armed = false
+  const llm = fakeLlm((records) => ({ actions: armed && refOf(records, 'Likes green tea') ? [{ type: 'merge', ids: [refOf(records, 'Likes tea'), refOf(records, 'Likes green tea')], text: 'Likes (green) tea', reason: 'same' }] : [] }))
+  const { maintenance } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  touch(store, ['a', 'b'])
+  armed = true
+  const report = await maintenance.run('schedule')
+  assert.deepEqual(store.log.removed.filter((id) => id === 'a' || id === 'b'), [], 'no source went to the recycle bin')
+  assert.ok(store.rows.has('a') && store.rows.has('b'))
+  assert.deepEqual([...store.rows.keys()].filter((id) => id.startsWith('new')), [], 'the merged memory with the old kind is not kept')
+  assert.ok(report.skippedDetails.some((item) => item.id === 'b' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
+})
+
+test('R3-5: the final delete names the kind it expects: a kind set just before it keeps the memory', async (t) => {
+  const store = memoryStore([memory('a', 'Likes tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes green tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+  // Set by hand while the links are moved onto the merged memory (after every check before the delete).
+  store.repointLinks = () => {
+    if (armed) Object.assign(store.rows.get('a'), { kind: 'decision', kind_source: 'manual' })
+    return 0
+  }
+  let armed = false
+  const llm = fakeLlm((records) => ({ actions: armed && refOf(records, 'Likes green tea') ? [{ type: 'merge', ids: [refOf(records, 'Likes tea'), refOf(records, 'Likes green tea')], text: 'Likes (green) tea', reason: 'same' }] : [] }))
+  const { maintenance } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  touch(store, ['a', 'b'])
+  armed = true
+  const report = await maintenance.run('schedule')
+  assert.ok(store.rows.has('a'), 'the memory whose kind the user set is kept')
+  assert.equal(store.rows.get('a').kind_source, 'manual')
+  assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
+  assert.ok(!report.failedDetails?.some((item) => item.id === 'a'), 'a kept memory is not a failure')
+})
+
+test('R3-5: a confirmed preview checks the kind again after writing the merged memory', async (t) => {
+  const store = memoryStore([memory('a', 'Prefers tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+  const llm = fakeLlm((records) => ({ actions: refOf(records, 'Likes tea') ? [{ type: 'merge', ids: [refOf(records, 'Prefers tea'), refOf(records, 'Likes tea')], text: 'Prefers tea', reason: 'same' }] : [] }))
+  const { maintenance } = maintenanceWith(t, store, llm)
+  const preview = await maintenance.run('manual', { dryRun: true })
+  assert.equal(preview.mergePlan.length, 1)
+  const add = store.add
+  store.add = async (messages, options) => {
+    const answer = await add(messages, options)
+    Object.assign(store.rows.get('a'), { kind: null, kind_source: 'manual' })
+    return answer
+  }
+  const report = await maintenance.runPlan({ planId: preview.planId, idempotencyKey: 'r3-5-plan' })
+  assert.ok(store.rows.has('a') && store.rows.has('b'))
+  assert.deepEqual([...store.rows.keys()].filter((id) => id.startsWith('new')), [])
+  assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
 })

@@ -155,17 +155,17 @@ test('choosing Slate\'s decision model uses its endpoint and model; chosen DSH d
   assert.equal(dsh.model, 'my-decider')
 })
 
-test('Slate setting gone or changed: a clear note and Auto\'s order', () => {
+test('Slate setting gone or changed: a clear note, and nothing else is used (R3-4)', () => {
   const llm = services([{ id: 'plain-chat' }, { id: 'jev-1' }])
   for (const slate of [{ state: 'absent' }, { state: 'off' }, { state: 'unconfigured', mode: 'auto' }, null]) {
     const info = inspectKindModel({ config: slateConfig, services: llm, slate })
     assert.equal(info.note, 'slate-unavailable', JSON.stringify(slate))
-    assert.equal(info.source, 'slate-decision', 'Auto: the recognised DSH decision model comes first')
-    assert.equal(info.model, 'jev-1')
+    assert.equal(info.source, 'unavailable', 'no other model takes over')
+    assert.equal(info.model, undefined)
   }
   const noDecision = inspectKindModel({ config: slateConfig, services: { ...services([{ id: 'plain-chat' }]), agentDefaultModel: { currentSelection: () => ({ provider: 'dsh', model: 'current-model' }) } }, extraction: { provider: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'extract-m' }, slate: { state: 'absent' } })
-  assert.deepEqual([noDecision.note, noDecision.source], ['slate-unavailable', 'extraction'])
-  assert.deepEqual([inspectKindModel({ config: slateConfig, services: null, slate: { state: 'absent' } }).note, inspectKindModel({ config: slateConfig, services: null, slate: { state: 'absent' } }).source], ['slate-unavailable', 'rules'])
+  assert.deepEqual([noDecision.note, noDecision.source], ['slate-unavailable', 'unavailable'])
+  assert.deepEqual([inspectKindModel({ config: slateConfig, services: null, slate: { state: 'absent' } }).note, inspectKindModel({ config: slateConfig, services: null, slate: { state: 'absent' } }).source], ['slate-unavailable', 'unavailable'])
   // Auto mode never uses Slate's endpoint by itself
   assert.notEqual(inspectKindModel({ config: {}, services: llm, slate: slateCustom }).source, 'slate-custom')
 })
@@ -214,9 +214,9 @@ test('calling Slate\'s endpoint: its address and model, the key read for this ca
   await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => error instanceof KindModelUnavailableError && /no longer available/.test(error.message))
   assert.equal(calls.length, before)
 
-  // and a fresh classifier falls back to Auto's order (here: rules, nothing else is available)
+  // and a fresh classifier stops too (R3-4: the chosen model is never replaced by another)
   const fresh = await createKindClassifier({ config, services: null, slate: readSlateDecision({ profileDir: dir, env: {} }), logger: quiet })
-  assert.equal(fresh.info.source, 'rules')
+  assert.equal(fresh.info.source, 'unavailable')
   assert.equal(fresh.info.note, 'slate-unavailable')
 })
 

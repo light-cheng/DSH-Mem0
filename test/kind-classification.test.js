@@ -118,18 +118,18 @@ test('auto: a Slate-style decision model first, then the extraction model, then 
   assert.equal(followsDshNoModel.source, 'rules')
 })
 
-test('a chosen model or a custom endpoint wins; an unusable choice falls back to auto and says so', () => {
+test('a chosen model or a custom endpoint wins; an unusable choice stops and says so (R3-4)', () => {
   const llm = registry([{ id: 'plain-chat' }, { id: 'my-decider' }])
   const services = { llm, agentDefaultModel: selection }
   const picked = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: 'p::plain-chat' }, services })
   assert.deepEqual([picked.source, picked.model], ['selected', 'plain-chat'])
   const missing = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: 'p::gone' }, services })
-  assert.deepEqual([missing.source, missing.note], ['slate-decision', 'selected-missing'])
+  assert.deepEqual([missing.source, missing.note], ['unavailable', 'selected-missing'])
 
   const custom = inspectKindModel({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://example.test/v1?x=1', kindModel: 'm1', kindApiKeyRef: 'MY_KEY' }, services })
   assert.deepEqual([custom.source, custom.model, custom.baseUrl], ['custom', 'm1', 'https://example.test/v1'])
   const incomplete = inspectKindModel({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://example.test/v1' }, services: null })
-  assert.deepEqual([incomplete.source, incomplete.note], ['rules', 'custom-incomplete'])
+  assert.deepEqual([incomplete.source, incomplete.note], ['unavailable', 'custom-incomplete'])
 })
 
 test('custom endpoint addresses: https anywhere, http only on this machine, no credentials in the address', () => {

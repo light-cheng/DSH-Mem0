@@ -119,3 +119,44 @@ test('L9: a key save answered after another key was typed shows no "saved" for t
   assert.equal(keyLine(root), '')
   assert.equal(keyBox(root).props.value, 'sk-sample-2', 'the new key stays typed')
 })
+
+// ---------------------------------------------------------------- R3-4
+
+test('R3-4: a chosen model that cannot be used shows "none in use", not another model', async () => {
+  const { api } = loadClient()
+  const chosen = { ...SAVED, kindModelMode: 'model', kindModelSelection: 'gone::model' }
+  for (const [note, words] of [['selected-missing', 'kmSelectMissing'], ['custom-incomplete', 'kmCustomIncomplete'], ['slate-unavailable', 'kmSlateGone'], ['magpie-unavailable', 'kmMagpieGone'], ['magpie-name-missing', 'kmMagpieNameMissing']]) {
+    reset(async (url) => (isKind(url) ? kindAnswer({ info: { mode: 'model', source: 'unavailable', label: '', note, custom: {} } }) : {}))
+    const { root } = statefulCard(api, chosen)
+    await settle(root)
+    const line = findAll(root.tree(), (node) => node.type === 'p' && node.props.role === 'status').map(textOf)[0] ?? ''
+    assert.ok(line.startsWith('kmInUseNone'), `${note}: ${line}`)
+    assert.ok(line.includes(words), `${note}: ${line}`)
+  }
+})
+
+// ---------------------------------------------------------------- L5b
+
+test('L5b: a run left "running" by a crash (stale) is shown with its undo; a live one elsewhere is not', async () => {
+  const { api } = loadClient()
+  const run = { runId: 'crashed-run', state: 'running', trigger: 'manual', startedAt: '2026-06-01T00:00:00Z', total: 4, processed: 2, changed: 2, revertedAt: null }
+  reset(async (url, init) => {
+    if (!isKind(url)) return {}
+    if (init?.method === 'POST') return { ok: true, reverted: 2 }
+    return kindAnswer({ runs: [{ ...run, stale: true }] })
+  })
+  const root = createRoot(() => h(api.KindBackfillCard, { t }))
+  root.flush()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'kind-stale-run').length, 1)
+  assert.ok(textOf(byTestId(root.tree(), 'kind-stale-run')[0]).includes('kbStale'))
+  button(root, 'kbRevert').props.onClick()
+  await settle(root)
+  assert.deepEqual(kindPosts('revert').map((item) => item.body.runId), ['crashed-run'])
+  // Heard from lately (another instance is running it): no undo offered.
+  reset(async (url) => (isKind(url) ? kindAnswer({ runs: [run] }) : {}))
+  const live = createRoot(() => h(api.KindBackfillCard, { t }))
+  live.flush()
+  await settle(live)
+  assert.equal(button(live, 'kbRevert'), undefined)
+})

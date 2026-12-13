@@ -315,19 +315,23 @@ test('L5: a run still going on in another instance (same file) cannot be undone;
 
 // ---------------------------------------------------------------- L7
 
-test('L7: an older model listing that answers late does not overwrite a newer one', async () => {
+test('L7 (r4: one listing at a time): refreshes asked for together share one listing; a later one lists again and replaces it', async () => {
   const answers = []
   const llm = {
     listProviders: async () => ['sample'],
     listModels: () => new Promise((resolve) => answers.push(resolve)),
   }
-  const older = refreshRegisteredModels(llm)
-  const newer = refreshRegisteredModels(llm)
+  const first = refreshRegisteredModels(llm)
+  const joined = refreshRegisteredModels(llm)
+  await until(() => answers.length === 1)
+  answers[0]([{ id: 'sample-decider-1' }])
+  assert.deepEqual((await joined).map((item) => item.model), ['sample-decider-1'])
+  await first
+  assert.equal(answers.length, 1, 'no second listing ran alongside the first')
+  const later = refreshRegisteredModels(llm)
   await until(() => answers.length === 2)
-  answers[1]([]) // the newer listing: the model was removed
-  await newer
-  answers[0]([{ id: 'sample-decider-1' }]) // the older one, late, still naming the removed model
-  await older
+  answers[1]([]) // the model was removed since
+  await later
   // Read from the cache (no new listing): what the picker and Auto see.
   assert.deepEqual(detectDecisionModels(llm).models.map((item) => item.model), [], 'the removed model does not come back')
 })

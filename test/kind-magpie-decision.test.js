@@ -9,7 +9,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
-import { SLATE_SELECTION, createKindClassifier, decisionModelOptions, inspectKindModel } from '../lib/kind-classifier.js'
+import { KindModelUnavailableError, SLATE_SELECTION, createKindClassifier, decisionModelOptions, inspectKindModel } from '../lib/kind-classifier.js'
 import { MAGPIE_DEFAULT_BASE_URL, MAGPIE_MANUAL_SELECTION, SYSTEMONE_BATCH, buildSystemOneRequest, describeMagpie, magpieCandidates, magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
 import { kindState } from '../lib/kind-routes.js'
 import { boundKeyStore } from './fixtures/kind-key.mjs'
@@ -121,7 +121,7 @@ test('the decision group: Slate, then Magpie, then DSH; one model once', () => {
   assert.deepEqual(decisionModelOptions({ llm: null, magpie: { state: 'none' } }), [])
 })
 
-test('Auto: Magpie\'s decision model before DSH\'s and the extraction model; a chosen one works; a vanished one falls back with a note', () => {
+test('Auto: Magpie\'s decision model before DSH\'s and the extraction model; a chosen one works; a vanished one stops with a note', () => {
   const llm = { llm: registry([{ id: 'jev-2' }]) }
   const auto = inspectKindModel({ config: {}, services: llm, magpie })
   assert.deepEqual([auto.source, auto.model, auto.baseUrl], ['magpie-decision', 'typesafe/jev-latest', BASE])
@@ -140,12 +140,12 @@ test('Auto: Magpie\'s decision model before DSH\'s and the extraction model; a c
     const hand = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('my-name') }, services: llm, magpie: state })
     assert.deepEqual([hand.source, hand.model, hand.baseUrl], ['magpie-decision', 'my-name', BASE])
   }
-  // no address at all, or the name not typed yet: Auto's order with a note
+  // no address at all, or the name not typed yet: a note, and nothing else is used (R3-4)
   const noAddress = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('retired') }, services: llm, magpie: { state: 'none' } })
-  assert.deepEqual([noAddress.note, noAddress.source], ['magpie-unavailable', 'slate-decision'])
+  assert.deepEqual([noAddress.note, noAddress.source], ['magpie-unavailable', 'unavailable'])
   const empty = inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: MAGPIE_MANUAL_SELECTION }, services: llm, magpie })
-  assert.deepEqual([empty.note, empty.source], ['magpie-name-missing', 'magpie-decision'])
-  assert.equal(inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: MAGPIE_MANUAL_SELECTION }, services: llm, magpie: { state: 'none', baseUrl: BASE } }).source, 'slate-decision', 'Auto does not use a typed name')
+  assert.deepEqual([empty.note, empty.source], ['magpie-name-missing', 'unavailable'])
+  assert.equal(inspectKindModel({ config: { kindModelMode: 'model', kindModelSelection: MAGPIE_MANUAL_SELECTION }, services: llm, magpie: { state: 'none', baseUrl: BASE } }).source, 'unavailable', 'a typed name is not used until it is typed')
 })
 
 // ---------------------------------------------------------------- calling it
@@ -216,12 +216,13 @@ test('classifying: a 403 names the status, not the key', async () => {
   await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => /HTTP 403/.test(error.message) && /Gateway keys/.test(error.message) && !error.message.includes(FAKE_KEY))
 })
 
-test('classifying: /v1/systemone answering 404 (too old, or no such model) falls back to Auto and says so once', async () => {
+test('classifying: /v1/systemone answering 404 (too old, or no such model): Auto moves on and says so once; a chosen model stops', async () => {
   const warned = []
   const gw = gateway({ rows: [] }) // no decide: 404 at /systemone
+  const listed = { state: 'models', baseUrl: BASE, models: [{ id: 'google/gemini-decision-1', name: 'google/gemini-decision-1' }], resolveKey: async () => FAKE_KEY }
   const classifier = await createKindClassifier({
-    config: { kindModelMode: 'model', kindModelSelection: magpieSelection('google/gemini-decision-1') },
-    magpie: { state: 'needs-switch', baseUrl: BASE, models: [], resolveKey: async () => FAKE_KEY },
+    config: { kindModelMode: 'auto' },
+    magpie: listed,
     fetchImpl: gw.fetchImpl,
     logger: { ...quiet, warn: (message) => warned.push(message) },
   })
@@ -241,8 +242,11 @@ test('classifying: /v1/systemone answering 404 (too old, or no such model) falls
 
   // 400 is the same; 500 is a plain failure, no fallback
   const bad = gateway({ decide: () => new Response('{"error":{"message":"not a System One request"}}', { status: 400 }) })
-  const c400 = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('m') }, magpie: { state: 'none', baseUrl: BASE }, fetchImpl: bad.fetchImpl, logger: quiet })
+  const c400 = await createKindClassifier({ config: { kindModelMode: 'auto' }, magpie: { ...listed, models: [{ id: 'm', name: 'm' }] }, fetchImpl: bad.fetchImpl, logger: quiet })
   assert.match((await c400.classify([{ id: 'a', text: 'x' }])).notice, /400/)
+  // R3-4: the same answer for a Magpie model the user chose stops the run; no other model is asked.
+  const chosen = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('m') }, magpie: { state: 'none', baseUrl: BASE }, fetchImpl: bad.fetchImpl, logger: quiet })
+  await assert.rejects(() => chosen.classify([{ id: 'a', text: 'x' }]), (error) => error instanceof KindModelUnavailableError && /400/.test(error.message))
   const boom = gateway({ decide: () => new Response('upstream down', { status: 502 }) })
   const c502 = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('m') }, magpie: { state: 'none', baseUrl: BASE }, fetchImpl: boom.fetchImpl, logger: quiet })
   await assert.rejects(() => c502.classify([{ id: 'a', text: 'x' }]), /HTTP 502/)

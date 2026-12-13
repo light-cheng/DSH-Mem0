@@ -416,18 +416,20 @@ test('S11 (T): close() during a batch cancels the run, resolves only once it end
 
 // ---------------------------------------------------------------- S9 S10
 
-test('S9: a chosen model that cannot be used falls back the same way in the classifier as on the page (Magpie probed)', async () => {
+test('S9: a chosen model that cannot be used stops the same way in the classifier as on the page (R3-4: Magpie not probed for it)', async () => {
   const magpie = { state: 'models', baseUrl: 'http://127.0.0.1:51873/v1', models: [{ id: 'decider-1', name: 'decider-1' }], resolveKey: async () => '' }
   let probed = 0
   const config = { kindModelMode: 'model', kindModelSelection: 'gone::model' }
   const extraction = { provider: 'openai', baseUrl: 'http://127.0.0.1:1/v1', model: 'extract-m' }
   const page = inspectKindModel({ config, extraction, magpie })
   const classifier = await createKindClassifier({ config, extraction, probeMagpie: async () => (probed += 1, magpie), logger: quiet })
-  assert.equal(probed, 1)
-  assert.equal(page.source, 'magpie-decision')
+  assert.equal(probed, 0)
+  assert.equal(page.source, 'unavailable')
   assert.deepEqual([classifier.info.source, classifier.info.note], [page.source, page.note])
-  // A chosen model that works is not a reason to probe.
+  // A chosen model that works is not a reason to probe either; Auto is.
   await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:1/v1', kindModel: 'm' }, probeMagpie: async () => (probed += 1, magpie), logger: quiet })
+  assert.equal(probed, 0)
+  await createKindClassifier({ config: { kindModelMode: 'auto' }, probeMagpie: async () => (probed += 1, magpie), logger: quiet })
   assert.equal(probed, 1)
 })
 

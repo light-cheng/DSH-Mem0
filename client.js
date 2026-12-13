@@ -1093,6 +1093,7 @@ window.__ModuleLoader__.load({
       kmModeCustom: 'Custom endpoint',
       kmInUse: 'In use: {name} ({source})',
       kmInUseRules: 'In use: keyword rules (no model available)',
+      kmInUseNone: 'In use: none. The chosen model cannot be used, so memories are not classified and no other model is asked',
       kmInUseSlate: 'In use: Slate decision model: {name}',
       kmGroupDecision: 'Decision models',
       kmGroupChat: 'Chat models',
@@ -1104,12 +1105,12 @@ window.__ModuleLoader__.load({
       kmMagpieNone: 'No Magpie decision model was detected. Type a name below (Magpie › Models / Gateway › Connect › System One shows the model names you can use).',
       kmMagpieKeyHint: 'If the gateway key is limited to some models, also tick the model under {path}.',
       kmMagpiePath: 'Magpie › Gateway keys › this key › Models',
-      kmMagpieNameMissing: 'Type a Magpie model name; Auto is used until then.',
+      kmMagpieNameMissing: 'Type a Magpie model name.',
       kmMagpieFailed: 'Magpie could not be asked that model at /v1/systemone; Auto\'s next choice is used.',
-      kmMagpieGone: "No Magpie gateway address is known on this machine; Auto is used.",
+      kmMagpieGone: 'No Magpie gateway address is known on this machine.',
       kmSrcMagpie: 'Magpie decision model',
       kmItemDsh: 'from DSH',
-      kmSlateGone: "Slate's decision model is no longer available; Auto is used.",
+      kmSlateGone: "Slate's decision model is no longer available.",
       kmSlateOption: 'Slate decision model',
       kmSrcDecision: 'decision model',
       kmSrcExtraction: 'extraction model',
@@ -1119,8 +1120,8 @@ window.__ModuleLoader__.load({
       kmAutoOrder: 'Auto uses a decision model if Magpie or DSH has one, else the extraction model, else the DSH current model. With none of them, only clear keyword rules apply.',
       kmSelectLabel: 'Model',
       kmSelectPlaceholder: 'Choose a model…',
-      kmSelectMissing: 'That model is not available now; Auto is used.',
-      kmCustomIncomplete: 'The address or model name is missing; Auto is used.',
+      kmSelectMissing: 'That model is not available now.',
+      kmCustomIncomplete: 'The address or model name is missing.',
       kmCustomKey: 'Key',
       kmCustomKeyHint: 'Stored in DSH credentials, never in these settings. Leave blank if the endpoint needs none.',
       kmKeySave: 'Save key',
@@ -1160,6 +1161,7 @@ window.__ModuleLoader__.load({
       kbDone: 'Done: {changed} filed, {left} still without a type.',
       kbCancelled: 'Cancelled: {changed} filed so far.',
       kbFailed: 'Stopped: {error} ({changed} filed so far.)',
+      kbStale: 'Stopped without finishing: no word from this run for over 10 minutes (Mem0 was closed or crashed). {changed} filed; they can be undone.',
       kbCancelFailed: 'Could not stop the run',
       kbRevert: 'Undo this run',
       kbReverting: 'Undoing…',
@@ -2365,6 +2367,7 @@ window.__ModuleLoader__.load({
       kmModeCustom: '自定义端点',
       kmInUse: '当前使用：{name}（{source}）',
       kmInUseRules: '当前使用：关键词规则（没有可用的模型）',
+      kmInUseNone: '当前使用：无。选定的模型用不了，所以不做分类，也不会改问别的模型',
       kmInUseSlate: '当前使用：Slate 决策模型：{name}',
       kmGroupDecision: '决策模型',
       kmGroupChat: '对话模型',
@@ -2376,12 +2379,12 @@ window.__ModuleLoader__.load({
       kmMagpieNone: '没有探测到 Magpie 的决策模型。可以在下面手填名称（在 Magpie『模型 / 网关』→ 接入 → System One 里能看到可用的模型名）。',
       kmMagpieKeyHint: '如果这把 key 限定了模型，还要到 {path} 里勾选它。',
       kmMagpiePath: 'Magpie › Gateway keys › 这把 key › Models',
-      kmMagpieNameMissing: '请填一个 Magpie 模型名称，填之前先用「自动」。',
+      kmMagpieNameMissing: '请填一个 Magpie 模型名称。',
       kmMagpieFailed: '没能在 Magpie 的 /v1/systemone 上问到这个模型，已按「自动」的顺序改用下一个。',
-      kmMagpieGone: '本机没有已知的 Magpie 网关地址，已改用「自动」。',
+      kmMagpieGone: '本机没有已知的 Magpie 网关地址。',
       kmSrcMagpie: 'Magpie 决策模型',
       kmItemDsh: '来自 DSH',
-      kmSlateGone: 'Slate 的决策模型已不可用，已改用「自动」。',
+      kmSlateGone: 'Slate 的决策模型已不可用。',
       kmSlateOption: 'Slate 决策模型',
       kmSrcDecision: '决策模型',
       kmSrcExtraction: '抽取模型',
@@ -2391,8 +2394,8 @@ window.__ModuleLoader__.load({
       kmAutoOrder: '自动：Magpie 或 DSH 里有决策模型就用它，否则用抽取模型，再否则用 DSH 当前模型。都没有时，只用很明确的关键词规则。',
       kmSelectLabel: '模型',
       kmSelectPlaceholder: '选一个模型…',
-      kmSelectMissing: '这个模型现在不可用，已改用「自动」。',
-      kmCustomIncomplete: '地址或模型名没填全，已改用「自动」。',
+      kmSelectMissing: '这个模型现在不可用。',
+      kmCustomIncomplete: '地址或模型名没填全。',
       kmCustomKey: 'Key',
       kmCustomKeyHint: '存进 DSH 凭据库，不会写进这里的设置。端点不需要 key 就留空。',
       kmKeySave: '保存 key',
@@ -2432,6 +2435,7 @@ window.__ModuleLoader__.load({
       kbDone: '完成：归类 {changed} 条，仍有 {left} 条没有类型。',
       kbCancelled: '已取消：已归类 {changed} 条。',
       kbFailed: '已停止：{error}（已归类 {changed} 条）',
+      kbStale: '没有正常结束：这次运行已超过 10 分钟没有动静（Mem0 被关闭或崩溃）。已归类 {changed} 条，可以撤回。',
       kbCancelFailed: '没能停止这次运行',
       kbRevert: '撤回这次补分类',
       kbReverting: '正在撤回…',
@@ -10860,6 +10864,8 @@ window.__ModuleLoader__.load({
     function kindModelLine(t, info) {
       if (!info) return ''
       if (info.source === 'rules') return t('kmInUseRules')
+      // R3-4: the chosen model cannot be used; nothing is classified, no other model takes over.
+      if (info.source === 'unavailable') return t('kmInUseNone')
       if (info.source === 'slate-custom') return template(t('kmInUseSlate'), { name: info.label || '—' })
       const source = { 'slate-decision': 'kmSrcDecision', 'magpie-decision': 'kmSrcMagpie', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
       return template(t('kmInUse'), { name: info.label || '—', source: source ? t(source) : info.source })
@@ -11222,6 +11228,7 @@ window.__ModuleLoader__.load({
       const unclassified = stats?.unclassified ?? 0
       const recheckable = stats?.recheckable ?? 0
       const outcomeText = (run) => {
+        if (run.stale) return template(t('kbStale'), { changed: run.changed })
         if (run.state === 'cancelled') return template(t('kbCancelled'), { changed: run.changed })
         if (run.state === 'failed') return template(t('kbFailed'), { error: run.error || '', changed: run.changed })
         return template(t('kbDone'), { changed: run.changed, left: unclassified })
@@ -11265,11 +11272,12 @@ window.__ModuleLoader__.load({
               running.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-notice' }, t('kmMagpieFailed')) : null,
             )
           : null,
-        !running && last && last.state !== 'running'
+        // A run left "running" by a crash (stale: silent for over 10 minutes) is shown with its undo too (L5b).
+        !running && last && (last.state !== 'running' || last.stale)
           ? h(
               'div',
-              { className: 'mem0-kind-last' },
-              h('p', { className: last.state === 'failed' ? 'mem0-error' : 'mem0-hint' }, last.state === 'done' ? kindRunLine(t, last) : `${kindRunLine(t, last)} ${outcomeText(last)}`),
+              { className: 'mem0-kind-last', 'data-testid': last.stale ? 'kind-stale-run' : undefined },
+              h('p', { className: last.state === 'failed' || last.stale ? 'mem0-error' : 'mem0-hint' }, last.state === 'done' ? kindRunLine(t, last) : `${kindRunLine(t, last)} ${outcomeText(last)}`),
               // The run switched model on the way (the decision model failed): said after the run too, not only while it ran.
               last.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-last-notice' }, t('kmMagpieFailed')) : null,
               last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: String(last.backup).split(/[\\/]/).pop() })) : null,
