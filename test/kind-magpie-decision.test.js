@@ -349,12 +349,19 @@ test('S2: an error detail is redacted before it is cut, so no part of a key cros
   assert.ok(!/sk-test|0123456789abcdef/.test(error.message), 'no fragment of the key')
 })
 
-test('S2: a custom endpoint\'s key is taken out of its error by value (not only Slate\'s)', async () => {
+test('S2 (T): a custom endpoint echoing its key in a JSON error leaves the key nowhere in what is thrown', async () => {
+  // A JSON `error.message` goes into the thrown message (plain text would only reach `detail`): the cleaning by value is what is tested.
   const key = 'plainkeywithoutprefix0123456789'
   const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (ref === 'KIND_TEST_KEY' ? { value: key, source: 'file' } : undefined) } : undefined) }
-  const fetchImpl = async () => new Response(`denied for ${key}`, { status: 401 })
+  const sent = []
+  const fetchImpl = async (url, init) => {
+    sent.push(new Headers(init.headers).get('authorization'))
+    return new Response(JSON.stringify({ error: { message: `key ${key} is not allowed` } }), { status: 401, headers: { 'content-type': 'application/json' } })
+  }
   const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'KIND_TEST_KEY' }, ctx, fetchImpl, logger: quiet })
   const error = await classifier.classify([{ id: 'a', text: 'x' }]).then(() => null, (cause) => cause)
+  assert.deepEqual(sent, [`Bearer ${key}`], 'the request did carry the key')
   assert.ok(error)
-  assert.ok(!error.message.includes(key), error.message)
+  assert.ok(error.message.includes('is not allowed'), `the server's words are kept: ${error.message}`)
+  for (const field of ['message', 'detail', 'stack']) assert.ok(!String(error[field] ?? '').includes(key), `${field}: ${error[field]}`)
 })

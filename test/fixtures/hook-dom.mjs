@@ -212,6 +212,12 @@ export const server = {
   handle: async () => ({}),
 }
 
+const HTTP_STATUS = Symbol('http status')
+/** An answer of the fake plugin with an HTTP error status (default answers are 200). */
+export function httpError(status, body) {
+  return { [HTTP_STATUS]: status, body }
+}
+
 /** A promise with its resolve / reject, for a request answered later. */
 export function deferred() {
   let resolve
@@ -250,6 +256,8 @@ export function loadClient({ form = null, locale = (key) => key, ctxExtra = {} }
     fetch: async (url, init) => {
       server.requests.push({ url: String(url), init, body: init?.body ? JSON.parse(init.body) : null })
       const body = await server.handle(String(url), init)
+      // `httpError(status, body)`: an answer with that HTTP status.
+      if (body && typeof body === 'object' && body[HTTP_STATUS]) return { ok: false, status: body[HTTP_STATUS], json: async () => body.body }
       return { ok: true, status: 200, json: async () => body }
     },
   })

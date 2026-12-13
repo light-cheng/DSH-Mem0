@@ -1127,6 +1127,8 @@ window.__ModuleLoader__.load({
       kmKeySavedUnder: 'Key saved under {name} (the name was changed meanwhile; save the key again for the new name).',
       wzKeyLiteralKept: 'The key written in the settings file is kept (type one to replace it).',
       kmKeyFailed: 'Could not save the key',
+      kmKeyEndpointUnsaved: 'Save the settings with the new address first: {name} is the key the saved address uses. Or store this key under another name.',
+      kmKeyInUse: '{name} holds the key of another part of Mem0 (embedding, extraction or Platform). Pick another name.',
       kmSaveToApply: 'Save to apply this change.',
       kindModelMode: 'Type model',
       kindModelSelection: 'Model',
@@ -2394,6 +2396,8 @@ window.__ModuleLoader__.load({
       kmKeySavedUnder: 'Key 已保存到 {name}（保存期间改了凭据名；要用新名字请再保存一次 key）。',
       wzKeyLiteralKept: '沿用设置文件里写着的密钥（输入新的就替换）。',
       kmKeyFailed: '没能保存 key',
+      kmKeyEndpointUnsaved: '请先保存设置让新地址生效：{name} 是已保存地址正在用的 key。也可以换个凭据名保存这把 key。',
+      kmKeyInUse: '{name} 存的是 Mem0 其他部分（向量、抽取或 Platform）的 key，请换个名字。',
       kmSaveToApply: '保存后这项改动才生效。',
       kindModelMode: '分类模型',
       kindModelSelection: '模型',
@@ -10855,7 +10859,8 @@ window.__ModuleLoader__.load({
         const submittedRef = refName
         setKeyState({ phase: 'saving', key: '', detail: '' })
         try {
-          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim() }) })
+          // The address the key is for: the plugin refuses a key for the saved endpoint's name while the address differs.
+          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim(), baseUrl: typeof draft.kindBaseUrl === 'string' ? draft.kindBaseUrl.trim() : '' }) })
           if (!outcome?.ok) throw new Error(outcome?.error || '')
           // Only the key that was sent is cleared; one typed while it was being saved stays.
           setKeyValue((current) => (current === submitted ? '' : current))
@@ -10869,7 +10874,12 @@ window.__ModuleLoader__.load({
           // "In use" may change now that the endpoint has its key.
           void kind.reload()
         } catch (error) {
-          setKeyState({ phase: 'error', key: 'kmKeyFailed', detail: error instanceof Error ? error.message : String(error) })
+          const reason = error && typeof error === 'object' ? error.reason : ''
+          if (reason === 'endpoint-unsaved' || reason === 'in-use') {
+            setKeyState({ phase: 'error', key: reason === 'in-use' ? 'kmKeyInUse' : 'kmKeyEndpointUnsaved', detail: '', vars: { name: submittedRef } })
+          } else {
+            setKeyState({ phase: 'error', key: 'kmKeyFailed', detail: error instanceof Error ? error.message : String(error) })
+          }
         }
       }
       const keyLine = keyState.key ? template(t(keyState.key), keyState.vars ?? {}) : ''
