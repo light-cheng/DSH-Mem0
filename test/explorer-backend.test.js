@@ -227,7 +227,8 @@ test('mem0_add records the calling session itself and a caller cannot set sessio
   const client = { async add(messages, options) { adds.push(options); return { results: [{ id: 'n1', memory: messages[0].content, event: 'ADD' }] } } }
   const tools = createMem0Tools(client, { userId: USER, agentId: 'dsh', backend: 'oss' }, {})
   const add = tools.find((tool) => tool.name === 'mem0_add')
-  assert.deepEqual(add.parameters.properties.kind.enum, [...MEMORY_KINDS])
+  assert.equal(add.parameters.properties.kind.type, 'string')
+  assert.equal(add.parameters.properties.kind.enum, undefined)
   await add.execute({ content: 'Prefers tabs', kind: 'preference', metadata: { session_id: 'forged', note: 'x' } }, { agent: { session: { id: 'real-session' } } })
   assert.equal(adds[0].metadata.session_id, 'real-session')
   assert.equal(adds[0].metadata.note, 'x')

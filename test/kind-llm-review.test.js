@@ -1,0 +1,189 @@
+// Stage-2 Chat LLM review (`mode: 'llm-review'`, `forceChatLlm: true`) and
+// `uncertain` count persistence, dynamic custom registry in classification,
+// and route-level CSRF + action checks.
+// Isolated temp stores and scripted/fake endpoints only.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { SqliteStore } from '../lib/store-sqlite.js'
+import { KindBackfill } from '../lib/kind-backfill.js'
+import { createKindClassifier } from '../lib/kind-classifier.js'
+import { handleKindAction, kindState } from '../lib/kind-routes.js'
+
+const USER = 'test-user-llm-review'
+const quiet = { warn() {}, debug() {}, info() {} }
+
+function tempStore(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-klrev-'))
+  assert.ok(dir.startsWith(os.tmpdir()))
+  const store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite') }).open()
+  t.after(() => {
+    store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return { store, dir }
+}
+
+function seedMemories(store, items) {
+  store.insert(items.map((item, idx) => ({
+    id: item.id,
+    text: item.text ?? `memory ${item.id}`,
+    hash: `h-${item.id}`,
+    vector: [1, 0, idx % 3, 0.5],
+    payload: {
+      user_id: USER,
+      agent_id: 'dsh',
+      created_at: `2026-01-01T00:00:${String(idx % 60).padStart(2, '0')}.000000+00:00`,
+      updated_at: '2026-02-01T00:00:00.000000+00:00',
+      source: 'dsh',
+    },
+    embedModel: 'test-embed',
+    kind: item.kind ?? null,
+    kindSource: item.kindSource ?? null,
+  })))
+}
+
+test('KindBackfill counts and persists uncertain items alongside classified and none', async (t) => {
+  const { store } = tempStore(t)
+  seedMemories(store, [
+    { id: 'm1', text: 'decided on sqlite' },
+    { id: 'm2', text: 'trivial status note' },
+    { id: 'm3', text: 'ambiguous text 1' },
+    { id: 'm4', text: 'ambiguous text 2' },
+  ])
+  const classifier = {
+    info: { source: 'magpie-decision', label: 'fake-decider' },
+    async classify() {
+      // m1 -> decision, m2 -> none, m3 & m4 -> null (low confidence / uncertain)
+      return { results: [{ kind: 'decision' }, { kind: null, none: true }, null, null], usage: null, via: 'magpie-decision' }
+    },
+  }
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => classifier, getUserId: () => USER, logger: quiet })
+  backfill.start({ trigger: 'manual' })
+  const summary = await backfill.wait()
+  assert.equal(summary.state, 'done')
+  assert.equal(summary.classified, 1)
+  assert.equal(summary.none, 1)
+  assert.equal(summary.uncertain, 2)
+  assert.equal(summary.remaining, 2)
+
+  // Persisted in SQLite kind_backfill_runs
+  const persisted = store.kindRun(summary.runId)
+  assert.equal(persisted.uncertain, 2)
+  assert.equal(backfill.status().last.uncertain, 2)
+})
+
+test('Stage-2 llm-review: forces Chat LLM (skips System One/Magpie), targets only unclassified memories, supports custom kinds & revert', async (t) => {
+  const { store, dir } = tempStore(t)
+  const custom = store.createKindCategory({ name: 'Paper Notes', description: 'key takeaways from papers' })
+  seedMemories(store, [
+    { id: 'u1', text: 'Attention is all you need takeaway', kind: null, kindSource: null },
+    { id: 'u2', text: 'We chose SQLite for local storage', kind: null, kindSource: null },
+    { id: 'n1', text: 'Already judged none', kind: null, kindSource: 'model' },
+    { id: 'k1', text: 'Already classified', kind: 'fact', kindSource: 'model' },
+  ])
+
+  let magpieCalled = false
+  let chatCalls = 0
+  let seenSystemPrompt = ''
+  const fakeChat = async (_endpoint, messages) => {
+    chatCalls += 1
+    seenSystemPrompt = messages[0].content
+    return {
+      content: JSON.stringify({
+        items: [
+          { id: 'm1', kind: custom.id, confidence: 0.92 },
+          { id: 'm2', kind: 'decision', confidence: 0.88 },
+        ],
+      }),
+      stats: { promptTokens: 50, completionTokens: 20 },
+    }
+  }
+
+  const backfill = new KindBackfill({
+    getStore: () => store,
+    getUserId: () => USER,
+    logger: quiet,
+    getClassifier: (opts = {}) => createKindClassifier({
+      config: { kindModelMode: 'model', kindModelSelection: 'magpie-decision::google/gemini-decision-1' },
+      magpie: { state: 'models', baseUrl: 'http://127.0.0.1:9999/v1', models: [{ id: 'google/gemini-decision-1', name: 'Decision 1' }] },
+      extraction: { provider: 'openai', baseUrl: 'https://example.invalid/v1', model: 'chat-reviewer' },
+      fetchImpl: async () => {
+        magpieCalled = true
+        throw new Error('System One must never be called in llm-review mode')
+      },
+      chat: fakeChat,
+      store,
+      ...opts,
+    }),
+  })
+
+  const started = backfill.start({ mode: 'llm-review' })
+  assert.equal(started.started, true)
+  const summary = await backfill.wait()
+  assert.equal(summary.state, 'done')
+  assert.equal(summary.trigger, 'llm-review')
+  assert.equal(summary.total, 2, 'only unclassified u1 and u2 were reviewed; none and typed skipped')
+  assert.equal(summary.classified, 2)
+  assert.equal(summary.uncertain, 0)
+  assert.equal(magpieCalled, false)
+  assert.equal(chatCalls, 1)
+  assert.ok(seenSystemPrompt.includes(custom.id), 'dynamic custom category was included in Chat LLM prompt')
+  assert.equal(store.get('u1').kind, custom.id)
+  assert.equal(store.get('u2').kind, 'decision')
+  assert.equal(store.get('n1').kind, undefined)
+  assert.equal(store.get('n1').kind_source, 'model')
+
+  // Backup file created before run
+  const backups = fs.readdirSync(dir).filter((name) => name.startsWith('memory.sqlite.bak-kind-'))
+  assert.ok(backups.length >= 1)
+
+  // One-click revert restores u1 and u2 to unclassified
+  const rev = backfill.revert(summary.runId)
+  assert.equal(rev.ok, true)
+  assert.equal(rev.reverted, 2)
+  assert.equal(store.get('u1').kind, undefined)
+  assert.equal(store.get('u1').kind_source, undefined)
+  assert.equal(store.get('u2').kind, undefined)
+})
+
+test('Stage-2 llm-review returns clear error when no Chat LLM is available and writes no backup', async (t) => {
+  const { store, dir } = tempStore(t)
+  seedMemories(store, [{ id: 'u1', text: 'uncertain memory' }])
+
+  const backfill = new KindBackfill({
+    getStore: () => store,
+    getUserId: () => USER,
+    logger: quiet,
+    getClassifier: (opts = {}) => createKindClassifier({
+      config: { kindModelMode: 'auto' },
+      services: null,
+      extraction: null,
+      store,
+      ...opts,
+    }),
+  })
+
+  backfill.start({ mode: 'llm-review' })
+  const summary = await backfill.wait()
+  assert.equal(summary.state, 'failed')
+  assert.match(summary.error, /No Chat LLM is available/i)
+  const backups = fs.readdirSync(dir).filter((name) => name.startsWith('memory.sqlite.bak-kind-'))
+  assert.equal(backups.length, 0, 'no backup created when Chat LLM is unavailable')
+
+  // Route-level reviewUncertain also refuses upfront when no Chat LLM is available
+  const runtime = {
+    config: { userId: USER },
+    client: { kindStore: () => store, settings: () => ({}) },
+    kindBackfill: backfill,
+    probeMagpie: async () => ({ state: 'none' }),
+  }
+  const state = await kindState(runtime)
+  assert.equal(state.canLlmReview, false)
+  const res = await handleKindAction(null, runtime, { action: 'reviewUncertain' })
+  assert.equal(res.status, 200)
+  assert.equal(res.body.ok, false)
+  assert.equal(res.body.reason, 'no-chat-llm')
+})
