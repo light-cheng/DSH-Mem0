@@ -415,3 +415,28 @@ test('handleRecycleBin lists and restores; an unknown entry is 404, a backend er
   assert.equal(failed.body.error.includes('sk-abcdefghijklmnop123456'), false, 'secrets are redacted')
   assert.equal((await handleRecycleBin({}, {})).body.reason, 'unavailable')
 })
+
+test('the user\'s "None" (no kind, flagged manual) survives a merge and a restore from the recycle bin', async (t) => {
+  const store = memoryStore([
+    memory('a', 'Office address is Room 3', { kind_source: 'manual' }),
+    memory('b', 'Office address: Room 3', { kind: 'fact', kind_source: 'model' }),
+    memory('c', 'The office is Room 3', { kind: 'fact', kind_source: 'model' }),
+  ], { neighbors: { a: ['b', 'c'] } })
+  let round = 0
+  const llm = fakeLlm((records) => (round === 1 ? { actions: [{ type: 'merge', ids: ['Office address is Room 3', 'Office address: Room 3', 'The office is Room 3'].map((text) => refOf(records, text)), text: 'Office: Room 3', reason: 'same' }] } : { actions: [] }))
+  const { maintenance } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  round = 1
+  touch(store, ['a', 'b', 'c'])
+  const report = await maintenance.run('schedule')
+  assert.equal(report.merged, 1)
+  const merged = store.log.added.at(-1).options
+  assert.equal(merged.kind, undefined, 'the user\'s None wins over two machine kinds')
+  assert.equal(merged.kindSource, 'manual', 'and stays flagged manual')
+
+  const entry = maintenance.listRecycleBin().find((item) => item.id === 'a')
+  await maintenance.restoreDeleted(entry.binId)
+  const restored = store.log.added.at(-1).options
+  assert.equal(restored.kind, undefined)
+  assert.equal(restored.kindSource, 'manual', 'restoring the user\'s None keeps the manual flag')
+})

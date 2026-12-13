@@ -11,6 +11,7 @@
  * automatic capture of completed turns. It works without a Web Client bundle;
  * configuration comes from the profile patch.
  */
+import { attachKindBackfill } from './lib/kind-routes.js'
 import path from 'node:path'
 import { CircuitBreaker } from './lib/http.js'
 import { Mem0NativeClient } from './lib/native-client.js'
@@ -334,11 +335,22 @@ export async function apply(ctx, rawConfig) {
   runtime.lifecycle = lifecycle
   runtime.maintenance = maintenance
   runtime.projects = projects
+  // Classifying memories that have no kind (manual run and patrol).
+  attachKindBackfill(runtime, { logger })
 
   ctx.effect(() => () => {
     lifecycle.dispose()
     maintenance.dispose()
-    void client.dispose?.()
+    // A classification run ends (cancelled) before the store it writes to is closed; at most a few seconds.
+    // With no run going the store closes right away, as before.
+    const running = Boolean(runtime.kindBackfill?.active)
+    const classifying = Promise.resolve(runtime.kindBackfill?.close?.())
+    if (!running) {
+      client.dispose?.()
+      return
+    }
+    const cap = new Promise((resolve) => setTimeout(resolve, 5_000).unref?.())
+    void Promise.race([classifying, cap]).then(() => client.dispose?.(), () => client.dispose?.())
   }, 'dsh-mem0: backend lifecycle')
 
   ctx.effect(() => {

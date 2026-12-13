@@ -108,6 +108,8 @@ test('the local backend shows a working control for every setting (third section
   const found = new Map([...controls(settings), ...controls(maintenance)])
   for (const name of client.FIELD_ORDER) {
     if (name === 'enabled' || name === 'backend' || name === 'apiKey' || name === 'apiKeyEnv' || name === 'baseUrl' || name === 'authType') continue
+    // The type model card draws its fields by mode (test/kind-ui.test.js covers them).
+    if (client.SETTINGS_LAYOUT.kindModel.includes(name)) continue
     const control = found.get(client.FIELD_SPECS[name].label)
     assert.ok(control, `${name} has a control`)
     calls.length = 0

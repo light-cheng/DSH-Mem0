@@ -21,6 +21,8 @@ window.__ModuleLoader__.load({
     const PROFILE_PATCH_PATH = 'dsh-mem0/gui/profile-patch'
     const FAILURES_PATH = 'dsh-mem0/gui/failures'
     const SESSION_SCOPE_PATH = 'dsh-mem0/gui/session-scope'
+    /** Kind classification: the model in force, runs, undo, a memory's kind by hand (lib/kind-routes.js). */
+    const KIND_PATH = 'dsh-mem0/gui/kind'
     const SERVER_PROBE_PATH = 'dsh-mem0/gui/server-probe'
     const SERVER_SETUP_CHECK_PATH = 'dsh-mem0/gui/server-setup-check'
     /** "Ask DSH to diagnose" and "Copy diagnosis" (lib/diagnose-routes.js). */
@@ -447,6 +449,7 @@ window.__ModuleLoader__.load({
       wzProgress: "Working… {done}/{total}",
       wzCancel: 'Cancel',
       wzErr_CANCELLED: 'Cancelled; nothing was changed',
+      wzErr_SAVE_OTHER_DONE: 'A save started earlier was still running; it has finished, but this draft was not saved. Check the settings and save again.',
       wzFailed: "Failed: {error}",
       wzAuthFailed: "The server refused the key (HTTP 401/403).",
       wzFail_authOmlx: "oMLX has API key verification on (HTTP {status}). Either: (1) put the value of auth.api_key in {file} into the API key field below, or click \"Read the key from oMLX\"; or (2) stop oMLX, set auth.skip_api_key_verification to true in that file, and start it again (this works only while oMLX listens on this computer only).",
@@ -1077,7 +1080,106 @@ window.__ModuleLoader__.load({
       kindPreference: 'Preference',
       kindProblem: 'Problem',
       kindLesson: 'Lesson',
+      kindFact: 'Fact / finding',
       kindNone: 'Uncategorized',
+      kindNoKind: 'None',
+      kindManualTag: 'Set by you',
+      kindEditSaved: 'Type saved.',
+      kindEditFailed: 'Could not save the type',
+      kmTitle: 'Type model',
+      kmHint: 'The model that files memories as decision, preference, problem, lesson or fact / finding. It only sees the memory text.',
+      kmModeAuto: 'Auto',
+      kmModeModel: 'Pick a model',
+      kmModeCustom: 'Custom endpoint',
+      kmInUse: 'In use: {name} ({source})',
+      kmInUseRules: 'In use: keyword rules (no model available)',
+      kmInUseNone: 'In use: none. The chosen model cannot be used, so memories are not classified and no other model is asked',
+      kmInUseKeyHold: 'In use: none. The type model key must be saved again first, so memories are not classified and no other model is asked',
+      kmKeyMigrate: 'Save the key again: the key under {name} was stored by an earlier version (or changed outside this card) and is not tied to {address} yet. Type it here and press Save key; until then nothing is classified and no other model is asked.',
+      kmInUseSlate: 'In use: Slate decision model: {name}',
+      kmGroupDecision: 'Decision models',
+      kmGroupChat: 'Chat models',
+      kmItemSlate: 'from Slate',
+      kmItemMagpie: 'from Magpie',
+      kmMagpieManualOption: 'Magpie decision model (type a name)',
+      kmMagpieNameLabel: 'Magpie decision model name',
+      kmMagpieNameHint: 'Asked at Magpie\'s /v1/systemone, on the gateway address Mem0 found on this machine. The key is the one saved for that gateway.',
+      kmMagpieNone: 'No Magpie decision model was detected. Type a name below (Magpie › Models / Gateway › Connect › System One shows the model names you can use).',
+      kmMagpieKeyHint: 'If the gateway key is limited to some models, also tick the model under {path}.',
+      kmMagpiePath: 'Magpie › Gateway keys › this key › Models',
+      kmMagpieNameMissing: 'Type a Magpie model name.',
+      kmMagpieFailed: 'Magpie could not be asked that model at /v1/systemone; Auto\'s next choice is used.',
+      kmMagpieGone: 'No Magpie gateway address is known on this machine.',
+      kmSrcMagpie: 'Magpie decision model',
+      kmItemDsh: 'from DSH',
+      kmSlateGone: "Slate's decision model is no longer available.",
+      kmSlateOption: 'Slate decision model',
+      kmSrcDecision: 'decision model',
+      kmSrcExtraction: 'extraction model',
+      kmSrcDsh: 'DSH current model',
+      kmSrcSelected: 'chosen model',
+      kmSrcCustom: 'custom endpoint',
+      kmAutoOrder: 'Auto uses a decision model if Magpie or DSH has one, else the extraction model, else the DSH current model. With none of them, only clear keyword rules apply.',
+      kmSelectLabel: 'Model',
+      kmSelectPlaceholder: 'Choose a model…',
+      kmSelectMissing: 'That model is not available now.',
+      kmCustomIncomplete: 'The address or model name is missing.',
+      kmCustomKey: 'Key',
+      kmCustomKeyHint: 'Stored in DSH credentials, never in these settings. Leave blank if the endpoint needs none.',
+      kmKeySave: 'Save key',
+      kmKeySaved: 'Key saved.',
+      kmKeySavedUnder: 'Key saved under {name} (the name was changed meanwhile; save the key again for the new name).',
+      wzKeyLiteralKept: 'The key written in the settings file is kept (type one to replace it).',
+      kmKeyFailed: 'Could not save the key',
+      kmKeySavedPending: 'Key saved for this address. It is used once you save the settings; until then the saved address is sent no key.',
+      kmKeySavedPendingOther: 'Key saved under {name} for this address. It is used once you save the settings with this address and name; until then the settings in force keep their own key.',
+      kmKeySavedForAddress: 'Key saved for {address} (the address was changed meanwhile; save the key again for the new one).',
+      kmKeyNotForAddress: 'No key is sent: the key under {name} was not saved for this address here. Type it and press Save key.',
+      kmKeyInUse: '{name} holds the key of another part of Mem0 (embedding, extraction, reranking or Platform). Pick another name.',
+      kmSaveToApply: 'Save to apply this change.',
+      kindModelMode: 'Type model',
+      kindModelSelection: 'Model',
+      kindBaseUrl: 'Address',
+      kindBaseUrlHint: 'OpenAI-compatible, up to /v1. https, or http on this machine only.',
+      kindModel: 'Model name',
+      kindApiKeyRef: 'Credential name',
+      kindApiKeyRefHint: 'The DSH credential that holds the key.',
+      kindPatrolFill: 'Classify during the check',
+      kindPatrolFillHint: 'The memory check also files memories that have no type. Types you set are never changed. Each run is logged and can be undone.',
+      kbTitle: 'Memory types',
+      kbHint: 'Files memories that have no type. Only the type changes, never the text. A copy of the store is made first, and you can undo a run.',
+      kbCount: '{count} without a type',
+      kbAllDone: 'Every memory has a type.',
+      kbModel: 'Model: {name}',
+      kbStart: 'Classify now',
+      kbRecheck: 'Re-check "None"…',
+      kbRecheckHint: '{count} memories were filed as "None" by a model or the check (never the ones you set). They are asked again with the current type wording. A memory that is still "None", or that the model is unsure about, stays as it is. Only the type changes; a copy is made first and you can undo the run.',
+      kbRecheckGo: 'Re-check {count}',
+      kbRecheckKeep: 'Not now',
+      kbRecheckNothing: 'No memory is filed as "None" by a model.',
+      kbTriggerRecheck: 're-check',
+      kbCancel: 'Cancel',
+      kbCancelling: 'Cancelling…',
+      kbProgress: '{done} / {total} checked · {changed} filed',
+      kbDone: 'Done: {changed} filed, {left} still without a type.',
+      kbCancelled: 'Cancelled: {changed} filed so far.',
+      kbFailed: 'Stopped: {error} ({changed} filed so far.)',
+      kbStale: 'Stopped without finishing: no word from this run for over 10 minutes (Mem0 was closed or crashed). {changed} filed; they can be undone.',
+      kbStaleNone: 'Stopped without finishing: no word from this run for over 10 minutes (Mem0 was closed or crashed). Nothing was filed.',
+      kbKeyMigrate: 'Classification is on hold: the type model key must be saved again. In Settings › Type model, type the key and press Save key.',
+      kbCancelFailed: 'Could not stop the run',
+      kbRevert: 'Undo this run',
+      kbReverting: 'Undoing…',
+      kbReverted: 'Undone: {count} restored.',
+      kbRevertSkipped: '{skipped} were changed since and left as they are.',
+      kbRevertFailed: 'Could not undo',
+      kbStartFailed: 'Could not start',
+      kbUnsupported: 'Memory types need the local memory backend.',
+      kbTriggerManual: 'by hand',
+      kbTriggerPatrol: 'by the check',
+      kbLastRun: 'Last run ({trigger}, {time}): {changed} of {total} filed.',
+      kbBackup: 'Copy made: {path}',
+      reportKindFill: 'Types filed: {changed}',
       sourceLabel: 'Source',
       sourceAll: 'All sources',
       sourceDsh: 'Written by DSH',
@@ -1626,6 +1728,7 @@ window.__ModuleLoader__.load({
       wzProgress: "处理中… {done}/{total}",
       wzCancel: '取消',
       wzErr_CANCELLED: '已取消，没有做任何改动',
+      wzErr_SAVE_OTHER_DONE: '之前开始的一次保存还在进行，现在已结束，但这份草稿没有保存。请核对设置后再保存一次。',
       wzFailed: "失败：{error}",
       wzAuthFailed: "服务拒绝了这个 key（HTTP 401/403）。",
       wzFail_authOmlx: "oMLX 开启了 API key 验证（HTTP {status}）。你可以：① 把 {file} 里 auth.api_key 的值填到下面的 API key 栏，或者点「从 oMLX 读取 key」；② 或者停掉 oMLX，把这个文件里的 auth.skip_api_key_verification 改成 true，再重启（只在 oMLX 只监听本机时有效）。",
@@ -2256,7 +2359,106 @@ window.__ModuleLoader__.load({
       kindPreference: '偏好',
       kindProblem: '问题',
       kindLesson: '经验',
+      kindFact: '事实 / 结论',
       kindNone: '未分类',
+      kindNoKind: '无',
+      kindManualTag: '手动',
+      kindEditSaved: '类型已保存。',
+      kindEditFailed: '没能保存类型',
+      kmTitle: '分类模型',
+      kmHint: '给记忆归类（决策、偏好、问题、经验、事实 / 结论）的模型。它只看到记忆正文。',
+      kmModeAuto: '自动',
+      kmModeModel: '指定模型',
+      kmModeCustom: '自定义端点',
+      kmInUse: '当前使用：{name}（{source}）',
+      kmInUseRules: '当前使用：关键词规则（没有可用的模型）',
+      kmInUseNone: '当前使用：无。选定的模型用不了，所以不做分类，也不会改问别的模型',
+      kmInUseKeyHold: '当前使用：无。要先重新保存一次分类 key，在那之前不做分类，也不会改问别的模型',
+      kmKeyMigrate: '需要重新保存一次 key：{name} 里的 key 是旧版本存的（或在这张卡片以外改过），还没和 {address} 绑定。请在这里输入 key 后点「保存 key」；在那之前不做分类，也不会改问别的模型。',
+      kmInUseSlate: '当前使用：Slate 决策模型：{name}',
+      kmGroupDecision: '决策模型',
+      kmGroupChat: '对话模型',
+      kmItemSlate: '来自 Slate',
+      kmItemMagpie: '来自 Magpie',
+      kmMagpieManualOption: 'Magpie 决策模型（手填名称）',
+      kmMagpieNameLabel: 'Magpie 决策模型名称',
+      kmMagpieNameHint: '调用 Magpie 的 /v1/systemone，地址用 Mem0 在本机探测到的网关，key 用该网关已保存的那把。',
+      kmMagpieNone: '没有探测到 Magpie 的决策模型。可以在下面手填名称（在 Magpie『模型 / 网关』→ 接入 → System One 里能看到可用的模型名）。',
+      kmMagpieKeyHint: '如果这把 key 限定了模型，还要到 {path} 里勾选它。',
+      kmMagpiePath: 'Magpie › Gateway keys › 这把 key › Models',
+      kmMagpieNameMissing: '请填一个 Magpie 模型名称。',
+      kmMagpieFailed: '没能在 Magpie 的 /v1/systemone 上问到这个模型，已按「自动」的顺序改用下一个。',
+      kmMagpieGone: '本机没有已知的 Magpie 网关地址。',
+      kmSrcMagpie: 'Magpie 决策模型',
+      kmItemDsh: '来自 DSH',
+      kmSlateGone: 'Slate 的决策模型已不可用。',
+      kmSlateOption: 'Slate 决策模型',
+      kmSrcDecision: '决策模型',
+      kmSrcExtraction: '抽取模型',
+      kmSrcDsh: 'DSH 当前模型',
+      kmSrcSelected: '指定的模型',
+      kmSrcCustom: '自定义端点',
+      kmAutoOrder: '自动：Magpie 或 DSH 里有决策模型就用它，否则用抽取模型，再否则用 DSH 当前模型。都没有时，只用很明确的关键词规则。',
+      kmSelectLabel: '模型',
+      kmSelectPlaceholder: '选一个模型…',
+      kmSelectMissing: '这个模型现在不可用。',
+      kmCustomIncomplete: '地址或模型名没填全。',
+      kmCustomKey: 'Key',
+      kmCustomKeyHint: '存进 DSH 凭据库，不会写进这里的设置。端点不需要 key 就留空。',
+      kmKeySave: '保存 key',
+      kmKeySaved: 'Key 已保存。',
+      kmKeySavedUnder: 'Key 已保存到 {name}（保存期间改了凭据名；要用新名字请再保存一次 key）。',
+      wzKeyLiteralKept: '沿用设置文件里写着的密钥（输入新的就替换）。',
+      kmKeyFailed: '没能保存 key',
+      kmKeySavedPending: 'Key 已和这个地址一起保存。保存设置后才会启用；在那之前，已保存的地址不会收到任何 key。',
+      kmKeySavedPendingOther: 'Key 已和这个地址一起保存在 {name} 下。保存了带这个地址和名称的设置后才会启用；在那之前，正在用的设置照旧用它自己的 key。',
+      kmKeySavedForAddress: 'Key 已保存，对应地址 {address}（保存期间改了地址；要用新地址请再保存一次 key）。',
+      kmKeyNotForAddress: '现在不会发送 key：{name} 里的 key 不是在这里为这个地址保存的。请输入 key 后点「保存 key」。',
+      kmKeyInUse: '{name} 存的是 Mem0 其他部分（向量、抽取、重排或 Platform）的 key，请换个名字。',
+      kmSaveToApply: '保存后这项改动才生效。',
+      kindModelMode: '分类模型',
+      kindModelSelection: '模型',
+      kindBaseUrl: '地址',
+      kindBaseUrlHint: '兼容 OpenAI 的地址，写到版本号那段（如 /v1）。用 https；http 只能指向本机。',
+      kindModel: '模型名',
+      kindApiKeyRef: '凭据名',
+      kindApiKeyRefHint: '存放 key 的 DSH 凭据名。',
+      kindPatrolFill: '巡检时顺便补分类',
+      kindPatrolFillHint: '巡检时也给没有类型的记忆补上类型。你手动设的类型不会被改。每次运行都有记录，可以撤回。',
+      kbTitle: '记忆类型',
+      kbHint: '给还没有类型的记忆补分类。只改类型，不改正文。运行前会先备份库文件，每次运行都可以撤回。',
+      kbCount: '{count} 条没有类型',
+      kbAllDone: '每条记忆都有类型了。',
+      kbModel: '使用：{name}',
+      kbStart: '立即补分类',
+      kbRecheck: '重判「无」…',
+      kbRecheckHint: '有 {count} 条被模型或巡检判为「无」（不含你手动标的）。会用现在的类型说明再判一次；仍是「无」、或模型没把握的，保持原样。只改类型，运行前先备份，可以撤回。',
+      kbRecheckGo: '重判 {count} 条',
+      kbRecheckKeep: '先不',
+      kbRecheckNothing: '没有被模型判为「无」的记忆。',
+      kbTriggerRecheck: '重判',
+      kbCancel: '取消',
+      kbCancelling: '正在取消…',
+      kbProgress: '已看 {done} / {total} 条 · 已归类 {changed} 条',
+      kbDone: '完成：归类 {changed} 条，仍有 {left} 条没有类型。',
+      kbCancelled: '已取消：已归类 {changed} 条。',
+      kbFailed: '已停止：{error}（已归类 {changed} 条）',
+      kbStale: '没有正常结束：这次运行已超过 10 分钟没有动静（Mem0 被关闭或崩溃）。已归类 {changed} 条，可以撤回。',
+      kbStaleNone: '没有正常结束：这次运行已超过 10 分钟没有动静（Mem0 被关闭或崩溃）。没有归类任何记忆。',
+      kbKeyMigrate: '分类已暂停：分类 key 需要重新保存一次。请到「设置 › 分类模型」输入 key 后点「保存 key」。',
+      kbCancelFailed: '没能停止这次运行',
+      kbRevert: '撤回这次补分类',
+      kbReverting: '正在撤回…',
+      kbReverted: '已撤回：恢复 {count} 条。',
+      kbRevertSkipped: '另有 {skipped} 条之后被改过，保持原样。',
+      kbRevertFailed: '撤回失败',
+      kbStartFailed: '没能开始',
+      kbUnsupported: '记忆类型需要本地记忆后端。',
+      kbTriggerManual: '手动',
+      kbTriggerPatrol: '巡检',
+      kbLastRun: '上次（{trigger}，{time}）：{total} 条里归类 {changed} 条。',
+      kbBackup: '已备份：{path}',
+      reportKindFill: '补分类：{changed} 条',
       sourceLabel: '来源',
       sourceAll: '全部来源',
       sourceDsh: 'DSH 写入',
@@ -2663,6 +2865,8 @@ window.__ModuleLoader__.load({
       .mem0-wz-details dd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all;color:var(--dsw-alias-label-primary)}
       .mem0-wz-change{grid-column:1/-1;margin:0;padding:8px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);font-size:12px;color:var(--dsw-alias-label-primary)}
       .mem0-wz-change code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:1px 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-1, transparent);border:1px solid var(--dsw-alias-border-l2)}
+      .mem0-kind-edit{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .mem0-kind-last{margin-top:8px}
       .mem0-wz-progress{height:6px;border-radius:999px;background:var(--dsw-alias-border-l2);overflow:hidden}
       .mem0-wz-progress>i{display:block;height:100%;background:#1f9d55}
       .mem0-input.mem0-input-attn{border-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.35)}
@@ -2859,6 +3063,12 @@ window.__ModuleLoader__.load({
       'projectPartitions',
       'projectRecallBoost',
       'hygieneIntervalDays',
+      'kindModelMode',
+      'kindModelSelection',
+      'kindBaseUrl',
+      'kindModel',
+      'kindApiKeyRef',
+      'kindPatrolFill',
       'translateMemories',
       'progressiveTools',
       'captureStrataFolds',
@@ -2899,6 +3109,12 @@ window.__ModuleLoader__.load({
         projectPartitions: value?.projectPartitions !== false,
         projectRecallBoost: Number(value?.projectRecallBoost ?? 1.1),
         hygieneIntervalDays: Number(value?.hygieneIntervalDays ?? 7),
+        kindModelMode: value?.kindModelMode === 'model' || value?.kindModelMode === 'custom' ? value.kindModelMode : 'auto',
+        kindModelSelection: typeof value?.kindModelSelection === 'string' ? value.kindModelSelection : '',
+        kindBaseUrl: typeof value?.kindBaseUrl === 'string' ? value.kindBaseUrl : '',
+        kindModel: typeof value?.kindModel === 'string' ? value.kindModel : '',
+        kindApiKeyRef: typeof value?.kindApiKeyRef === 'string' ? value.kindApiKeyRef : '',
+        kindPatrolFill: value?.kindPatrolFill !== false,
         translateMemories: value?.translateMemories === true,
         progressiveTools: value?.progressiveTools === true,
         captureStrataFolds: value?.captureStrataFolds === true,
@@ -2996,7 +3212,7 @@ window.__ModuleLoader__.load({
           value: value ?? '',
           placeholder,
           autoComplete,
-          onChange: (event) => onChange(event.target.value),
+          onChange: (event) => onChange(event.target.value, event),
         }),
       )
     }
@@ -3084,11 +3300,24 @@ window.__ModuleLoader__.load({
       return h('span', { className: ['mem0-chip', className].filter(Boolean).join(' ') }, t(key))
     }
 
-    function activityTime(value) {
+    /** The host context `apply` received; dates read the page's language from it. */
+    let pageCtx = null
+
+    /**
+     * Locale for dates on the page: the plugin's interface language
+     * (`pageLanguage`), not the system's or the runtime's default, so a
+     * Chinese page shows Chinese dates on an English system and the other way
+     * round. Every date the page shows goes through `activityTime`.
+     */
+    function dateLocale(ctx = pageCtx) {
+      return pageLanguage(ctx) === 'zh' ? 'zh-CN' : 'en'
+    }
+
+    function activityTime(value, ctx = pageCtx) {
       if (!value) return ''
       const date = new Date(value)
       if (Number.isNaN(date.getTime())) return String(value)
-      return date.toLocaleString()
+      return date.toLocaleString(dateLocale(ctx))
     }
 
     /** `{name}` → its value; `{count|memory|memories}` → the word for that number. */
@@ -6641,6 +6870,12 @@ window.__ModuleLoader__.load({
     }
 
     /** A route's failure in the page language; the server's English text after it. */
+    /** A save job's end as a save answer: its result, or why it failed (or stopped being followed). Pure. */
+    function saveJobOutcome(job) {
+      if (job?.state === 'done') return job.result
+      return { ok: false, step: job?.error?.step ?? 'reembed', code: job?.error?.code ?? null, error: job?.error?.message ?? '' }
+    }
+
     function wizardError(t, result) {
       if (result?.failure?.reason) return failureText(t, result.failure)
       const code = result?.code
@@ -6774,14 +7009,21 @@ window.__ModuleLoader__.load({
       return template(table[key] ?? knowledge?.text?.en?.[key] ?? key, values ?? {})
     }
 
+    /** Input events that bring a whole text in at once (a paste, a drop): the box's address is cut back after them. */
+    const PASTE_INPUT_TYPES = new Set(['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromDrop', 'insertFromYank', 'insertReplacementText'])
+
     /**
      * A typed or pasted address without the trailing path Mem0 appends
      * (`/embeddings`, the table's `embedPath`): `{ url, stripped }`. Only that
-     * path is cut; a trailing slash being typed stays. Pure.
+     * path is cut; a trailing slash being typed stays. `inputType`: the input
+     * event's (LOW-2): typing (`insertText`, a deletion, …) is left as typed,
+     * so "…/embeddings-v2" can be written and edited; a paste or drop is cut.
+     * No event known (a value set otherwise): cut. Pure.
      */
-    function stripEmbedPath(value, knowledge) {
+    function stripEmbedPath(value, knowledge, inputType) {
       const suffix = String(knowledge?.embedPath || '/embeddings').toLowerCase()
       const raw = String(value ?? '')
+      if (typeof inputType === 'string' && inputType && !PASTE_INPUT_TYPES.has(inputType)) return { url: raw, stripped: false }
       const trimmed = raw.trim().replace(/\/+$/, '')
       if (!trimmed.toLowerCase().endsWith(suffix)) return { url: raw, stripped: false }
       let url = trimmed
@@ -6808,6 +7050,8 @@ window.__ModuleLoader__.load({
     function saveMigrateMode({ state, draft, baseline, keys, result } = {}) {
       const count = Number(result?.storeMismatch?.memories) || 0
       if (!result?.ok || count <= 0) return null
+      // Tested against another memory file (step 3 changed since): its count says nothing; saving checks again.
+      if (typeof result.testedStorePath === 'string' && result.testedStorePath !== String(draft?.storePath ?? '')) return null
       const saved = Boolean(state?.current?.embedder?.model)
       return { mode: saved && !llmOrStoreChanged(draft, baseline, keys) ? 'jump' : 'remind', count }
     }
@@ -6825,12 +7069,20 @@ window.__ModuleLoader__.load({
     }
 
     /** A 401/403 test marks the key field right away (prototype 2b). Pure. */
+    /** Whether a key written in the settings file is used again: the same address as the plugin compares it (trimmed, no trailing /). Pure. */
+    function sameLiteralAddress(saved, typed) {
+      const base = (value) => String(value ?? '').trim().replace(/\/+$/, '')
+      return Boolean(base(saved)) && base(saved) === base(typed)
+    }
+
     function keyAttentionFor(result) {
       return result?.ok !== true && result?.advice?.en?.kind === 'auth'
     }
 
     function hasUnsavedEmbedder(state, draft, baseline) {
       if (!state?.current?.embedder?.model || !draft?.embedder || !baseline?.embedder) return false
+      // "Other" empties the boxes: nothing typed yet is no new model.
+      if (!String(draft.embedder.model ?? '').trim()) return false
       return ['provider', 'baseUrl', 'model'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
     }
 
@@ -6989,7 +7241,7 @@ window.__ModuleLoader__.load({
       return { phase: dshDraft.phase, key }
     }
 
-    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump, draftAt = null }) {
+    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump, onJumpDone, draftAt = null }) {
       const [state, setState] = useState(null)
       const [loadError, setLoadError] = useState('')
       const [step, setStep] = useState('embedder')
@@ -7024,7 +7276,12 @@ window.__ModuleLoader__.load({
             if (stopped || !data?.dshModel) return
             // Another model now: earlier test results were for the old one.
             const name = data.dshModel.name ?? ''
-            if (lastDshName.current !== null && lastDshName.current !== name) setResults((current) => ({ ...current, llm: null, selftest: null }))
+            if (lastDshName.current !== null && lastDshName.current !== name) {
+              // Tests still out were for the old model too (LOW-3, L8).
+              llmTestSeq.current += 1
+              selfTestSeq.current += 1
+              setResults((current) => ({ ...current, llm: null, selftest: null }))
+            }
             lastDshName.current = name
             setDshModel(data.dshModel)
           } catch {
@@ -7039,7 +7296,20 @@ window.__ModuleLoader__.load({
         }
       }, [followsDshNow])
 
-      const load = useCallback(async () => {
+      // A background read already out is shared (coming back runs two checks at once: one request for both).
+      const backgroundRead = useRef(null)
+      const load = useCallback(async ({ background = false } = {}) => {
+        if (background) {
+          if (!backgroundRead.current) {
+            backgroundRead.current = loadNow({ background: true }).finally(() => {
+              backgroundRead.current = null
+            })
+          }
+          return backgroundRead.current
+        }
+        return loadNow({ background: false })
+      }, [])
+      const loadNow = async ({ background = false } = {}) => {
         try {
           const data = await fetchJson(SETUP_PATH)
           setState(data)
@@ -7063,10 +7333,18 @@ window.__ModuleLoader__.load({
             seenAppliedAtRef.current = appliedAt
             setDraft(synced.draft)
             setKeys({ embedder: '', llm: '' })
+            // Every result was about the draft before the new settings: none stays, and tests still out are dropped.
+            embedderTestSeq.current += 1
+            selfTestSeq.current += 1
+            llmTestSeq.current += 1
             setResults((current) => ({
               ...current,
               embedder: null,
+              llm: null,
               selftest: null,
+              save: null,
+              keyAttention: false,
+              dshDraft: null,
               assistFound: null,
               draftRefreshed: synced.draftRefreshed,
             }))
@@ -7076,10 +7354,11 @@ window.__ModuleLoader__.load({
             : { url: data?.legacy?.endpoint ?? '', collection: data?.legacy?.collection ?? 'dsh_mem0', copyVectors: false })
           return data
         } catch (error) {
-          setLoadError(error.message)
+          // A check when the page comes back that fails leaves the wizard as it is (no error page over the user's edits).
+          if (!background || !draftRef.current) setLoadError(error.message)
           return null
         }
-      }, [])
+      }
 
       useEffect(() => {
         let resumed = false
@@ -7090,9 +7369,15 @@ window.__ModuleLoader__.load({
             const key = job.kind === 'migrate' ? 'migrate' : job.kind === 'save' ? 'save' : null
             if (!key) continue
             resumed = true
+            // The draft as loaded: the job's answer is about it, not about one edited while it ran (R3-6).
+            const loadedDraft = JSON.stringify(baselineDraftRef.current)
+            const editedSince = () => JSON.stringify(draftRef.current) !== loadedDraft || Boolean(keysRef.current.embedder) || Boolean(keysRef.current.llm)
             setStep(key === 'migrate' ? 'migrate' : 'selftest')
             setResults((current) => ({ ...current, [key]: { id: job.id, cancellable: job.cancellable === true, running: true, progress: job.progress } }))
             void pollJobRef.current?.(job.id, key).then((done) => {
+              // A save job's answer is read like the one of a save made here (its result, or why it failed);
+              // the job's own record would read as a failed save.
+              if (key === 'save' && done) setResults((current) => ({ ...current, save: editedSince() ? null : saveJobOutcome(done) }))
               if (done?.state === 'done') void load()
             })
           }
@@ -7116,17 +7401,39 @@ window.__ModuleLoader__.load({
       }
 
       const record = (key, value) => setResults((current) => ({ ...current, [key]: value }))
+      // Results that describe the embedder as it was: a test, the self-test, the
+      // saved-and-migrated outcome, DSH's draft banner and the key marker.
+      // Any edit of the embedder (address, model, key) drops them together.
+      // A test still running for the embedder as it was is dropped too: its answer must not mark the new one.
+      const clearEmbedderResults = ({ keepDraftBanner = false } = {}) => {
+        embedderTestSeq.current += 1
+        selfTestSeq.current += 1
+        setResults((current) => ({ ...current, embedder: null, selftest: null, save: null, keyAttention: false, ...(keepDraftBanner ? {} : { dshDraft: null }) }))
+      }
       const setEmbedder = (patch) => {
         setDraft((current) => ({ ...current, embedder: { ...current.embedder, ...patch } }))
-        record('embedder', null)
-        record('selftest', null)
         // An edit makes it the user's draft, no longer DSH's.
-        record('dshDraft', null)
+        clearEmbedderResults()
+      }
+      // The self-test and the save line describe the whole draft: any edit that changes what would be tested drops
+      // them, and a self-test still out for the draft as it was is dropped too (its answer must not mark the new one).
+      const clearSelfTest = () => {
+        selfTestSeq.current += 1
+        setResults((current) => ({ ...current, selftest: null, save: null }))
+      }
+      const clearLlmTest = () => {
+        llmTestSeq.current += 1
+        record('llm', null)
       }
       const setLlm = (patch) => {
         setDraft((current) => ({ ...current, llm: { ...current.llm, ...patch } }))
-        record('llm', null)
-        record('selftest', null)
+        clearLlmTest()
+        clearSelfTest()
+      }
+      const testLlm = async () => {
+        const seq = ++llmTestSeq.current
+        const result = await post('testLlm')
+        if (seq === llmTestSeq.current) record('llm', result)
       }
 
       // "Let DSH install it" and the recheck when the user comes back.
@@ -7143,6 +7450,11 @@ window.__ModuleLoader__.load({
       // here, so it loads once.
       const dshDraftSeenRef = useRef(null)
       const testEmbedderRef = useRef(null)
+      // Request numbers of the embedder test and the self-test: only the newest answer is shown.
+      const embedderTestSeq = useRef(0)
+      const selfTestSeq = useRef(0)
+      // The extraction-model test: an answer for the model as it was is dropped (L8).
+      const llmTestSeq = useRef(0)
       const loadDshDraft = (data) => {
         const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
         if (!pending || !draftRef.current) return false
@@ -7151,9 +7463,12 @@ window.__ModuleLoader__.load({
         setDraft(next)
         setStep('embedder')
         setKeys((current) => ({ ...current, embedder: '' }))
+        // The previous test, self-test and save were about another embedder.
+        clearEmbedderResults()
+        record('urlStripped', false)
         record('dshDraft', { at: pending.at, phase: 'testing' })
         void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder' }) }).catch(() => {})
-        void Promise.resolve(testEmbedderRef.current?.(next)).then((result) => {
+        void Promise.resolve(testEmbedderRef.current?.(next, { fromDraft: true })).then((result) => {
           setResults((current) => (current.dshDraft?.at === pending.at ? { ...current, dshDraft: { at: pending.at, phase: result?.ok ? 'ok' : 'failed' } } : current))
         })
         return true
@@ -7164,7 +7479,7 @@ window.__ModuleLoader__.load({
       const draftCheckRef = useRef(null)
       draftCheckRef.current = async () => {
         if (!wizardReady) return
-        const fresh = await load()
+        const fresh = await load({ background: true })
         if (fresh) loadDshDraft(fresh)
       }
       // The page saw a new draft while the wizard was open already.
@@ -7195,14 +7510,22 @@ window.__ModuleLoader__.load({
       // only once the change has rendered and the wizard is on screen
       // (leaving the page fires the same events).
       const rootRef = useRef(null)
+      const lastShownCheck = useRef({ at: 0, busy: false })
       useEffect(() => {
         let timer
         const again = () => {
           clearTimeout(timer)
           timer = setTimeout(() => {
             if (!elementShown(rootRef.current)) return
-            void recheckRef.current?.()
-            void draftCheckRef.current?.()
+            // At most once per 5 s, and never while the last check is still out.
+            const gate = lastShownCheck.current
+            const now = Date.now()
+            if (gate.busy || now - gate.at < 5000) return
+            gate.at = now
+            gate.busy = true
+            void Promise.allSettled([recheckRef.current?.(), draftCheckRef.current?.()]).then(() => {
+              gate.busy = false
+            })
           }, 50)
         }
         const onVisible = () => {
@@ -7258,7 +7581,12 @@ window.__ModuleLoader__.load({
           ? h('button', { key, type: 'button', className: 'mem0-secondary', onClick: () => void post('cancelJob', { job: entry.id }) }, t('wzCancel'))
           : null
 
-      const runSelfTest = async () => record('selftest', await post('selfTest'))
+      const runSelfTest = async () => {
+        const seq = ++selfTestSeq.current
+        const result = await post('selfTest')
+        if (seq === selfTestSeq.current) record('selftest', result)
+        return result
+      }
       const runSelfTestRef = useRef(null)
       runSelfTestRef.current = runSelfTest
       // 4d: tell the page whether an unsaved new embedding model waits here,
@@ -7274,6 +7602,7 @@ window.__ModuleLoader__.load({
       const jumpId = jump?.n ?? 0
       useEffect(() => {
         if (!jumpId || !wizardReady) return
+        onJumpDone?.()
         if (jump.step === 'migrate') {
           record('showImport', true)
           setQdrant((current) => ({ ...current, again: jump.again === true }))
@@ -7304,6 +7633,8 @@ window.__ModuleLoader__.load({
         const ref = draft[component].apiKeyRef
         const stored = storedKeyApplies(state, component, draft[component])
         const moved = !stored && info?.configured && info.ref === ref && !value.trim()
+        // The key written in the settings file is kept for the same server when "keep" is on: say so, not "enter a key".
+        const literalKept = !stored && !value.trim() && draft.useLiteralKey?.[component] === true && Boolean(state.current?.[component]?.literalKey) && sameLiteralAddress(state.current[component]?.baseUrl, draft[component]?.baseUrl)
         const attention = component === 'embedder' && results.keyAttention === true
         return [
           h(TextField, {
@@ -7313,16 +7644,18 @@ window.__ModuleLoader__.load({
             label: t('wzKey'),
             hint: attention ? L('keyAttention') : !value.trim() && results[`omlx:${component}`]?.ok && results[`omlx:${component}`]?.action === 'read'
               ? omlxActionText(t, results[`omlx:${component}`])
-              : stored ? template(t('wzKeyStored'), { ref }) : moved ? t('wzKeyNewServer') : optional ? t('wzLocalKeyHint') : t('wzKeyHint'),
+              : stored ? template(t('wzKeyStored'), { ref }) : literalKept ? t('wzKeyLiteralKept') : moved ? t('wzKeyNewServer') : optional ? t('wzLocalKeyHint') : t('wzKeyHint'),
             type: 'password',
             autoComplete: 'off',
             value,
             onChange: (next) => {
               setValue(next)
               if (component === 'embedder') setDraft((current) => ({ ...current, embedder: { ...current.embedder, keyTyped: Boolean(next.trim()) || Boolean(state.current?.embedder?.apiKeyRef) } }))
-              if (component === 'embedder') record('keyAttention', false)
+              if (component === 'embedder') clearEmbedderResults()
+              // A test or self-test still out was for the key as it was (LOW-3, L8).
+              if (component === 'llm') clearLlmTest()
               record(component, null)
-              record('selftest', null)
+              clearSelfTest()
             },
           }),
           h(TextField, {
@@ -7337,7 +7670,13 @@ window.__ModuleLoader__.load({
                 key: `${component}-literal`,
                 label: t('wzLiteral'),
                 checked: draft.useLiteralKey?.[component] === true,
-                onChange: (checked) => setDraft((current) => ({ ...current, useLiteralKey: { ...current.useLiteralKey, [component]: checked } })),
+                onChange: (checked) => {
+                  setDraft((current) => ({ ...current, useLiteralKey: { ...current.useLiteralKey, [component]: checked } }))
+                  // Another key for the endpoint: tests and the key marker about the old one go.
+                  if (component === 'embedder') clearEmbedderResults()
+                  else clearLlmTest()
+                  clearSelfTest()
+                },
               })
             : null,
         ]
@@ -7345,8 +7684,15 @@ window.__ModuleLoader__.load({
 
       // `override`: a draft to test now (a button changed the address first).
       // A 404 retried with /v1 that answered fills that address in (1c).
-      const testEmbedderNow = async (override) => {
-        const result = await post('testEmbedder', override ? { draft: wizardPayload(override) } : {})
+      const testEmbedderNow = async (override, { fromDraft = false } = {}) => {
+        const seq = ++embedderTestSeq.current
+        const testedStorePath = String((override ?? draftRef.current)?.storePath ?? '')
+        // A test the user starts (retest, fix_v1) is no longer the test of DSH's draft: its banner goes.
+        if (!fromDraft) record('dshDraft', null)
+        const answer = await post('testEmbedder', override ? { draft: wizardPayload(override) } : {})
+        // A slower, older test answering last does not overwrite the newer one.
+        if (seq !== embedderTestSeq.current) return answer
+        const result = answer && typeof answer === 'object' ? { ...answer, testedStorePath } : answer
         const fixedTo = result?.baseUrlFixed?.to
         setDraft((current) => {
           let next = current
@@ -7367,6 +7713,7 @@ window.__ModuleLoader__.load({
         if (item.action === 'fix_v1' && item.url) {
           const next = { ...draft, embedder: { ...draft.embedder, baseUrl: item.url } }
           setDraft(next)
+          clearSelfTest()
           void testEmbedderNow(next)
           return
         }
@@ -7418,7 +7765,7 @@ window.__ModuleLoader__.load({
         record(component, null)
         if (!draft[component].model) return
         if (component === 'embedder') await testEmbedderNow()
-        else record('llm', await post('testLlm'))
+        else await testLlm()
       }
       const revealOmlx = async (component) => record(`omlx:${component}`, { action: 'reveal', ...(await post('revealOmlxSettings')) })
       const omlxActions = (component, failure) => {
@@ -7455,7 +7802,8 @@ window.__ModuleLoader__.load({
         let appliedAlready = false
         let outcome = { found: [], pick: null }
         try {
-          const fresh = await load()
+          // In the background, like the other check when the page comes back: a failed read keeps the wizard.
+          const fresh = await load({ background: true })
           if (isAppliedSince(fresh?.appliedSetup, marker.since)) {
             appliedAlready = true
             record('assistFound', null)
@@ -7590,8 +7938,9 @@ window.__ModuleLoader__.load({
             placeholder: e.mode === 'local' ? 'http://127.0.0.1:11434' : 'https://api.openai.com/v1',
             // Cloud: one line (1a); a pasted …/embeddings is cut back (1b).
             hint: e.mode === 'cloud' ? L(results.urlStripped ? 'urlStripped' : 'urlHint') : undefined,
-            onChange: (value) => {
-              const { url, stripped } = stripEmbedPath(value, knowledge)
+            // How the text came in, from the input event (LOW-2): a paste is cut back, typing is not.
+            onChange: (value, event) => {
+              const { url, stripped } = stripEmbedPath(value, knowledge, event?.nativeEvent?.inputType ?? event?.inputType)
               setEmbedder({ baseUrl: url })
               record('urlStripped', stripped)
             },
@@ -7666,7 +8015,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { key: 'billing', className: 'mem0-hint' }, t('wzLlmDshBilling')),
             h('div', { key: 'actions', className: 'mem0-wz-row' },
-              h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm', onClick: async () => record('llm', await post('testLlm')) }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
+              h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm', onClick: () => void testLlm() }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
               badge,
             ),
           ]
@@ -7690,8 +8039,8 @@ window.__ModuleLoader__.load({
           h(TextField, { key: 'model', label: models.llm.length > 0 ? t('wzModelTyped') : t('wzModel'), value: l.model, onChange: (value) => setLlm({ model: value }) }),
           ...keyField('llm', keys.llm, (value) => {
             setKeys((current) => ({ ...current, llm: value }))
-            record('llm', null)
-            record('selftest', null)
+            clearLlmTest()
+            clearSelfTest()
           }),
           h(TextField, { key: 'max', label: t('wzMaxTokens'), value: String(l.maxTokens ?? ''), onChange: (value) => setLlm({ maxTokens: value.replace(/[^0-9]/g, '') }) }),
           h(TextField, { key: 'effort', label: t('wzEffort'), hint: t('wzEffortHint'), value: l.reasoningEffort, onChange: (value) => setLlm({ reasoningEffort: value.trim().toLowerCase() }) }),
@@ -7706,7 +8055,7 @@ window.__ModuleLoader__.load({
                 if (!listed?.ok) record('llm', listed)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm' || !l.baseUrl || !l.model, onClick: async () => record('llm', await post('testLlm')) }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm' || !l.baseUrl || !l.model, onClick: () => void testLlm() }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
             // Right beside the button: passed, failed or not tested yet.
             badge,
           ),
@@ -7736,7 +8085,7 @@ window.__ModuleLoader__.load({
                 onChange: (value) => {
                   setDraft((current) => ({ ...current, storePath: value, storeConfirmed: false }))
                   record('store', null)
-                  record('selftest', null)
+                  clearSelfTest()
                 },
               })
             : h('div', { key: 'change', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', onClick: () => record('storeEditing', true) }, t('wzStoreChange'))),
@@ -7751,7 +8100,7 @@ window.__ModuleLoader__.load({
                 checked: draft.storeConfirmed === true,
                 onChange: (checked) => {
                   setDraft((current) => ({ ...current, storeConfirmed: checked }))
-                  record('selftest', null)
+                  clearSelfTest()
                 },
               })
             : null,
@@ -7768,21 +8117,42 @@ window.__ModuleLoader__.load({
         record('save', null)
       }
       const saveNow = async (extra = {}) => {
+        // What was sent: an edit made while the save runs keeps its own state (no "saved" line for it, its key stays).
+        const sentDraft = JSON.stringify(draftRef.current)
+        const sentKeys = keysRef.current
+        const editedSince = () => JSON.stringify(draftRef.current) !== sentDraft || keysRef.current.embedder !== sentKeys.embedder || keysRef.current.llm !== sentKeys.llm
         let outcome = await post('save', extra)
         if (outcome?.code === 'REEMBED_CONFIRM_REQUIRED') {
           record('save', null)
-          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome })
+          // The question is about the draft that was sent: edited meanwhile, it is not asked over the new one.
+          if (editedSince()) return
+          // The rest of what was sent (the keys to replace) goes again with the answer (R3-2).
+          const { confirmReembed: _asked, confirmFor: _for, ...kept } = extra
+          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome, sentDraft, sentKeys, extra: kept })
+          return
+        }
+        if (outcome?.ok && outcome.job?.id && outcome.job.already) {
+          // Another save (started before this one) is still running: its progress shows, but its result is not
+          // this draft's. Nothing here was saved, so the keys typed stay; the settings are read again after it.
+          record('save', { running: true })
+          const other = await pollJob(outcome.job.id, 'save')
+          record('save', editedSince() ? null : { ok: false, step: 'save', code: 'SAVE_OTHER_DONE', error: other?.state === 'done' ? '' : other?.error?.message ?? '' })
+          await load({ background: true })
           return
         }
         if (outcome?.ok && outcome.job?.id) {
           // Vectors to recompute first: a job.
           record('save', { running: true })
           const job = await pollJob(outcome.job.id, 'save')
-          outcome = job?.state === 'done' ? job.result : { ok: false, step: job?.error?.step ?? 'reembed', code: job?.error?.code ?? null, error: job?.error?.message ?? '' }
+          outcome = saveJobOutcome(job)
         }
-        record('save', outcome)
+        const edited = editedSince()
+        // Edited meanwhile: no result for the new draft, and no job state (it would read as a failed save) either.
+        // A key to replace: the ones already confirmed are kept with the question (R3-2).
+        record('save', edited ? null : outcome?.code === 'REF_EXISTS' ? { ...outcome, overwriteRefs: extra.overwriteRefs ?? [] } : outcome)
         if (outcome?.ok) {
-          setKeys({ embedder: '', llm: '' })
+          // Only the keys that were saved are cleared; one typed meanwhile stays.
+          setKeys((current) => ({ embedder: current.embedder === sentKeys.embedder ? '' : current.embedder, llm: current.llm === sentKeys.llm ? '' : current.llm }))
           if (backend !== 'oss') await onEnable?.()
           await delay(800)
           const fresh = await load()
@@ -7799,9 +8169,11 @@ window.__ModuleLoader__.load({
       // A failed save: why, with the way out where there is one.
       const savedErrorLines = (saved, extra = {}) => {
         if (saved.code === 'REF_EXISTS') {
+          // Both answers go together (R3-2): the re-embedding confirmed before, and every key already to replace.
+          const again = { ...extra, ...(saved.confirmFor ? { confirmReembed: true, confirmFor: saved.confirmFor } : {}), overwriteRefs: [...new Set([...(saved.overwriteRefs ?? []), saved.ref])] }
           return [
             h(ResultLine, { key: 'ref-exists', ok: false, text: template(t('wzRefExists'), { ref: saved.ref ?? '' }) }),
-            h('div', { key: 'ref-replace', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => saveNow({ ...extra, overwriteRefs: [saved.ref] }) }, template(t('wzRefReplace'), { ref: saved.ref ?? '' }))),
+            h('div', { key: 'ref-replace', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => saveNow(again) }, template(t('wzRefReplace'), { ref: saved.ref ?? '' }))),
           ]
         }
         if (saved.step === 'credentials') return [h(ResultLine, { key: 'cred', ok: false, text: template(t(saved.reason === 'no-service' || saved.reason === 'read-only' ? 'wzCredNoService' : 'wzFailed'), { ref: saved.ref ?? '', error: saved.error ?? '' }) })]
@@ -7828,16 +8200,19 @@ window.__ModuleLoader__.load({
       const migrateStep4 = () => {
         const result = results.selftest
         const saved = results.save
-        const count = migrate.count
-        const from = results.embedder?.storeMismatch
-        const to = { model: draft.embedder.model, dims: results.embedder?.dims }
+        // After a self-test, what it found (A3): the click confirms that (its `confirmFor`), so the button and the
+        // model line say the same count and models, not the embedding test's from before.
+        const tested = result?.ok && result.reembedInfo ? result.reembedInfo : null
+        const count = tested ? Number(tested.memoryCount) || 0 : migrate.count
+        const from = tested ? tested.from : results.embedder?.storeMismatch
+        const to = tested ? { model: tested.to?.model ?? draft.embedder.model, dims: tested.to?.dims } : { model: draft.embedder.model, dims: results.embedder?.dims }
         const body = [
           h('p', { key: 'hint', className: 'mem0-hint' }, template(t('wzMigrateStepHint'), { count })),
           state.shadowed?.length ? h('p', { key: 'shadowed', className: 'mem0-error' }, template(t('wzShadowed'), { fields: state.shadowed.join(', ') })) : null,
           h(ModelChangeLine, { key: 'change', t, from, to }),
         ]
         if (saved?.ok && !saved.running) {
-          body.push(h(ResultLine, { key: 'migrated', ok: true, text: template(t('wzMigrateDone'), { count: saved.reembedded || count }) }))
+          body.push(h(ResultLine, { key: 'migrated', ok: true, text: template(t('wzMigrateDone'), { count: Number.isFinite(saved.reembedded) ? saved.reembedded : count }) }))
           body.push(h(WizardDetails, {
             key: 'done-details',
             label: t('wzDetails'),
@@ -7865,9 +8240,10 @@ window.__ModuleLoader__.load({
         body.push(...selfTestLines(result))
         body.push(h('div', { key: 'actions', className: 'mem0-wz-row' },
           h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => void runSelfTest() }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
-          h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy) || !result?.ok, onClick: () => saveNow({ confirmReembed: true }) }, busy === 'save' ? t('wzSaving') : template(t('wzSaveMigrate'), { count })),
+          // The click is the confirmation, of what the self-test named (R3-2): no second question.
+          h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy) || !result?.ok, onClick: () => saveNow({ confirmReembed: true, ...(result?.confirmFor ? { confirmFor: result.confirmFor } : {}) }) }, busy === 'save' ? t('wzSaving') : template(t('wzSaveMigrate'), { count })),
         ))
-        if (saved && !saved.ok) body.push(...savedErrorLines(saved, { confirmReembed: true }))
+        if (saved && !saved.ok) body.push(...savedErrorLines(saved, { confirmReembed: true, ...(result?.confirmFor ? { confirmFor: result.confirmFor } : {}) }))
         body.push(h(WizardDetails, {
           key: 'details',
           label: t('wzDetails'),
@@ -7884,7 +8260,7 @@ window.__ModuleLoader__.load({
           h('p', { key: 'hint', className: 'mem0-hint' }, template(t('wzSelfTestHint'), { user: state.selftestUserId })),
           state.shadowed?.length ? h('p', { key: 'shadowed', className: 'mem0-error' }, template(t('wzShadowed'), { fields: state.shadowed.join(', ') })) : null,
           h('div', { key: 'actions', className: 'mem0-wz-row' },
-            h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: async () => record('selftest', await post('selfTest')) }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
+            h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => void runSelfTest() }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
             h('button', {
               type: 'button',
               className: 'mem0-primary',
@@ -8045,9 +8421,17 @@ window.__ModuleLoader__.load({
           t,
           dialog: reembedAsk,
           onConfirm: () => {
-            // The save backs the store up first, then recomputes (one job).
+            const ask = reembedAsk
             setReembedAsk(null)
-            void saveNow({ confirmReembed: true })
+            // The answer holds for the draft it was asked about: changed since (the steps stay clickable behind
+            // the dialog), nothing is confirmed and the save starts over from the button.
+            const same = ask && JSON.stringify(draftRef.current) === ask.sentDraft && keysRef.current.embedder === ask.sentKeys?.embedder && keysRef.current.llm === ask.sentKeys?.llm
+            if (!same) {
+              record('save', null)
+              return
+            }
+            // The save backs the store up first, then recomputes (one job); `confirmFor` names what was confirmed.
+            void saveNow({ ...(ask.extra ?? {}), confirmReembed: true, confirmFor: ask.preflight?.confirmFor })
           },
           onCancelJob: () => {},
           onRetry: closeReembedAsk,
@@ -8120,6 +8504,13 @@ window.__ModuleLoader__.load({
       profileEnabled: { kind: 'toggle', label: 'profileEnabled', hint: 'profileEnabledHint' },
       hygieneEnabled: { kind: 'toggle', label: 'hygieneEnabled', hint: 'hygieneEnabledHint' },
       modelHygiene: { kind: 'toggle', label: 'modelHygiene', hint: 'modelHygieneHint' },
+      // `auto`: also shown with the Auto backend, like the type cards (Auto runs the local store when it has no Platform key).
+      kindPatrolFill: { kind: 'toggle', label: 'kindPatrolFill', hint: 'kindPatrolFillHint', oss: true, auto: true },
+      kindModelMode: { kind: 'select', label: 'kindModelMode', options: [['auto', 'kmModeAuto'], ['model', 'kmModeModel'], ['custom', 'kmModeCustom']], oss: true },
+      kindModelSelection: { kind: 'text', label: 'kindModelSelection', oss: true },
+      kindBaseUrl: { kind: 'text', label: 'kindBaseUrl', hint: 'kindBaseUrlHint', trim: true, oss: true },
+      kindModel: { kind: 'text', label: 'kindModel', trim: true, oss: true },
+      kindApiKeyRef: { kind: 'text', label: 'kindApiKeyRef', hint: 'kindApiKeyRefHint', trim: true, oss: true },
       profileBudgetTokens: { kind: 'number', label: 'profileBudgetTokens', hint: 'profileBudgetTokensHint' },
       memoryBudgetTokens: { kind: 'number', label: 'memoryBudgetTokens', hint: 'memoryBudgetTokensHint' },
       storeSafetyLimit: { kind: 'number', label: 'storeSafetyLimit', hint: 'storeSafetyLimitHint' },
@@ -8186,7 +8577,7 @@ window.__ModuleLoader__.load({
     /** Controls for the named fields, leaving out local-only ones on other backends. */
     function settingControls({ t, names, draft, setField }) {
       return names
-        .filter((name) => !FIELD_SPECS[name]?.oss || draft.backend === 'oss')
+        .filter((name) => localFieldShown(name, draft.backend))
         .map((name) => h(SettingControl, { key: name, t, name, draft, setField }))
     }
 
@@ -8355,6 +8746,9 @@ window.__ModuleLoader__.load({
           { className: 'mem0-activity-meta' },
           `${t('hygieneLastReport')} · ${hygieneReason(t, report.reason)}${report.finishedAt ? ` · ${activityTime(report.finishedAt)}` : ''} · ${formatHygieneReport(t, report)}`,
         ),
+        report.kindFill && report.kindFill.state !== 'skipped'
+          ? h('p', { className: report.kindFill.state === 'failed' ? 'mem0-hint mem0-warn-text' : 'mem0-hint' }, `${template(t('reportKindFill'), { changed: report.kindFill.changed ?? 0 })}${report.kindFill.error ? ` · ${report.kindFill.error}` : ''}`)
+          : null,
         // Memories whose session can't be found or is archived: a reminder only, nothing was changed; the links open them in the library.
         report.missingSessions?.memories > 0
           ? h(
@@ -8950,15 +9344,23 @@ window.__ModuleLoader__.load({
       recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'progressiveTools', 'captureStrataFolds', 'captureSlateMilestones'],
       recallCaptureFields: ['captureFilter', 'recallTopK', 'memoryBudgetTokens', 'importanceWeight', 'projectRecallBoost', 'captureMaxChars'],
       advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'embedderColdStartTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
-      hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled'],
+      hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled', 'kindPatrolFill'],
+      // The type model card (KindModelCard) draws these itself.
+      kindModel: ['kindModelMode', 'kindModelSelection', 'kindBaseUrl', 'kindModel', 'kindApiKeyRef'],
       hygieneFields: ['profileBudgetTokens', 'storeSafetyLimit', 'hygieneIntervalDays'],
     }
     const PARTITION_FIELDS = new Set(['projectPartitions', 'projectRecallBoost', 'captureSlateMilestones'])
 
     /** Field names of a layout group the chosen backend shows. Pure. */
+    /** Whether a local-store field shows with this backend (`auto` fields also with Auto). Pure. */
+    function localFieldShown(name, backend) {
+      const spec = FIELD_SPECS[name]
+      return !spec?.oss || backend === 'oss' || (spec.auto === true && backend === 'auto')
+    }
+
     function visibleFields(names, backend) {
       return names.filter((name) => {
-        if (FIELD_SPECS[name]?.oss && backend !== 'oss') return false
+        if (!localFieldShown(name, backend)) return false
         if (PARTITION_FIELDS.has(name) && (backend === 'platform' || backend === 'server')) return false
         return true
       })
@@ -9289,12 +9691,19 @@ window.__ModuleLoader__.load({
       return 'projects'
     }
 
-    const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson']
+    const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson', 'fact']
     const LIBRARY_SOURCES = ['dsh', 'external']
 
     /** The label of a memory kind; no kind reads as "uncategorized". Pure. */
     function kindLabel(t, kind) {
+      if (kind === 'nokind') return t('kindNoKind')
       return LIBRARY_KINDS.includes(kind) ? t(`kind${kind[0].toUpperCase()}${kind.slice(1)}`) : t('kindNone')
+    }
+
+    /** The value of the type select for a memory: a kind, 'none' (judged to fit none) or 'unclassified'. Pure. */
+    function kindSelectValue(memory) {
+      if (LIBRARY_KINDS.includes(memory?.kind)) return memory.kind
+      return memory?.kindSource ? 'none' : 'unclassified'
     }
 
     /** The request for one library page of 20 (the backend pages, PR3). Pure. */
@@ -9312,7 +9721,7 @@ window.__ModuleLoader__.load({
         ...(facets?.pinned ? [['pinned', '1']] : []),
         ...(facets?.high ? [['min_importance', '4']] : []),
         ...(facets?.never ? [['never_recalled', '1']] : []),
-        ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' ? [['kind', facets.kind]] : []),
+        ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' || facets?.kind === 'nokind' ? [['kind', facets.kind]] : []),
         ...(LIBRARY_SOURCES.includes(facets?.source) ? [['source', facets.source]] : []),
         ...(facets?.missing ? [['missing_sessions', '1']] : []),
         ...(facets?.archived && !facets?.missing ? [['archived_sessions', '1']] : []),
@@ -9814,7 +10223,23 @@ window.__ModuleLoader__.load({
                 memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
                 memory.deletable ? null : h('span', null, t('memoryFromOtherApp')),
               ),
-              field(t('drawerType'), kindLabel(t, memory.kind)),
+              memory.kindEditable && memory.id
+                ? h(
+                    'div',
+                    { className: 'mem0-drawer-field', key: 'kind' },
+                    h('span', { className: 'mem0-hint' }, t('drawerType')),
+                    h(
+                      'span',
+                      { className: 'mem0-kind-edit' },
+                      h(
+                        'select',
+                        { className: 'mem0-select mem0-lib-select', value: kindSelectValue(memory), 'aria-label': t('drawerType'), disabled: drawer.kindSaving === true, onChange: (event) => actions.setMemoryKind(memory.id, event.target.value) },
+                        [...LIBRARY_KINDS, 'none', 'unclassified'].map((kind) => h('option', { key: kind, value: kind }, kind === 'none' ? t('kindNoKind') : kindLabel(t, kind))),
+                      ),
+                      memory.kindSource === 'manual' ? h('span', { className: 'mem0-tag' }, t('kindManualTag')) : null,
+                    ),
+                  )
+                : field(t('drawerType'), kindLabel(t, memory.kind)),
               field(t('drawerCreated'), memory.createdAt ? activityTime(memory.createdAt) : ''),
               field(t('drawerUpdated'), memory.updatedAt ? activityTime(memory.updatedAt) : ''),
               field(t('memoryId'), memory.id ? shortId(memory.id) : ''),
@@ -10041,7 +10466,7 @@ window.__ModuleLoader__.load({
                 'select',
                 { className: 'mem0-select mem0-lib-select', value: facets.kind || '', 'aria-label': t('drawerType'), onChange: (event) => actions.setKind(event.target.value) },
                 h('option', { value: '' }, t('kindAll')),
-                [...LIBRARY_KINDS, 'none'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
+                [...LIBRARY_KINDS, 'none', 'nokind'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
               )
             : null,
           local
@@ -10368,7 +10793,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function SettingsTab({ t, draft, setField, backend, connection, storePlaceholder, family, server }) {
+    function SettingsTab({ t, draft, saved, setField, backend, connection, storePlaceholder, family, server }) {
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const recallCount = visibleFields([...SETTINGS_LAYOUT.recallCaptureToggles, ...SETTINGS_LAYOUT.recallCaptureFields], draft.backend).length
       const backendHint = draft.backend === 'platform' ? t('backendPlatformHint') : draft.backend === 'server' ? t('backendServerHint') : draft.backend === 'oss' ? t('backendOssHint') : t('backendAutoHint')
@@ -10427,6 +10852,7 @@ window.__ModuleLoader__.load({
             : null,
         ),
         h(Card, { title: t('identityTitle') }, h('div', { className: 'mem0-grid' }, fields('identity'))),
+        draft.backend === 'oss' || draft.backend === 'auto' ? h(KindModelCard, { t, draft, saved, setField }) : null,
         h(
           FoldCard,
           { title: t('recallCaptureTitle'), meta: template(t('settingsCount'), { count: recallCount }) },
@@ -10440,6 +10866,507 @@ window.__ModuleLoader__.load({
         ),
         h(FamilyCard, { t, family, draft }),
         h('p', { className: 'mem0-sub' }, t('whatNext')),
+      )
+    }
+
+
+    // ---- memory types: the type model and the backfill ----------------------
+
+    /** The state of kind classification from the plugin (lib/kind-routes.js), refreshed while a run goes on. */
+    function useKindState({ models = false } = {}) {
+      const [state, setState] = useState({ phase: 'loading', data: null, message: '', answers: 0 })
+      // Only the newest request's answer is kept: a slow older one (a save's delayed refresh) does not overwrite it.
+      const latest = useRef(0)
+      const load = useCallback(async () => {
+        const request = ++latest.current
+        try {
+          const data = await fetchJson(models ? `${KIND_PATH}?models=1` : KIND_PATH, { retry: false })
+          if (request !== latest.current) return
+          // An answer that says it failed (the store could not be read) is an error too: the last data stays,
+          // so a run going on keeps its progress and the page keeps asking.
+          if (data && typeof data === 'object' && data.ok === false) throw new Error(typeof data.error === 'string' && data.error ? data.error : 'failed')
+          setState((current) => ({ phase: 'ready', data, message: '', answers: current.answers + 1 }))
+        } catch (error) {
+          if (request !== latest.current) return
+          // The last data stays; the error shows next to it.
+          setState((current) => ({ ...current, phase: 'error', message: error instanceof Error ? error.message : String(error), answers: current.answers + 1 }))
+        }
+      }, [models])
+      useEffect(() => {
+        void load()
+      }, [load])
+      const running = state.data?.running?.state === 'running'
+      // A run this page started (`follow(runId)`): asked about until the plugin shows it, running or ended, so a
+      // first read that fails (the store busy right after the start) does not leave the page idle while it runs.
+      const [awaited, setAwaited] = useState(null)
+      const follow = useCallback((runId) => setAwaited(runId ? { runId: String(runId), tries: 0 } : null), [])
+      const data = state.data
+      useEffect(() => {
+        if (!awaited || state.phase !== 'ready' || !data) return
+        const seen = data.running?.runId === awaited.runId || data.last?.runId === awaited.runId || (Array.isArray(data.runs) && data.runs.some((run) => run?.runId === awaited.runId))
+        // Seen (the run's own state drives the polling from here), or asked about long enough (a minute or so).
+        setAwaited((current) => (!current ? current : seen || current.tries >= 40 ? null : { ...current, tries: current.tries + 1 }))
+      }, [state.answers])
+      // While a run goes on (or one started here is not seen yet): every second, and after a failed request too
+      // (a little later), never stopping on one error.
+      const watching = running || Boolean(awaited)
+      useEffect(() => {
+        if (!watching) return undefined
+        const timer = setTimeout(() => void load(), state.phase === 'error' ? 3000 : 1000)
+        return () => clearTimeout(timer)
+      }, [watching, state.answers, state.phase, load])
+      return { ...state, reload: load, follow }
+    }
+
+    /** "In use: model (where it came from)" for the type model, from the plugin's description. Pure. */
+    function kindModelLine(t, info) {
+      if (!info) return ''
+      if (info.source === 'rules') return t('kmInUseRules')
+      // R3-4: the chosen model cannot be used; nothing is classified, no other model takes over.
+      // A1: the kind key must be saved again first; not "the model cannot be used".
+      if (info.source === 'unavailable' && info.note === 'key-migration') return t('kmInUseKeyHold')
+      if (info.source === 'unavailable') return t('kmInUseNone')
+      if (info.source === 'slate-custom') return template(t('kmInUseSlate'), { name: info.label || '—' })
+      const source = { 'slate-decision': 'kmSrcDecision', 'magpie-decision': 'kmSrcMagpie', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
+      return template(t('kmInUse'), { name: info.label || '—', source: source ? t(source) : info.source })
+    }
+
+    /** One line of the "Decision models" group: the model and where it comes from. Pure. */
+    function decisionOptionLabel(t, model) {
+      const origin = model.source === 'slate' ? t('kmItemSlate') : model.source === 'magpie' ? t('kmItemMagpie') : t('kmItemDsh')
+      const name = model.source === 'slate' || model.source === 'magpie' ? model.model : model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`
+      return `${name} · ${origin}`
+    }
+
+    /** A type-model selection as the plugin stores it: trimmed, a typed Magpie name trimmed too. Pure. */
+    function kindSelectionKey(selection) {
+      const text = typeof selection === 'string' ? selection.trim() : ''
+      return text.startsWith('magpie-decision::') ? `magpie-decision::${text.slice('magpie-decision::'.length).trim()}` : text
+    }
+
+    /**
+     * Whether the type model in the draft differs from the saved settings in a
+     * way that changes which model runs: the mode, the picked model (Specify),
+     * or address / model / credential name (Custom). Compared as the plugin
+     * stores them (trimmed). Pure.
+     */
+    function kindModelUnsaved(draft, saved) {
+      if (!draft || !saved) return false
+      const mode = (value) => (value === 'model' || value === 'custom' ? value : 'auto')
+      const text = (value) => (typeof value === 'string' ? value.trim() : '')
+      const draftMode = mode(draft.kindModelMode)
+      if (draftMode !== mode(saved.kindModelMode)) return true
+      if (draftMode === 'model') return kindSelectionKey(draft.kindModelSelection) !== kindSelectionKey(saved.kindModelSelection)
+      if (draftMode === 'custom') return ['kindBaseUrl', 'kindModel', 'kindApiKeyRef'].some((field) => text(draft[field]) !== text(saved[field]))
+      return false
+    }
+
+    /** Where in Magpie a user lets a gateway key ask a decision model (Magpie's own menu wording). */
+    function magpieSwitchPath(t) {
+      return t('kmMagpiePath')
+    }
+
+    /** The settings card for the type model: Auto, a chosen model, or a custom endpoint. */
+    function KindModelCard({ t, draft, saved, setField }) {
+      const kind = useKindState({ models: true })
+      // After a save the plugin applies the new settings a moment later: read "In use" again then.
+      const savedKey = saved ? JSON.stringify([saved.kindModelMode, kindSelectionKey(saved.kindModelSelection), saved.kindBaseUrl, saved.kindModel, saved.kindApiKeyRef]) : ''
+      const firstSavedKey = useRef(savedKey)
+      const reloadKind = kind.reload
+      useEffect(() => {
+        if (savedKey === firstSavedKey.current) return undefined
+        firstSavedKey.current = savedKey
+        const timers = [600, 2500].map((ms) => setTimeout(() => void reloadKind(), ms))
+        return () => timers.forEach((timer) => clearTimeout(timer))
+      }, [savedKey, reloadKind])
+      const [keyValue, setKeyValue] = useState('')
+      // `key`: the message's text key (translated when drawn, so it follows the page language); `detail`: the server's words.
+      const [keyState, setKeyState] = useState({ phase: 'idle', key: '', detail: '' })
+      // The user chose "type a Magpie name": the box stays while they type, even when the name so far matches a listed one.
+      const [typingMagpie, setTypingMagpie] = useState(false)
+      const info = kind.data?.info ?? null
+      const models = Array.isArray(kind.data?.models) ? kind.data.models : []
+      const decisionModels = Array.isArray(kind.data?.decisionModels) ? kind.data.decisionModels : []
+      const mode = draft.kindModelMode
+      const refName = draft.kindApiKeyRef || kind.data?.keyRef || 'DSH_MEM0_KIND_API_KEY'
+      // A message about the key belongs to the name and mode it was about: another name or mode clears it.
+      const dropKeyMessage = () => setKeyState((current) => (current.phase === 'saving' || current.phase === 'idle' ? current : { phase: 'idle', key: '', detail: '' }))
+      // ...and to the address: another one clears it too (L9).
+      useEffect(() => {
+        dropKeyMessage()
+      }, [refName, mode, draft.kindBaseUrl])
+      // The name, address and key the card shows now, for a save that answers after the user changed them.
+      const addressNow = typeof draft.kindBaseUrl === 'string' ? draft.kindBaseUrl.trim() : ''
+      const refNow = useRef(refName)
+      refNow.current = refName
+      const addressRef = useRef(addressNow)
+      addressRef.current = addressNow
+      const keyNow = useRef(keyValue)
+      keyNow.current = keyValue
+      // `target`: the name and address in force, when the key is saved again for them (A1); otherwise the card's own.
+      const saveKey = async (target = null) => {
+        const submitted = keyValue
+        const submittedRef = target ? target.ref : refName
+        const submittedAddress = target ? target.address : addressNow
+        setKeyState({ phase: 'saving', key: '', detail: '' })
+        try {
+          // The address the key is for: the plugin stores the key with it, and sends it only there.
+          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: submittedRef, value: submitted.trim(), baseUrl: submittedAddress }) })
+          if (!outcome?.ok) throw new Error(outcome?.error || '')
+          // Only the key that was sent is cleared; one typed while it was being saved stays.
+          setKeyValue((current) => (current === submitted ? '' : current))
+          if (!target && refNow.current !== submittedRef) {
+            // The name was changed while saving: the key went under the old name, and the new name is left as typed.
+            setKeyState({ phase: 'ok', key: 'kmKeySavedUnder', detail: '', vars: { name: submittedRef } })
+          } else if (!target && addressRef.current !== submittedAddress) {
+            // The address was changed while saving: the key is for the one it was sent with.
+            setKeyState({ phase: 'ok', key: 'kmKeySavedForAddress', detail: '', vars: { address: submittedAddress } })
+          } else if (keyNow.current && keyNow.current !== submitted) {
+            // Another key was typed meanwhile: "saved" would be read as about that one.
+            setKeyState({ phase: 'idle', key: '', detail: '' })
+          } else {
+            if (!target && draft.kindApiKeyRef !== submittedRef) setField('kindApiKeyRef', submittedRef)
+            // Under another name than the one in force: that one keeps its own key meanwhile.
+            setKeyState({ phase: 'ok', key: outcome.pending ? (outcome.otherRef ? 'kmKeySavedPendingOther' : 'kmKeySavedPending') : 'kmKeySaved', detail: '', vars: { name: submittedRef } })
+          }
+          // "In use" may change now that the endpoint has its key.
+          void kind.reload()
+        } catch (error) {
+          const reason = error && typeof error === 'object' ? error.reason : ''
+          if (reason === 'in-use') {
+            setKeyState({ phase: 'error', key: 'kmKeyInUse', detail: '', vars: { name: submittedRef } })
+          } else {
+            setKeyState({ phase: 'error', key: 'kmKeyFailed', detail: error instanceof Error ? error.message : String(error) })
+          }
+        }
+      }
+      const keyLine = keyState.key ? template(t(keyState.key), keyState.vars ?? {}) : ''
+      const keyText = keyLine ? (keyState.detail ? `${keyLine}: ${keyState.detail}` : keyLine) : ''
+      const selection = draft.kindModelSelection
+      const magpieName = typeof selection === 'string' && selection.startsWith('magpie-decision::') ? selection.slice('magpie-decision::'.length) : ''
+      const listedDecision = decisionModels.some((model) => model.value === selection)
+      const manualMagpie = selection === 'magpie-manual' || (Boolean(magpieName) && (!listedDecision || typingMagpie))
+      const selectionListed = !selection || manualMagpie || models.some((model) => model.value === selection) || listedDecision
+      const magpieState = kind.data?.magpie?.state
+      const unsaved = kindModelUnsaved(draft, saved)
+      // A1: the key under the kind name must be saved again (stored before keys were tied to addresses); classification
+      // waits meanwhile, Auto included. The card says so and offers the key box in every mode.
+      const keyMigration = info?.note === 'key-migration' && !unsaved
+      // R5-1: the name and address the prompt names are the ones in force (the saved settings), and a key saved from
+      // it goes to exactly those: an address or name typed in a hidden Custom draft never changes where it goes.
+      const savedText = (value) => (typeof value === 'string' ? value.trim() : '')
+      const migrationTarget = keyMigration
+        ? { ref: savedText(info.custom?.apiKeyRef) || savedText(saved?.kindApiKeyRef) || refName, address: savedText(info.custom?.baseUrl) || savedText(saved?.kindBaseUrl) }
+        : null
+      const keyBox = () =>
+        h('input', {
+          className: 'mem0-input',
+          type: 'password',
+          autoComplete: 'off',
+          value: keyValue,
+          onChange: (event) => {
+            setKeyValue(event.target.value)
+            // "Saved" or "failed" was about the key sent before: another key typed clears it.
+            if (event.target.value) dropKeyMessage()
+          },
+        })
+      const keyActions = (target = null) =>
+        h(
+          'div',
+          { className: 'mem0-actions' },
+          h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving' || (target && !target.address), onClick: () => void saveKey(target) }, t('kmKeySave')),
+          keyText ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved', 'data-testid': 'kind-key-state' }, keyText) : null,
+        )
+      return h(
+        Card,
+        { id: 'mem0-kind-model', title: t('kmTitle'), hint: t('kmHint') },
+        h(
+          'div',
+          { className: 'mem0-segments' },
+          [['auto', 'kmModeAuto'], ['model', 'kmModeModel'], ['custom', 'kmModeCustom']].map(([id, key]) =>
+            h('button', { key: id, type: 'button', className: 'mem0-segment', 'data-active': mode === id ? 'true' : 'false', onClick: () => setField('kindModelMode', id) }, t(key)),
+          ),
+        ),
+        mode === 'auto' ? h('p', { className: 'mem0-hint' }, t('kmAutoOrder')) : null,
+        mode === 'model'
+          ? h(
+              Field,
+              { label: t('kmSelectLabel') },
+              h(
+                'select',
+                {
+                  className: 'mem0-select',
+                  value: manualMagpie ? 'magpie-manual' : selection || '',
+                  onChange: (event) => {
+                    setTypingMagpie(event.target.value === 'magpie-manual')
+                    setField('kindModelSelection', event.target.value)
+                  },
+                },
+                h('option', { value: '' }, t('kmSelectPlaceholder')),
+                !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('::', ' / ')) : null,
+                h(
+                  'optgroup',
+                  { key: 'decision', label: t('kmGroupDecision') },
+                  decisionModels.map((model) => h('option', { key: model.value, value: model.value }, decisionOptionLabel(t, model))),
+                  h('option', { key: 'magpie-manual', value: 'magpie-manual' }, t('kmMagpieManualOption')),
+                ),
+                models.length > 0
+                  ? h(
+                      'optgroup',
+                      { key: 'chat', label: t('kmGroupChat') },
+                      models.map((model) => h('option', { key: model.value, value: model.value }, model.name && model.name !== model.model ? `${model.provider} / ${model.name}` : `${model.provider} / ${model.model}`)),
+                    )
+                  : null,
+              ),
+            )
+          : null,
+        // Only with an answer, and not while the last request failed: a failed request is not "no Magpie found".
+        mode === 'model' && kind.data && kind.phase !== 'error' && magpieState !== 'models'
+          ? h(
+              'p',
+              { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-none' },
+              t('kmMagpieNone'),
+              ' ',
+              template(t('kmMagpieKeyHint'), { path: magpieSwitchPath(t) }),
+            )
+          : null,
+        mode === 'model' && manualMagpie
+          ? h(
+              Field,
+              { label: t('kmMagpieNameLabel'), hint: t('kmMagpieNameHint') },
+              h('input', {
+                className: 'mem0-input',
+                type: 'text',
+                autoComplete: 'off',
+                spellCheck: false,
+                'data-testid': 'magpie-name',
+                placeholder: 'google/gemini-decision-1',
+                value: magpieName,
+                onChange: (event) => {
+                  // Typing in the box keeps it, also for a saved name being edited that passes a listed one.
+                  setTypingMagpie(true)
+                  setField('kindModelSelection', event.target.value.trim() ? `magpie-decision::${event.target.value.trimStart()}` : 'magpie-manual')
+                },
+              }),
+            )
+          : null,
+        mode === 'custom'
+          ? h(
+              'div',
+              { className: 'mem0-grid' },
+              settingControls({ t, names: ['kindBaseUrl', 'kindModel'], draft: { ...draft, backend: 'oss' }, setField }),
+              h(Field, { label: t('kmCustomKey'), hint: t('kmCustomKeyHint') }, keyBox()),
+              settingControls({ t, names: ['kindApiKeyRef'], draft: { ...draft, backend: 'oss' }, setField }),
+            )
+          : null,
+        mode === 'custom' ? keyActions(migrationTarget) : null,
+        keyMigration
+          ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'note', 'data-testid': 'kind-key-migrate' }, template(t('kmKeyMigrate'), { name: migrationTarget.ref, address: migrationTarget.address }))
+          : null,
+        // Outside "custom" the key box is shown only to save the key again (A1), for the address in force.
+        keyMigration && mode !== 'custom' ? h(Field, { label: t('kmCustomKey') }, keyBox()) : null,
+        keyMigration && mode !== 'custom' ? keyActions(migrationTarget) : null,
+        // The settings in force read no key: the one under the name was saved for another address, changed outside
+        // the card, or never saved here (R3-1: a key goes only with the address it was saved for).
+        mode === 'custom' && !unsaved && !keyMigration && ['other-endpoint', 'changed', 'unbound'].includes(info?.custom?.keyState)
+          ? h('p', { className: 'mem0-hint', role: 'note', 'data-testid': 'kind-key-unbound' }, template(t('kmKeyNotForAddress'), { name: info.custom.apiKeyRef || refName }))
+          : null,
+        info
+          ? h(
+              'p',
+              { className: 'mem0-hint', role: 'status' },
+              kindModelLine(t, info),
+              info.note === 'selected-missing' ? ` · ${t('kmSelectMissing')}` : '',
+              info.note === 'slate-unavailable' ? ` · ${t('kmSlateGone')}` : '',
+              info.note === 'magpie-unavailable' ? ` · ${t('kmMagpieGone')}` : '',
+              info.note === 'magpie-name-missing' ? ` · ${t('kmMagpieNameMissing')}` : '',
+              info.note === 'custom-incomplete' ? ` · ${t('kmCustomIncomplete')}` : '',
+            )
+          : null,
+        unsaved ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-save-to-apply' }, t('kmSaveToApply')) : null,
+        kind.phase === 'error' ? h('p', { className: 'mem0-error', 'data-testid': 'kind-load-error' }, kind.message) : null,
+      )
+    }
+
+    /** One line about a finished (or running) run, from the plugin's run record. Pure. */
+    function kindRunLine(t, run) {
+      if (!run) return ''
+      return template(t('kbLastRun'), {
+        trigger: t(run.trigger === 'patrol' ? 'kbTriggerPatrol' : run.trigger === 'recheck' ? 'kbTriggerRecheck' : 'kbTriggerManual'),
+        time: run.startedAt ? activityTime(run.startedAt) : '—',
+        changed: run.changed ?? 0,
+        total: run.total ?? 0,
+      })
+    }
+
+    /** The maintenance card that files memories without a type: start, progress, cancel, result, undo. */
+    function KindBackfillCard({ t, refreshKey = null, onKindsChanged, doneRef = null }) {
+      const kind = useKindState()
+      const [busy, setBusy] = useState('')
+      const [message, setMessage] = useState(null)
+      const [confirmRecheck, setConfirmRecheck] = useState(false)
+      const data = kind.data
+      const stats = data?.stats
+      const running = data?.running?.state === 'running' ? data.running : null
+      const last = Array.isArray(data?.runs) ? data.runs[0] : null
+      // A run that failed before it had a record (backup, model setup): only the plugin's `last` knows it.
+      const earlyFailure = data?.last?.state === 'failed' && data.last.runId !== last?.runId ? data.last : null
+      const recheckableNow = stats?.recheckable ?? 0
+      // The confirmation is about the count shown when it opened: a run starting or nothing left to re-judge closes it.
+      useEffect(() => {
+        if (running || recheckableNow === 0) setConfirmRecheck(false)
+      }, [Boolean(running), recheckableNow])
+      // A run that ended (here or in the patrol) changed kinds: the library's pages are read again. Told by the
+      // newest finished run changing, so a run that ended before the page ever saw it running counts too.
+      const lastDone = last && last.state !== 'running' ? `${last.runId}:${last.state}` : ''
+      // `doneRef`: kept by the page, so a run that ended while this card was not shown (another tab) is still new
+      // when the card comes back; without it, the card's own memory.
+      const ownDone = useRef(null)
+      const seenDone = doneRef ?? ownDone
+      useEffect(() => {
+        if (!data) return
+        if (seenDone.current === null) {
+          seenDone.current = lastDone
+          return
+        }
+        if (lastDone === seenDone.current) return
+        seenDone.current = lastDone
+        if (lastDone) onKindsChanged?.()
+      }, [lastDone, Boolean(data)])
+      // The patrol ran (the page's maintenance status moved on): read the counts and runs again.
+      const firstRefresh = useRef(refreshKey)
+      const reloadKind = kind.reload
+      useEffect(() => {
+        if (refreshKey === firstRefresh.current) return
+        firstRefresh.current = refreshKey
+        void reloadKind()
+      }, [refreshKey, reloadKind])
+      const post = async (body) =>
+        fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const start = async () => {
+        setBusy('start')
+        setMessage(null)
+        try {
+          const outcome = await post({ action: 'start' })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbStartFailed'))
+          kind.follow(outcome.runId)
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const recheck = async () => {
+        setBusy('recheck')
+        setMessage(null)
+        setConfirmRecheck(false)
+        try {
+          const outcome = await post({ action: 'recheck' })
+          if (!outcome?.ok) throw new Error(outcome?.reason === 'nothing' ? t('kbRecheckNothing') : outcome?.error || outcome?.reason || t('kbStartFailed'))
+          kind.follow(outcome.runId)
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const cancel = async () => {
+        setBusy('cancel')
+        try {
+          const outcome = await post({ action: 'cancel' })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbCancelFailed'))
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbCancelFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const revert = async (runId) => {
+        setBusy('revert')
+        setMessage(null)
+        try {
+          const outcome = await post({ action: 'revert', runId })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbRevertFailed'))
+          const skipped = outcome.skipped > 0 ? ` ${template(t('kbRevertSkipped'), { skipped: outcome.skipped })}` : ''
+          setMessage({ error: false, text: `${template(t('kbReverted'), { count: outcome.reverted })}${skipped}` })
+          await kind.reload()
+          if (outcome.reverted > 0) onKindsChanged?.()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbRevertFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const unclassified = stats?.unclassified ?? 0
+      const recheckable = stats?.recheckable ?? 0
+      const outcomeText = (run) => {
+        // Nothing filed: no undo to offer, and the line does not promise one (L5b).
+        if (run.stale) return run.changed > 0 ? template(t('kbStale'), { changed: run.changed }) : t('kbStaleNone')
+        if (run.state === 'cancelled') return template(t('kbCancelled'), { changed: run.changed })
+        if (run.state === 'failed') return template(t('kbFailed'), { error: run.error || '', changed: run.changed })
+        return template(t('kbDone'), { changed: run.changed, left: unclassified })
+      }
+      return h(
+        Card,
+        {
+          id: 'mem0-kind-backfill',
+          title: t('kbTitle'),
+          meta: data?.supported && stats ? (unclassified > 0 ? template(t('kbCount'), { count: unclassified }) : t('kbAllDone')) : undefined,
+          actions: data?.supported
+            ? running
+              ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy === 'cancel', onClick: () => void cancel() }, busy === 'cancel' ? t('kbCancelling') : t('kbCancel'))
+              : h('button', { type: 'button', className: 'mem0-primary mem0-sm', disabled: busy !== '' || unclassified === 0, onClick: () => void start() }, t('kbStart'))
+            : undefined,
+        },
+        h('p', { className: 'mem0-section-hint' }, t('kbHint')),
+        data && data.supported === false ? h('p', { className: 'mem0-hint' }, t('kbUnsupported')) : null,
+        data?.supported && !running
+          ? confirmRecheck
+            ? h(
+                'div',
+                { className: 'mem0-wz-result', 'data-testid': 'kind-recheck-confirm' },
+                h('p', { className: 'mem0-hint' }, template(t('kbRecheckHint'), { count: recheckable })),
+                h(
+                  'div',
+                  { className: 'mem0-actions' },
+                  h('button', { type: 'button', className: 'mem0-primary mem0-sm', disabled: busy !== '' || recheckable === 0, onClick: () => void recheck() }, template(t('kbRecheckGo'), { count: recheckable })),
+                  h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setConfirmRecheck(false) }, t('kbRecheckKeep')),
+                ),
+              )
+            : h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-recheck', disabled: busy !== '' || recheckable === 0, onClick: () => setConfirmRecheck(true) }, t('kbRecheck')))
+          : null,
+        data?.info ? h('p', { className: 'mem0-hint' }, template(t('kbModel'), { name: kindModelLine(t, data.info).replace(/^[^:：]*[:：]\s*/, '') })) : null,
+        // A1: runs (and the patrol's) wait until the type model key is saved again in the type card.
+        data?.info?.note === 'key-migration' ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'status', 'data-testid': 'kind-key-migrate' }, t('kbKeyMigrate')) : null,
+        running
+          ? h(
+              'div',
+              { className: 'mem0-wz-result', role: 'status', 'aria-live': 'polite' },
+              h('div', { className: 'mem0-wz-progress' }, h('i', { style: { width: `${Math.min(100, Math.round((running.processed / Math.max(1, running.total)) * 100))}%` } })),
+              h('p', { className: 'mem0-hint' }, template(t('kbProgress'), { done: running.processed, total: running.total, changed: running.changed })),
+              running.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-notice' }, t('kmMagpieFailed')) : null,
+            )
+          : null,
+        // A run left "running" by a crash (stale: silent for over 10 minutes) is shown with its undo too (L5b).
+        !running && last && (last.state !== 'running' || last.stale)
+          ? h(
+              'div',
+              { className: 'mem0-kind-last', 'data-testid': last.stale ? 'kind-stale-run' : undefined },
+              h('p', { className: last.state === 'failed' || last.stale ? 'mem0-error' : 'mem0-hint' }, last.state === 'done' ? kindRunLine(t, last) : `${kindRunLine(t, last)} ${outcomeText(last)}`),
+              // The run switched model on the way (the decision model failed): said after the run too, not only while it ran.
+              last.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-last-notice' }, t('kmMagpieFailed')) : null,
+              last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: String(last.backup).split(/[\\/]/).pop() })) : null,
+              last.changed > 0 && !last.revertedAt
+                ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))
+                : null,
+            )
+          : null,
+        !running && earlyFailure ? h('p', { className: 'mem0-error', 'data-testid': 'kind-early-failure' }, template(t('kbFailed'), { error: earlyFailure.error || '', changed: 0 })) : null,
+        message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint', role: 'status' }, message.text) : null,
+        kind.phase === 'error' ? h('p', { className: 'mem0-error', 'data-testid': 'kind-load-error' }, kind.message) : null,
       )
     }
 
@@ -10525,9 +11452,16 @@ window.__ModuleLoader__.load({
      */
     function QdrantImportFold({ t, imported, onImport, check }) {
       const [running, setRunning] = useState(undefined)
+      const asked = useRef({ at: 0, busy: false })
       const onToggle = (event) => {
-        if (!event?.currentTarget?.open || running !== undefined || !check) return
-        void check().then((value) => setRunning(value))
+        if (!event?.currentTarget?.open || !check) return
+        // Each opening asks again (Qdrant may have been started or stopped since), at most every 5 s.
+        const now = Date.now()
+        if (asked.current.busy || now - asked.current.at < 5000) return
+        asked.current = { at: now, busy: true }
+        void Promise.resolve(check()).then((value) => setRunning(value), () => setRunning(undefined)).finally(() => {
+          asked.current.busy = false
+        })
       }
       const title = template(t('qdrantFoldTitle'), { count: imported ?? '?' })
       return h('details', { className: 'mem0-qdrant-fold', onToggle },
@@ -10539,7 +11473,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions }) {
+    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions, onKindsChanged, kindDoneRef }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const migration = migrationState(data)
@@ -10578,6 +11512,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
+        showLocal ? h(KindBackfillCard, { t, refreshKey: data?.maintenance?.lastRunAt ?? null, onKindsChanged, doneRef: kindDoneRef }) : null,
         maintenance ? h(RecycleBinCard, { t, count: maintenance.recycleBin }) : null,
         h(
           FoldCard,
@@ -10713,6 +11648,9 @@ window.__ModuleLoader__.load({
       const [batchDialog, setBatchDialog] = useState(null)
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
+      // The drawer as last drawn, for callbacks that finish later (is the same memory still open?).
+      const drawerNow = useRef(null)
+      drawerNow.current = drawer
       const [libraryPage, setLibraryPage] = useState(1)
       const [flashMemory, setFlashMemory] = useState(null)
       const [libraryNotice, setLibraryNotice] = useState(null)
@@ -10855,6 +11793,8 @@ window.__ModuleLoader__.load({
         }
       }, [])
 
+      // The newest finished classification run seen on the maintenance tab: outlives the tab being closed (M10).
+      const kindDoneRef = useRef(null)
       const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree, sessions = librarySessions) =>
         libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
       const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, facets: libraryFacets, size: selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE, ...overrides })
@@ -10969,6 +11909,28 @@ window.__ModuleLoader__.load({
           void openDrawer(id)
         } catch (error) {
           setLibraryNotice({ error: true, text: `${t('memoryPinError')}: ${error.message}` })
+        }
+      }
+
+      // Set a memory's type by hand (flagged manual; only the type changes).
+      // The list is read again; the details reopen only when this memory's drawer is still the one open.
+      const setMemoryKind = async (id, value) => {
+        const opened = drawerRequest.current
+        setDrawer((current) => (current?.id === id ? { ...current, kindSaving: true } : current))
+        try {
+          const outcome = await fetchJson(KIND_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'set', id, kind: value === 'unclassified' ? null : value }),
+          })
+          if (!outcome?.ok) throw new Error(outcome?.error || t('kindEditFailed'))
+          await reloadLibrary()
+          if (drawerRequest.current === opened && drawerNow.current?.id === id) void openDrawer(id)
+          setLibraryNotice({ error: false, text: t('kindEditSaved') })
+        } catch (error) {
+          setDrawer((current) => (current?.id === id && current.kindSaving ? { ...current, kindSaving: false } : current))
+          setLibraryNotice({ error: true, text: `${t('kindEditFailed')}: ${error.message}` })
         }
       }
 
@@ -11147,6 +12109,7 @@ window.__ModuleLoader__.load({
         openDrawer: (id) => void openDrawer(id),
         closeDrawer,
         pin: (id, pinned) => void pinMemory(id, pinned),
+        setMemoryKind: (id, value) => void setMemoryKind(id, value),
         makeGlobal: (id) => void makeGlobal(id),
         makeProject: (id) => void makeProject(id),
         remove: (id) => void deleteMemory(id),
@@ -12000,6 +12963,8 @@ window.__ModuleLoader__.load({
               onAppliedChange: () => void refreshStatus({ translate: false }),
               onPendingModel: setWizardPending,
               jump: wizardJump,
+              // A jump is done once: a wizard mounted again later does not replay it.
+              onJumpDone: () => setWizardJump(null),
               draftAt: status.data?.pendingEmbedderSetup?.wizard ? status.data.pendingEmbedderSetup.at : null,
             }),
           )
@@ -12010,6 +12975,7 @@ window.__ModuleLoader__.load({
         body = h(SettingsTab, {
           t,
           draft,
+          saved: initial,
           setField,
           backend: {
             choose: (id) => void chooseBackend(id),
@@ -12075,6 +13041,13 @@ window.__ModuleLoader__.load({
           data,
           hygiene: { run: () => void runHygiene(), state: hygieneState, message: hygieneMessage },
           reportTexts,
+          // The newest finished classification run the page has seen, kept while the tab is closed.
+          kindDoneRef,
+          // A classification run ended or was undone: the library and its counts are read again.
+          onKindsChanged: () => {
+            void reloadLibrary()
+            void loadTree()
+          },
           onShowSessions: (state) => {
             setTab('memories')
             showSessionState(state)
@@ -12166,6 +13139,7 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
+      pageCtx = ctx
       const t = ctx.locale.bind(NS)
       ctx.effect(
         () => ctx.locale.register(NS, { en, zh }),
@@ -12212,6 +13186,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, KindModelCard, KindBackfillCard } }
   },
 })
