@@ -229,9 +229,8 @@ test('kind-routes: createCategory, updateCategory, set custom kind, deleteCatego
   assert.equal(created.body.ok, true)
   const catId = created.body.category.id
 
-  // Backup file created before write
-  const backups = fs.readdirSync(dir).filter((name) => name.startsWith('memory.sqlite.bak-kind-'))
-  assert.ok(backups.length >= 1, 'pre-write .bak-kind-* snapshot created')
+  // createCategory does not mutate memory rows, so no pre-write backup is created
+  assert.equal(fs.readdirSync(dir).filter((name) => name.startsWith('memory.sqlite.bak-kind-')).length, 0)
 
   // Duplicate name returns 400
   const dup = await handleKindAction(null, runtime, { action: 'createCategory', name: 'recipes', description: 'dup' })
