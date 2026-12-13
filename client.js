@@ -1124,6 +1124,7 @@ window.__ModuleLoader__.load({
       kmCustomKeyHint: 'Stored in DSH credentials, never in these settings. Leave blank if the endpoint needs none.',
       kmKeySave: 'Save key',
       kmKeySaved: 'Key saved.',
+      wzKeyLiteralKept: 'The key written in the settings file is kept (type one to replace it).',
       kmKeyFailed: 'Could not save the key',
       kmSaveToApply: 'Save to apply this change.',
       kindModelMode: 'Type model',
@@ -1153,6 +1154,7 @@ window.__ModuleLoader__.load({
       kbDone: 'Done: {changed} filed, {left} still without a type.',
       kbCancelled: 'Cancelled: {changed} filed so far.',
       kbFailed: 'Stopped: {error} ({changed} filed so far.)',
+      kbCancelFailed: 'Could not stop the run',
       kbRevert: 'Undo this run',
       kbReverting: 'Undoing…',
       kbReverted: 'Undone: {count} restored.',
@@ -2388,6 +2390,7 @@ window.__ModuleLoader__.load({
       kmCustomKeyHint: '存进 DSH 凭据库，不会写进这里的设置。端点不需要 key 就留空。',
       kmKeySave: '保存 key',
       kmKeySaved: 'Key 已保存。',
+      wzKeyLiteralKept: '沿用设置文件里写着的密钥（输入新的就替换）。',
       kmKeyFailed: '没能保存 key',
       kmSaveToApply: '保存后这项改动才生效。',
       kindModelMode: '分类模型',
@@ -2417,6 +2420,7 @@ window.__ModuleLoader__.load({
       kbDone: '完成：归类 {changed} 条，仍有 {left} 条没有类型。',
       kbCancelled: '已取消：已归类 {changed} 条。',
       kbFailed: '已停止：{error}（已归类 {changed} 条）',
+      kbCancelFailed: '没能停止这次运行',
       kbRevert: '撤回这次补分类',
       kbReverting: '正在撤回…',
       kbReverted: '已撤回：恢复 {count} 条。',
@@ -6965,9 +6969,11 @@ window.__ModuleLoader__.load({
      * (`/embeddings`, the table's `embedPath`): `{ url, stripped }`. Only that
      * path is cut; a trailing slash being typed stays. Pure.
      */
-    function stripEmbedPath(value, knowledge) {
+    function stripEmbedPath(value, knowledge, previous) {
       const suffix = String(knowledge?.embedPath || '/embeddings').toLowerCase()
       const raw = String(value ?? '')
+      // Typed one character at a time (the box grew by one): left as typed, so "…/embeddings-v2" can be written.
+      if (typeof previous === 'string' && raw.length - previous.length === 1 && raw.startsWith(previous)) return { url: raw, stripped: false }
       const trimmed = raw.trim().replace(/\/+$/, '')
       if (!trimmed.toLowerCase().endsWith(suffix)) return { url: raw, stripped: false }
       let url = trimmed
@@ -6994,6 +7000,8 @@ window.__ModuleLoader__.load({
     function saveMigrateMode({ state, draft, baseline, keys, result } = {}) {
       const count = Number(result?.storeMismatch?.memories) || 0
       if (!result?.ok || count <= 0) return null
+      // Tested against another memory file (step 3 changed since): its count says nothing; saving checks again.
+      if (typeof result.testedStorePath === 'string' && result.testedStorePath !== String(draft?.storePath ?? '')) return null
       const saved = Boolean(state?.current?.embedder?.model)
       return { mode: saved && !llmOrStoreChanged(draft, baseline, keys) ? 'jump' : 'remind', count }
     }
@@ -7017,6 +7025,8 @@ window.__ModuleLoader__.load({
 
     function hasUnsavedEmbedder(state, draft, baseline) {
       if (!state?.current?.embedder?.model || !draft?.embedder || !baseline?.embedder) return false
+      // "Other" empties the boxes: nothing typed yet is no new model.
+      if (!String(draft.embedder.model ?? '').trim()) return false
       return ['provider', 'baseUrl', 'model'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
     }
 
@@ -7175,7 +7185,7 @@ window.__ModuleLoader__.load({
       return { phase: dshDraft.phase, key }
     }
 
-    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump, draftAt = null }) {
+    function SetupWizard({ t, ctx, backend, onClose, onEnable, onAppliedChange, onPendingModel, jump, onJumpDone, draftAt = null }) {
       const [state, setState] = useState(null)
       const [loadError, setLoadError] = useState('')
       const [step, setStep] = useState('embedder')
@@ -7225,7 +7235,7 @@ window.__ModuleLoader__.load({
         }
       }, [followsDshNow])
 
-      const load = useCallback(async () => {
+      const load = useCallback(async ({ background = false } = {}) => {
         try {
           const data = await fetchJson(SETUP_PATH)
           setState(data)
@@ -7262,7 +7272,8 @@ window.__ModuleLoader__.load({
             : { url: data?.legacy?.endpoint ?? '', collection: data?.legacy?.collection ?? 'dsh_mem0', copyVectors: false })
           return data
         } catch (error) {
-          setLoadError(error.message)
+          // A check when the page comes back that fails leaves the wizard as it is (no error page over the user's edits).
+          if (!background || !draftRef.current) setLoadError(error.message)
           return null
         }
       }, [])
@@ -7302,17 +7313,21 @@ window.__ModuleLoader__.load({
       }
 
       const record = (key, value) => setResults((current) => ({ ...current, [key]: value }))
+      // Results that describe the embedder as it was: a test, the self-test, the
+      // saved-and-migrated outcome, DSH's draft banner and the key marker.
+      // Any edit of the embedder (address, model, key) drops them together.
+      const clearEmbedderResults = ({ keepDraftBanner = false } = {}) =>
+        setResults((current) => ({ ...current, embedder: null, selftest: null, save: null, keyAttention: false, ...(keepDraftBanner ? {} : { dshDraft: null }) }))
       const setEmbedder = (patch) => {
         setDraft((current) => ({ ...current, embedder: { ...current.embedder, ...patch } }))
-        record('embedder', null)
-        record('selftest', null)
         // An edit makes it the user's draft, no longer DSH's.
-        record('dshDraft', null)
+        clearEmbedderResults()
       }
       const setLlm = (patch) => {
         setDraft((current) => ({ ...current, llm: { ...current.llm, ...patch } }))
         record('llm', null)
         record('selftest', null)
+        record('save', null)
       }
 
       // "Let DSH install it" and the recheck when the user comes back.
@@ -7329,6 +7344,9 @@ window.__ModuleLoader__.load({
       // here, so it loads once.
       const dshDraftSeenRef = useRef(null)
       const testEmbedderRef = useRef(null)
+      // Request numbers of the embedder test and the self-test: only the newest answer is shown.
+      const embedderTestSeq = useRef(0)
+      const selfTestSeq = useRef(0)
       const loadDshDraft = (data) => {
         const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
         if (!pending || !draftRef.current) return false
@@ -7337,9 +7355,12 @@ window.__ModuleLoader__.load({
         setDraft(next)
         setStep('embedder')
         setKeys((current) => ({ ...current, embedder: '' }))
+        // The previous test, self-test and save were about another embedder.
+        clearEmbedderResults()
+        record('urlStripped', false)
         record('dshDraft', { at: pending.at, phase: 'testing' })
         void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder' }) }).catch(() => {})
-        void Promise.resolve(testEmbedderRef.current?.(next)).then((result) => {
+        void Promise.resolve(testEmbedderRef.current?.(next, { fromDraft: true })).then((result) => {
           setResults((current) => (current.dshDraft?.at === pending.at ? { ...current, dshDraft: { at: pending.at, phase: result?.ok ? 'ok' : 'failed' } } : current))
         })
         return true
@@ -7350,7 +7371,7 @@ window.__ModuleLoader__.load({
       const draftCheckRef = useRef(null)
       draftCheckRef.current = async () => {
         if (!wizardReady) return
-        const fresh = await load()
+        const fresh = await load({ background: true })
         if (fresh) loadDshDraft(fresh)
       }
       // The page saw a new draft while the wizard was open already.
@@ -7381,14 +7402,22 @@ window.__ModuleLoader__.load({
       // only once the change has rendered and the wizard is on screen
       // (leaving the page fires the same events).
       const rootRef = useRef(null)
+      const lastShownCheck = useRef({ at: 0, busy: false })
       useEffect(() => {
         let timer
         const again = () => {
           clearTimeout(timer)
           timer = setTimeout(() => {
             if (!elementShown(rootRef.current)) return
-            void recheckRef.current?.()
-            void draftCheckRef.current?.()
+            // At most once per 5 s, and never while the last check is still out.
+            const gate = lastShownCheck.current
+            const now = Date.now()
+            if (gate.busy || now - gate.at < 5000) return
+            gate.at = now
+            gate.busy = true
+            void Promise.allSettled([recheckRef.current?.(), draftCheckRef.current?.()]).then(() => {
+              gate.busy = false
+            })
           }, 50)
         }
         const onVisible = () => {
@@ -7444,7 +7473,12 @@ window.__ModuleLoader__.load({
           ? h('button', { key, type: 'button', className: 'mem0-secondary', onClick: () => void post('cancelJob', { job: entry.id }) }, t('wzCancel'))
           : null
 
-      const runSelfTest = async () => record('selftest', await post('selfTest'))
+      const runSelfTest = async () => {
+        const seq = ++selfTestSeq.current
+        const result = await post('selfTest')
+        if (seq === selfTestSeq.current) record('selftest', result)
+        return result
+      }
       const runSelfTestRef = useRef(null)
       runSelfTestRef.current = runSelfTest
       // 4d: tell the page whether an unsaved new embedding model waits here,
@@ -7460,6 +7494,7 @@ window.__ModuleLoader__.load({
       const jumpId = jump?.n ?? 0
       useEffect(() => {
         if (!jumpId || !wizardReady) return
+        onJumpDone?.()
         if (jump.step === 'migrate') {
           record('showImport', true)
           setQdrant((current) => ({ ...current, again: jump.again === true }))
@@ -7490,6 +7525,8 @@ window.__ModuleLoader__.load({
         const ref = draft[component].apiKeyRef
         const stored = storedKeyApplies(state, component, draft[component])
         const moved = !stored && info?.configured && info.ref === ref && !value.trim()
+        // The key written in the settings file is kept for the same server when "keep" is on: say so, not "enter a key".
+        const literalKept = !stored && !value.trim() && draft.useLiteralKey?.[component] === true && Boolean(state.current?.[component]?.literalKey) && wizardServer(component, state.current[component]) === wizardServer(component, draft[component])
         const attention = component === 'embedder' && results.keyAttention === true
         return [
           h(TextField, {
@@ -7499,16 +7536,17 @@ window.__ModuleLoader__.load({
             label: t('wzKey'),
             hint: attention ? L('keyAttention') : !value.trim() && results[`omlx:${component}`]?.ok && results[`omlx:${component}`]?.action === 'read'
               ? omlxActionText(t, results[`omlx:${component}`])
-              : stored ? template(t('wzKeyStored'), { ref }) : moved ? t('wzKeyNewServer') : optional ? t('wzLocalKeyHint') : t('wzKeyHint'),
+              : stored ? template(t('wzKeyStored'), { ref }) : literalKept ? t('wzKeyLiteralKept') : moved ? t('wzKeyNewServer') : optional ? t('wzLocalKeyHint') : t('wzKeyHint'),
             type: 'password',
             autoComplete: 'off',
             value,
             onChange: (next) => {
               setValue(next)
               if (component === 'embedder') setDraft((current) => ({ ...current, embedder: { ...current.embedder, keyTyped: Boolean(next.trim()) || Boolean(state.current?.embedder?.apiKeyRef) } }))
-              if (component === 'embedder') record('keyAttention', false)
+              if (component === 'embedder') clearEmbedderResults()
               record(component, null)
               record('selftest', null)
+              record('save', null)
             },
           }),
           h(TextField, {
@@ -7531,8 +7569,15 @@ window.__ModuleLoader__.load({
 
       // `override`: a draft to test now (a button changed the address first).
       // A 404 retried with /v1 that answered fills that address in (1c).
-      const testEmbedderNow = async (override) => {
-        const result = await post('testEmbedder', override ? { draft: wizardPayload(override) } : {})
+      const testEmbedderNow = async (override, { fromDraft = false } = {}) => {
+        const seq = ++embedderTestSeq.current
+        const testedStorePath = String((override ?? draftRef.current)?.storePath ?? '')
+        // A test the user starts (retest, fix_v1) is no longer the test of DSH's draft: its banner goes.
+        if (!fromDraft) record('dshDraft', null)
+        const answer = await post('testEmbedder', override ? { draft: wizardPayload(override) } : {})
+        // A slower, older test answering last does not overwrite the newer one.
+        if (seq !== embedderTestSeq.current) return answer
+        const result = answer && typeof answer === 'object' ? { ...answer, testedStorePath } : answer
         const fixedTo = result?.baseUrlFixed?.to
         setDraft((current) => {
           let next = current
@@ -7777,7 +7822,7 @@ window.__ModuleLoader__.load({
             // Cloud: one line (1a); a pasted …/embeddings is cut back (1b).
             hint: e.mode === 'cloud' ? L(results.urlStripped ? 'urlStripped' : 'urlHint') : undefined,
             onChange: (value) => {
-              const { url, stripped } = stripEmbedPath(value, knowledge)
+              const { url, stripped } = stripEmbedPath(value, knowledge, e.baseUrl)
               setEmbedder({ baseUrl: url })
               record('urlStripped', stripped)
             },
@@ -8023,7 +8068,7 @@ window.__ModuleLoader__.load({
           h(ModelChangeLine, { key: 'change', t, from, to }),
         ]
         if (saved?.ok && !saved.running) {
-          body.push(h(ResultLine, { key: 'migrated', ok: true, text: template(t('wzMigrateDone'), { count: saved.reembedded || count }) }))
+          body.push(h(ResultLine, { key: 'migrated', ok: true, text: template(t('wzMigrateDone'), { count: Number.isFinite(saved.reembedded) ? saved.reembedded : count }) }))
           body.push(h(WizardDetails, {
             key: 'done-details',
             label: t('wzDetails'),
@@ -8070,7 +8115,7 @@ window.__ModuleLoader__.load({
           h('p', { key: 'hint', className: 'mem0-hint' }, template(t('wzSelfTestHint'), { user: state.selftestUserId })),
           state.shadowed?.length ? h('p', { key: 'shadowed', className: 'mem0-error' }, template(t('wzShadowed'), { fields: state.shadowed.join(', ') })) : null,
           h('div', { key: 'actions', className: 'mem0-wz-row' },
-            h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: async () => record('selftest', await post('selfTest')) }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
+            h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => void runSelfTest() }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
             h('button', {
               type: 'button',
               className: 'mem0-primary',
@@ -8306,7 +8351,8 @@ window.__ModuleLoader__.load({
       profileEnabled: { kind: 'toggle', label: 'profileEnabled', hint: 'profileEnabledHint' },
       hygieneEnabled: { kind: 'toggle', label: 'hygieneEnabled', hint: 'hygieneEnabledHint' },
       modelHygiene: { kind: 'toggle', label: 'modelHygiene', hint: 'modelHygieneHint' },
-      kindPatrolFill: { kind: 'toggle', label: 'kindPatrolFill', hint: 'kindPatrolFillHint', oss: true },
+      // `auto`: also shown with the Auto backend, like the type cards (Auto runs the local store when it has no Platform key).
+      kindPatrolFill: { kind: 'toggle', label: 'kindPatrolFill', hint: 'kindPatrolFillHint', oss: true, auto: true },
       kindModelMode: { kind: 'select', label: 'kindModelMode', options: [['auto', 'kmModeAuto'], ['model', 'kmModeModel'], ['custom', 'kmModeCustom']], oss: true },
       kindModelSelection: { kind: 'text', label: 'kindModelSelection', oss: true },
       kindBaseUrl: { kind: 'text', label: 'kindBaseUrl', hint: 'kindBaseUrlHint', trim: true, oss: true },
@@ -8378,7 +8424,7 @@ window.__ModuleLoader__.load({
     /** Controls for the named fields, leaving out local-only ones on other backends. */
     function settingControls({ t, names, draft, setField }) {
       return names
-        .filter((name) => !FIELD_SPECS[name]?.oss || draft.backend === 'oss')
+        .filter((name) => localFieldShown(name, draft.backend))
         .map((name) => h(SettingControl, { key: name, t, name, draft, setField }))
     }
 
@@ -9153,9 +9199,15 @@ window.__ModuleLoader__.load({
     const PARTITION_FIELDS = new Set(['projectPartitions', 'projectRecallBoost', 'captureSlateMilestones'])
 
     /** Field names of a layout group the chosen backend shows. Pure. */
+    /** Whether a local-store field shows with this backend (`auto` fields also with Auto). Pure. */
+    function localFieldShown(name, backend) {
+      const spec = FIELD_SPECS[name]
+      return !spec?.oss || backend === 'oss' || (spec.auto === true && backend === 'auto')
+    }
+
     function visibleFields(names, backend) {
       return names.filter((name) => {
-        if (FIELD_SPECS[name]?.oss && backend !== 'oss') return false
+        if (!localFieldShown(name, backend)) return false
         if (PARTITION_FIELDS.has(name) && (backend === 'platform' || backend === 'server')) return false
         return true
       })
@@ -10028,7 +10080,7 @@ window.__ModuleLoader__.load({
                       { className: 'mem0-kind-edit' },
                       h(
                         'select',
-                        { className: 'mem0-select mem0-lib-select', value: kindSelectValue(memory), 'aria-label': t('drawerType'), onChange: (event) => actions.setMemoryKind(memory.id, event.target.value) },
+                        { className: 'mem0-select mem0-lib-select', value: kindSelectValue(memory), 'aria-label': t('drawerType'), disabled: drawer.kindSaving === true, onChange: (event) => actions.setMemoryKind(memory.id, event.target.value) },
                         [...LIBRARY_KINDS, 'none', 'unclassified'].map((kind) => h('option', { key: kind, value: kind }, kind === 'none' ? t('kindNoKind') : kindLabel(t, kind))),
                       ),
                       memory.kindSource === 'manual' ? h('span', { className: 'mem0-tag' }, t('kindManualTag')) : null,
@@ -10669,24 +10721,31 @@ window.__ModuleLoader__.load({
 
     /** The state of kind classification from the plugin (lib/kind-routes.js), refreshed while a run goes on. */
     function useKindState({ models = false } = {}) {
-      const [state, setState] = useState({ phase: 'loading', data: null, message: '' })
+      const [state, setState] = useState({ phase: 'loading', data: null, message: '', answers: 0 })
+      // Only the newest request's answer is kept: a slow older one (a save's delayed refresh) does not overwrite it.
+      const latest = useRef(0)
       const load = useCallback(async () => {
+        const request = ++latest.current
         try {
           const data = await fetchJson(models ? `${KIND_PATH}?models=1` : KIND_PATH, { retry: false })
-          setState({ phase: 'ready', data, message: '' })
+          if (request !== latest.current) return
+          setState((current) => ({ phase: 'ready', data, message: '', answers: current.answers + 1 }))
         } catch (error) {
-          setState((current) => ({ ...current, phase: 'error', message: error instanceof Error ? error.message : String(error) }))
+          if (request !== latest.current) return
+          // The last data stays; the error shows next to it.
+          setState((current) => ({ ...current, phase: 'error', message: error instanceof Error ? error.message : String(error), answers: current.answers + 1 }))
         }
       }, [models])
       useEffect(() => {
         void load()
       }, [load])
       const running = state.data?.running?.state === 'running'
+      // While a run goes on: every second, and after a failed request too (a little later), never stopping on one error.
       useEffect(() => {
         if (!running) return undefined
-        const timer = setTimeout(() => void load(), 1000)
+        const timer = setTimeout(() => void load(), state.phase === 'error' ? 3000 : 1000)
         return () => clearTimeout(timer)
-      }, [running, state.data, load])
+      }, [running, state.answers, state.phase, load])
       return { ...state, reload: load }
     }
 
@@ -10748,28 +10807,40 @@ window.__ModuleLoader__.load({
         return () => timers.forEach((timer) => clearTimeout(timer))
       }, [savedKey, reloadKind])
       const [keyValue, setKeyValue] = useState('')
-      const [keyState, setKeyState] = useState({ phase: 'idle', text: '' })
+      // `key`: the message's text key (translated when drawn, so it follows the page language); `detail`: the server's words.
+      const [keyState, setKeyState] = useState({ phase: 'idle', key: '', detail: '' })
+      // The user chose "type a Magpie name": the box stays while they type, even when the name so far matches a listed one.
+      const [typingMagpie, setTypingMagpie] = useState(false)
       const info = kind.data?.info ?? null
       const models = Array.isArray(kind.data?.models) ? kind.data.models : []
       const decisionModels = Array.isArray(kind.data?.decisionModels) ? kind.data.decisionModels : []
       const mode = draft.kindModelMode
       const refName = draft.kindApiKeyRef || kind.data?.keyRef || 'DSH_MEM0_KIND_API_KEY'
+      // A message about the key belongs to the name and mode it was about: another name or mode clears it.
+      useEffect(() => {
+        setKeyState((current) => (current.phase === 'saving' || current.phase === 'idle' ? current : { phase: 'idle', key: '', detail: '' }))
+      }, [refName, mode])
       const saveKey = async () => {
-        setKeyState({ phase: 'saving', text: '' })
+        const submitted = keyValue
+        setKeyState({ phase: 'saving', key: '', detail: '' })
         try {
-          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: keyValue }) })
-          if (!outcome?.ok) throw new Error(outcome?.error || t('kmKeyFailed'))
-          setKeyValue('')
+          const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim() }) })
+          if (!outcome?.ok) throw new Error(outcome?.error || '')
+          // Only the key that was sent is cleared; one typed while it was being saved stays.
+          setKeyValue((current) => (current === submitted ? '' : current))
           if (draft.kindApiKeyRef !== refName) setField('kindApiKeyRef', refName)
-          setKeyState({ phase: 'ok', text: t('kmKeySaved') })
+          setKeyState({ phase: 'ok', key: 'kmKeySaved', detail: '' })
+          // "In use" may change now that the endpoint has its key.
+          void kind.reload()
         } catch (error) {
-          setKeyState({ phase: 'error', text: `${t('kmKeyFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+          setKeyState({ phase: 'error', key: 'kmKeyFailed', detail: error instanceof Error ? error.message : String(error) })
         }
       }
+      const keyText = keyState.key ? (keyState.detail ? `${t(keyState.key)}: ${keyState.detail}` : t(keyState.key)) : ''
       const selection = draft.kindModelSelection
       const magpieName = typeof selection === 'string' && selection.startsWith('magpie-decision::') ? selection.slice('magpie-decision::'.length) : ''
       const listedDecision = decisionModels.some((model) => model.value === selection)
-      const manualMagpie = selection === 'magpie-manual' || (Boolean(magpieName) && !listedDecision)
+      const manualMagpie = selection === 'magpie-manual' || (Boolean(magpieName) && (!listedDecision || typingMagpie))
       const selectionListed = !selection || manualMagpie || models.some((model) => model.value === selection) || listedDecision
       const magpieState = kind.data?.magpie?.state
       const unsaved = kindModelUnsaved(draft, saved)
@@ -10790,7 +10861,14 @@ window.__ModuleLoader__.load({
               { label: t('kmSelectLabel') },
               h(
                 'select',
-                { className: 'mem0-select', value: manualMagpie ? 'magpie-manual' : selection || '', onChange: (event) => setField('kindModelSelection', event.target.value) },
+                {
+                  className: 'mem0-select',
+                  value: manualMagpie ? 'magpie-manual' : selection || '',
+                  onChange: (event) => {
+                    setTypingMagpie(event.target.value === 'magpie-manual')
+                    setField('kindModelSelection', event.target.value)
+                  },
+                },
                 h('option', { value: '' }, t('kmSelectPlaceholder')),
                 !selectionListed ? h('option', { key: selection, value: selection }, selection === 'slate-decision' ? t('kmSlateOption') : selection.replace('::', ' / ')) : null,
                 h(
@@ -10809,7 +10887,8 @@ window.__ModuleLoader__.load({
               ),
             )
           : null,
-        mode === 'model' && magpieState !== 'models'
+        // Only with an answer: a failed request is not "no Magpie found".
+        mode === 'model' && kind.data && magpieState !== 'models'
           ? h(
               'p',
               { className: 'mem0-hint', role: 'note', 'data-testid': 'magpie-none' },
@@ -10852,7 +10931,7 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'mem0-actions' },
               h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving', onClick: () => void saveKey() }, t('kmKeySave')),
-              keyState.text ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved' }, keyState.text) : null,
+              keyText ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved', 'data-testid': 'kind-key-state' }, keyText) : null,
             )
           : null,
         info
@@ -10868,6 +10947,7 @@ window.__ModuleLoader__.load({
             )
           : null,
         unsaved ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-save-to-apply' }, t('kmSaveToApply')) : null,
+        kind.phase === 'error' ? h('p', { className: 'mem0-error', 'data-testid': 'kind-load-error' }, kind.message) : null,
       )
     }
 
@@ -10883,7 +10963,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The maintenance card that files memories without a type: start, progress, cancel, result, undo. */
-    function KindBackfillCard({ t }) {
+    function KindBackfillCard({ t, refreshKey = null, onKindsChanged }) {
       const kind = useKindState()
       const [busy, setBusy] = useState('')
       const [message, setMessage] = useState(null)
@@ -10892,6 +10972,27 @@ window.__ModuleLoader__.load({
       const stats = data?.stats
       const running = data?.running?.state === 'running' ? data.running : null
       const last = Array.isArray(data?.runs) ? data.runs[0] : null
+      // A run that failed before it had a record (backup, model setup): only the plugin's `last` knows it.
+      const earlyFailure = data?.last?.state === 'failed' && data.last.runId !== last?.runId ? data.last : null
+      const recheckableNow = stats?.recheckable ?? 0
+      // The confirmation is about the count shown when it opened: a run starting or nothing left to re-judge closes it.
+      useEffect(() => {
+        if (running || recheckableNow === 0) setConfirmRecheck(false)
+      }, [Boolean(running), recheckableNow])
+      // A run that ended (here or in the patrol) changed kinds: the library's pages are read again.
+      const wasRunning = useRef(false)
+      useEffect(() => {
+        if (wasRunning.current && !running) onKindsChanged?.()
+        wasRunning.current = Boolean(running)
+      }, [Boolean(running)])
+      // The patrol ran (the page's maintenance status moved on): read the counts and runs again.
+      const firstRefresh = useRef(refreshKey)
+      const reloadKind = kind.reload
+      useEffect(() => {
+        if (refreshKey === firstRefresh.current) return
+        firstRefresh.current = refreshKey
+        void reloadKind()
+      }, [refreshKey, reloadKind])
       const post = async (body) =>
         fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       const start = async () => {
@@ -10924,8 +11025,11 @@ window.__ModuleLoader__.load({
       const cancel = async () => {
         setBusy('cancel')
         try {
-          await post({ action: 'cancel' })
+          const outcome = await post({ action: 'cancel' })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbCancelFailed'))
           await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbCancelFailed')}: ${error instanceof Error ? error.message : String(error)}` })
         } finally {
           setBusy('')
         }
@@ -10939,6 +11043,7 @@ window.__ModuleLoader__.load({
           const skipped = outcome.skipped > 0 ? ` ${template(t('kbRevertSkipped'), { skipped: outcome.skipped })}` : ''
           setMessage({ error: false, text: `${template(t('kbReverted'), { count: outcome.reverted })}${skipped}` })
           await kind.reload()
+          if (outcome.reverted > 0) onKindsChanged?.()
         } catch (error) {
           setMessage({ error: true, text: `${t('kbRevertFailed')}: ${error instanceof Error ? error.message : String(error)}` })
         } finally {
@@ -11002,8 +11107,9 @@ window.__ModuleLoader__.load({
                 : null,
             )
           : null,
+        !running && earlyFailure ? h('p', { className: 'mem0-error', 'data-testid': 'kind-early-failure' }, template(t('kbFailed'), { error: earlyFailure.error || '', changed: 0 })) : null,
         message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint', role: 'status' }, message.text) : null,
-        kind.phase === 'error' && !data ? h('p', { className: 'mem0-error' }, kind.message) : null,
+        kind.phase === 'error' ? h('p', { className: 'mem0-error', 'data-testid': 'kind-load-error' }, kind.message) : null,
       )
     }
 
@@ -11089,9 +11195,16 @@ window.__ModuleLoader__.load({
      */
     function QdrantImportFold({ t, imported, onImport, check }) {
       const [running, setRunning] = useState(undefined)
+      const asked = useRef({ at: 0, busy: false })
       const onToggle = (event) => {
-        if (!event?.currentTarget?.open || running !== undefined || !check) return
-        void check().then((value) => setRunning(value))
+        if (!event?.currentTarget?.open || !check) return
+        // Each opening asks again (Qdrant may have been started or stopped since), at most every 5 s.
+        const now = Date.now()
+        if (asked.current.busy || now - asked.current.at < 5000) return
+        asked.current = { at: now, busy: true }
+        void Promise.resolve(check()).then((value) => setRunning(value), () => setRunning(undefined)).finally(() => {
+          asked.current.busy = false
+        })
       }
       const title = template(t('qdrantFoldTitle'), { count: imported ?? '?' })
       return h('details', { className: 'mem0-qdrant-fold', onToggle },
@@ -11103,7 +11216,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions }) {
+    function MaintenanceTab({ t, draft, setField, data, hygiene, reportTexts, local, onShowSessions, onKindsChanged }) {
       const maintenance = data?.maintenance ?? null
       const fields = (group) => settingControls({ t, names: visibleFields(SETTINGS_LAYOUT[group], draft.backend), draft, setField })
       const migration = migrationState(data)
@@ -11142,7 +11255,7 @@ window.__ModuleLoader__.load({
               )
             : null,
         ),
-        showLocal ? h(KindBackfillCard, { t }) : null,
+        showLocal ? h(KindBackfillCard, { t, refreshKey: data?.maintenance?.lastRunAt ?? null, onKindsChanged }) : null,
         maintenance ? h(RecycleBinCard, { t, count: maintenance.recycleBin }) : null,
         h(
           FoldCard,
@@ -11278,6 +11391,9 @@ window.__ModuleLoader__.load({
       const [batchDialog, setBatchDialog] = useState(null)
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
+      // The drawer as last drawn, for callbacks that finish later (is the same memory still open?).
+      const drawerNow = useRef(null)
+      drawerNow.current = drawer
       const [libraryPage, setLibraryPage] = useState(1)
       const [flashMemory, setFlashMemory] = useState(null)
       const [libraryNotice, setLibraryNotice] = useState(null)
@@ -11538,7 +11654,10 @@ window.__ModuleLoader__.load({
       }
 
       // Set a memory's type by hand (flagged manual; only the type changes).
+      // The list is read again; the details reopen only when this memory's drawer is still the one open.
       const setMemoryKind = async (id, value) => {
+        const opened = drawerRequest.current
+        setDrawer((current) => (current?.id === id ? { ...current, kindSaving: true } : current))
         try {
           const outcome = await fetchJson(KIND_PATH, {
             method: 'POST',
@@ -11548,9 +11667,10 @@ window.__ModuleLoader__.load({
           })
           if (!outcome?.ok) throw new Error(outcome?.error || t('kindEditFailed'))
           await reloadLibrary()
-          void openDrawer(id)
+          if (drawerRequest.current === opened && drawerNow.current?.id === id) void openDrawer(id)
           setLibraryNotice({ error: false, text: t('kindEditSaved') })
         } catch (error) {
+          setDrawer((current) => (current?.id === id && current.kindSaving ? { ...current, kindSaving: false } : current))
           setLibraryNotice({ error: true, text: `${t('kindEditFailed')}: ${error.message}` })
         }
       }
@@ -12584,6 +12704,8 @@ window.__ModuleLoader__.load({
               onAppliedChange: () => void refreshStatus({ translate: false }),
               onPendingModel: setWizardPending,
               jump: wizardJump,
+              // A jump is done once: a wizard mounted again later does not replay it.
+              onJumpDone: () => setWizardJump(null),
               draftAt: status.data?.pendingEmbedderSetup?.wizard ? status.data.pendingEmbedderSetup.at : null,
             }),
           )
@@ -12660,6 +12782,11 @@ window.__ModuleLoader__.load({
           data,
           hygiene: { run: () => void runHygiene(), state: hygieneState, message: hygieneMessage },
           reportTexts,
+          // A classification run ended or was undone: the library and its counts are read again.
+          onKindsChanged: () => {
+            void reloadLibrary()
+            void loadTree()
+          },
           onShowSessions: (state) => {
             setTab('memories')
             showSessionState(state)

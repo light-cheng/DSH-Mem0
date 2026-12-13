@@ -513,7 +513,7 @@ test('back on the settings page: a DSH draft loads once into the cloud page and 
   const loader = source.slice(source.indexOf('const loadDshDraft = (data) => {'), source.indexOf('const draftCheckRef = useRef(null)'))
   assert.ok(loader.includes("record('dshDraft', { at: pending.at, phase: 'testing' })"))
   assert.ok(loader.includes("JSON.stringify({ action: 'clearPendingEmbedder' })"))
-  assert.ok(loader.includes('testEmbedderRef.current?.(next)'))
+  assert.ok(loader.includes('testEmbedderRef.current?.(next, { fromDraft: true })'))
   assert.ok(loader.includes("phase: result?.ok ? 'ok' : 'failed'"))
   assert.ok(/if \(pending\.wizard\) \{\r?\n\s+openWizard\(\)\r?\n\s+return\r?\n\s+\}\r?\n\s+void openReembed\(\{ pending: true \}\)/.test(source))
   // 3e → 6a: a passed draft test with stored memories of another model offers "Save and migrate" (P1).
