@@ -619,3 +619,27 @@ test('M5: a re-embedding confirmation holds only for the settings it was asked f
   assert.equal(saved.ok, true, JSON.stringify(saved))
   assert.equal((await waitJob(saved.job.id)).state, 'done')
 })
+
+test('R3-2: the self-test names the re-embedding it was run for; a REF_EXISTS after a confirmed save keeps the confirmation', async () => {
+  const dir = tempDir()
+  const { ctx } = credentialsCtx({ initial: { MY_EMBED_KEY: 'someone-elses-key' } })
+  const storePath = path.join(dir, 'memory.sqlite')
+  const store = new SqliteStore({ filePath: storePath })
+  store.insert([{ id: 'a', text: 'one', hash: md5('one'), vector: [1, 0], payload: { user_id: 'u' }, embedModel: 'old' }])
+  store.setEmbedderInfo({ model: 'old', dims: 2 })
+  store.close()
+  const ossConfigPath = path.join(dir, 'oss.json')
+  const runtime = { config: { backend: 'oss', ossConfigPath, profileFields: [], native: resolveNativeSettings({ embedderBaseUrl: 'https://embed.example.test/v1', embedderModel: 'old', embedderApiKeyRef: 'MY_EMBED_KEY' }) } }
+  const keys = { embedder: 'sk-new', llm: 'sk' }
+  const draft = DRAFT(dir, { embedder: { ...DRAFT(dir).embedder, apiKeyRef: 'MY_EMBED_KEY' } })
+  // Step 4 after a model change: the self-test, then "Save and migrate" (the click is the confirmation).
+  const tested = await handleSetupAction(ctx, runtime, { action: 'selfTest', draft, keys }, { fetchImpl: providerFetch() })
+  assert.equal(tested.ok, true, JSON.stringify(tested))
+  assert.equal(typeof tested.confirmFor, 'string', 'the self-test names the re-embedding it was run for')
+  const exists = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys, confirmReembed: true, confirmFor: tested.confirmFor }, { fetchImpl: providerFetch() })
+  assert.equal(exists.code, 'REF_EXISTS', JSON.stringify(exists))
+  assert.equal(exists.confirmFor, tested.confirmFor, 'the confirmation travels with the question about the key')
+  const saved = await handleSetupAction(ctx, runtime, { action: 'save', draft, keys, confirmReembed: true, confirmFor: exists.confirmFor, overwriteRefs: [exists.ref] }, { fetchImpl: providerFetch() })
+  assert.equal(saved.ok, true, JSON.stringify(saved))
+  assert.equal((await waitJob(saved.job.id)).state, 'done')
+})

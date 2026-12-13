@@ -6991,12 +6991,22 @@ window.__ModuleLoader__.load({
      * (`/embeddings`, the table's `embedPath`): `{ url, stripped }`. Only that
      * path is cut; a trailing slash being typed stays. Pure.
      */
+    function oneKeyEdit(before, after) {
+      if (Math.abs(after.length - before.length) > 1) return false
+      let head = 0
+      while (head < before.length && head < after.length && before[head] === after[head]) head += 1
+      let tail = 0
+      while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1
+      // What is left between the common start and end: at most one character on each side.
+      return before.length - head - tail <= 1 && after.length - head - tail <= 1
+    }
+
     function stripEmbedPath(value, knowledge, previous) {
       const suffix = String(knowledge?.embedPath || '/embeddings').toLowerCase()
       const raw = String(value ?? '')
-      // Typed by hand (the box grew by at most one character: a key press, a backspace, an edit in the middle): left
-      // as typed, so "…/embeddings-v2" can be written and edited. Only a paste (several characters at once) is cut.
-      if (typeof previous === 'string' && raw.length - previous.length <= 1) return { url: raw, stripped: false }
+      // Typed by hand (one key: a character added, removed or replaced at one place): left as typed, so
+      // "…/embeddings-v2" can be written and edited. A paste (the rest changed too, whatever the lengths) is cut.
+      if (typeof previous === 'string' && oneKeyEdit(previous, raw)) return { url: raw, stripped: false }
       const trimmed = raw.trim().replace(/\/+$/, '')
       if (!trimmed.toLowerCase().endsWith(suffix)) return { url: raw, stripped: false }
       let url = trimmed
@@ -7249,7 +7259,12 @@ window.__ModuleLoader__.load({
             if (stopped || !data?.dshModel) return
             // Another model now: earlier test results were for the old one.
             const name = data.dshModel.name ?? ''
-            if (lastDshName.current !== null && lastDshName.current !== name) setResults((current) => ({ ...current, llm: null, selftest: null }))
+            if (lastDshName.current !== null && lastDshName.current !== name) {
+              // Tests still out were for the old model too (LOW-3, L8).
+              llmTestSeq.current += 1
+              selfTestSeq.current += 1
+              setResults((current) => ({ ...current, llm: null, selftest: null }))
+            }
             lastDshName.current = name
             setDshModel(data.dshModel)
           } catch {
@@ -7304,6 +7319,7 @@ window.__ModuleLoader__.load({
             // Every result was about the draft before the new settings: none stays, and tests still out are dropped.
             embedderTestSeq.current += 1
             selfTestSeq.current += 1
+            llmTestSeq.current += 1
             setResults((current) => ({
               ...current,
               embedder: null,
@@ -7336,12 +7352,15 @@ window.__ModuleLoader__.load({
             const key = job.kind === 'migrate' ? 'migrate' : job.kind === 'save' ? 'save' : null
             if (!key) continue
             resumed = true
+            // The draft as loaded: the job's answer is about it, not about one edited while it ran (R3-6).
+            const loadedDraft = JSON.stringify(baselineDraftRef.current)
+            const editedSince = () => JSON.stringify(draftRef.current) !== loadedDraft || Boolean(keysRef.current.embedder) || Boolean(keysRef.current.llm)
             setStep(key === 'migrate' ? 'migrate' : 'selftest')
             setResults((current) => ({ ...current, [key]: { id: job.id, cancellable: job.cancellable === true, running: true, progress: job.progress } }))
             void pollJobRef.current?.(job.id, key).then((done) => {
               // A save job's answer is read like the one of a save made here (its result, or why it failed);
               // the job's own record would read as a failed save.
-              if (key === 'save' && done) setResults((current) => ({ ...current, save: saveJobOutcome(done) }))
+              if (key === 'save' && done) setResults((current) => ({ ...current, save: editedSince() ? null : saveJobOutcome(done) }))
               if (done?.state === 'done') void load()
             })
           }
@@ -7385,10 +7404,19 @@ window.__ModuleLoader__.load({
         selfTestSeq.current += 1
         setResults((current) => ({ ...current, selftest: null, save: null }))
       }
+      const clearLlmTest = () => {
+        llmTestSeq.current += 1
+        record('llm', null)
+      }
       const setLlm = (patch) => {
         setDraft((current) => ({ ...current, llm: { ...current.llm, ...patch } }))
-        record('llm', null)
+        clearLlmTest()
         clearSelfTest()
+      }
+      const testLlm = async () => {
+        const seq = ++llmTestSeq.current
+        const result = await post('testLlm')
+        if (seq === llmTestSeq.current) record('llm', result)
       }
 
       // "Let DSH install it" and the recheck when the user comes back.
@@ -7408,6 +7436,8 @@ window.__ModuleLoader__.load({
       // Request numbers of the embedder test and the self-test: only the newest answer is shown.
       const embedderTestSeq = useRef(0)
       const selfTestSeq = useRef(0)
+      // The extraction-model test: an answer for the model as it was is dropped (L8).
+      const llmTestSeq = useRef(0)
       const loadDshDraft = (data) => {
         const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
         if (!pending || !draftRef.current) return false
@@ -7605,9 +7635,10 @@ window.__ModuleLoader__.load({
               setValue(next)
               if (component === 'embedder') setDraft((current) => ({ ...current, embedder: { ...current.embedder, keyTyped: Boolean(next.trim()) || Boolean(state.current?.embedder?.apiKeyRef) } }))
               if (component === 'embedder') clearEmbedderResults()
+              // A test or self-test still out was for the key as it was (LOW-3, L8).
+              if (component === 'llm') clearLlmTest()
               record(component, null)
-              record('selftest', null)
-              record('save', null)
+              clearSelfTest()
             },
           }),
           h(TextField, {
@@ -7626,7 +7657,7 @@ window.__ModuleLoader__.load({
                   setDraft((current) => ({ ...current, useLiteralKey: { ...current.useLiteralKey, [component]: checked } }))
                   // Another key for the endpoint: tests and the key marker about the old one go.
                   if (component === 'embedder') clearEmbedderResults()
-                  else record('llm', null)
+                  else clearLlmTest()
                   clearSelfTest()
                 },
               })
@@ -7717,7 +7748,7 @@ window.__ModuleLoader__.load({
         record(component, null)
         if (!draft[component].model) return
         if (component === 'embedder') await testEmbedderNow()
-        else record('llm', await post('testLlm'))
+        else await testLlm()
       }
       const revealOmlx = async (component) => record(`omlx:${component}`, { action: 'reveal', ...(await post('revealOmlxSettings')) })
       const omlxActions = (component, failure) => {
@@ -7966,7 +7997,7 @@ window.__ModuleLoader__.load({
             }),
             h('p', { key: 'billing', className: 'mem0-hint' }, t('wzLlmDshBilling')),
             h('div', { key: 'actions', className: 'mem0-wz-row' },
-              h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm', onClick: async () => record('llm', await post('testLlm')) }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
+              h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm', onClick: () => void testLlm() }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
               badge,
             ),
           ]
@@ -7990,8 +8021,8 @@ window.__ModuleLoader__.load({
           h(TextField, { key: 'model', label: models.llm.length > 0 ? t('wzModelTyped') : t('wzModel'), value: l.model, onChange: (value) => setLlm({ model: value }) }),
           ...keyField('llm', keys.llm, (value) => {
             setKeys((current) => ({ ...current, llm: value }))
-            record('llm', null)
-            record('selftest', null)
+            clearLlmTest()
+            clearSelfTest()
           }),
           h(TextField, { key: 'max', label: t('wzMaxTokens'), value: String(l.maxTokens ?? ''), onChange: (value) => setLlm({ maxTokens: value.replace(/[^0-9]/g, '') }) }),
           h(TextField, { key: 'effort', label: t('wzEffort'), hint: t('wzEffortHint'), value: l.reasoningEffort, onChange: (value) => setLlm({ reasoningEffort: value.trim().toLowerCase() }) }),
@@ -8006,7 +8037,7 @@ window.__ModuleLoader__.load({
                 if (!listed?.ok) record('llm', listed)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm' || !l.baseUrl || !l.model, onClick: async () => record('llm', await post('testLlm')) }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testLlm' || !l.baseUrl || !l.model, onClick: () => void testLlm() }, busy === 'testLlm' ? t('wzTesting') : t('wzTest')),
             // Right beside the button: passed, failed or not tested yet.
             badge,
           ),
@@ -8077,7 +8108,9 @@ window.__ModuleLoader__.load({
           record('save', null)
           // The question is about the draft that was sent: edited meanwhile, it is not asked over the new one.
           if (editedSince()) return
-          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome, sentDraft, sentKeys })
+          // The rest of what was sent (the keys to replace) goes again with the answer (R3-2).
+          const { confirmReembed: _asked, confirmFor: _for, ...kept } = extra
+          setReembedAsk({ open: true, phase: 'confirm', preflight: outcome, sentDraft, sentKeys, extra: kept })
           return
         }
         if (outcome?.ok && outcome.job?.id && outcome.job.already) {
@@ -8097,7 +8130,8 @@ window.__ModuleLoader__.load({
         }
         const edited = editedSince()
         // Edited meanwhile: no result for the new draft, and no job state (it would read as a failed save) either.
-        record('save', edited ? null : outcome)
+        // A key to replace: the ones already confirmed are kept with the question (R3-2).
+        record('save', edited ? null : outcome?.code === 'REF_EXISTS' ? { ...outcome, overwriteRefs: extra.overwriteRefs ?? [] } : outcome)
         if (outcome?.ok) {
           // Only the keys that were saved are cleared; one typed meanwhile stays.
           setKeys((current) => ({ embedder: current.embedder === sentKeys.embedder ? '' : current.embedder, llm: current.llm === sentKeys.llm ? '' : current.llm }))
@@ -8117,9 +8151,11 @@ window.__ModuleLoader__.load({
       // A failed save: why, with the way out where there is one.
       const savedErrorLines = (saved, extra = {}) => {
         if (saved.code === 'REF_EXISTS') {
+          // Both answers go together (R3-2): the re-embedding confirmed before, and every key already to replace.
+          const again = { ...extra, ...(saved.confirmFor ? { confirmReembed: true, confirmFor: saved.confirmFor } : {}), overwriteRefs: [...new Set([...(saved.overwriteRefs ?? []), saved.ref])] }
           return [
             h(ResultLine, { key: 'ref-exists', ok: false, text: template(t('wzRefExists'), { ref: saved.ref ?? '' }) }),
-            h('div', { key: 'ref-replace', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => saveNow({ ...extra, overwriteRefs: [saved.ref] }) }, template(t('wzRefReplace'), { ref: saved.ref ?? '' }))),
+            h('div', { key: 'ref-replace', className: 'mem0-wz-row' }, h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => saveNow(again) }, template(t('wzRefReplace'), { ref: saved.ref ?? '' }))),
           ]
         }
         if (saved.step === 'credentials') return [h(ResultLine, { key: 'cred', ok: false, text: template(t(saved.reason === 'no-service' || saved.reason === 'read-only' ? 'wzCredNoService' : 'wzFailed'), { ref: saved.ref ?? '', error: saved.error ?? '' }) })]
@@ -8183,9 +8219,10 @@ window.__ModuleLoader__.load({
         body.push(...selfTestLines(result))
         body.push(h('div', { key: 'actions', className: 'mem0-wz-row' },
           h('button', { type: 'button', className: 'mem0-secondary', disabled: Boolean(busy), onClick: () => void runSelfTest() }, busy === 'selfTest' ? t('wzTesting') : t('wzRunSelfTest')),
-          h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy) || !result?.ok, onClick: () => saveNow({ confirmReembed: true }) }, busy === 'save' ? t('wzSaving') : template(t('wzSaveMigrate'), { count })),
+          // The click is the confirmation, of what the self-test named (R3-2): no second question.
+          h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(busy) || !result?.ok, onClick: () => saveNow({ confirmReembed: true, ...(result?.confirmFor ? { confirmFor: result.confirmFor } : {}) }) }, busy === 'save' ? t('wzSaving') : template(t('wzSaveMigrate'), { count })),
         ))
-        if (saved && !saved.ok) body.push(...savedErrorLines(saved, { confirmReembed: true }))
+        if (saved && !saved.ok) body.push(...savedErrorLines(saved, { confirmReembed: true, ...(result?.confirmFor ? { confirmFor: result.confirmFor } : {}) }))
         body.push(h(WizardDetails, {
           key: 'details',
           label: t('wzDetails'),
@@ -8373,7 +8410,7 @@ window.__ModuleLoader__.load({
               return
             }
             // The save backs the store up first, then recomputes (one job); `confirmFor` names what was confirmed.
-            void saveNow({ confirmReembed: true, confirmFor: ask.preflight?.confirmFor })
+            void saveNow({ ...(ask.extra ?? {}), confirmReembed: true, confirmFor: ask.preflight?.confirmFor })
           },
           onCancelJob: () => {},
           onRetry: closeReembedAsk,

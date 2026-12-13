@@ -423,3 +423,21 @@ test('LOW-1: pruning an undone run keeps the undo log of an earlier run that sti
   assert.equal(store.revertKindRun('A').reverted, 1)
   assert.deepEqual(kindRow(store, 'a'), { kind: null, kind_source: null })
 })
+
+test('L5: a run waiting on its model keeps its heartbeat, so another instance does not take it for dead', async (t) => {
+  const { first, second, clock } = twoInstances(t)
+  first.insert([record('a')])
+  const answer = deferredValue()
+  const classifier = { info: { source: 'slate-decision', label: 'slow' }, classify: () => answer.promise }
+  const backfill = new KindBackfill({ getStore: () => first, getClassifier: async () => classifier, getUserId: () => USER, logger: quiet, now: () => new Date(clock.now), heartbeatMs: 10 })
+  assert.equal(backfill.start().started, true)
+  const runId = backfill.status().running?.runId ?? backfill.active.runId
+  // The model takes 30 minutes; the run is alive and says so meanwhile.
+  for (let minute = 0; minute < 30; minute += 1) {
+    clock.now += 60_000
+    await new Promise((resolve) => setTimeout(resolve, 15))
+  }
+  assert.equal(second.revertKindRun(runId, { userId: USER }).running, true, 'heard from while it waited')
+  answer.resolve({ results: [{ kind: 'fact' }], usage: null, via: 'test' })
+  assert.equal((await backfill.wait()).state, 'done')
+})
