@@ -321,3 +321,40 @@ test('page text: "from Magpie" labels, the one-sentence switch hint and the in-u
   assert.match(client.zh.kmMagpieManualOption, /手填名称/)
   assert.equal(client.kindModelLine(t('zh'), { source: 'magpie-decision', label: 'my-decider' }), '当前使用：my-decider（Magpie 决策模型）'.replace('（', '（'))
 })
+
+test('S1: the probe and the /systemone request refuse redirects (no memory text or key leaves this machine through one)', async () => {
+  const seen = []
+  const fetchImpl = async (url, init = {}) => {
+    seen.push({ url: String(url), redirect: init.redirect })
+    if (String(url).endsWith('/models')) return new Response(JSON.stringify({ data: [decisionRow('decider-1')] }), { status: 200 })
+    return new Response(JSON.stringify({ answers: { kind_1: { type: 'choice', choice: 'decision', confidence: 0.9 } } }), { status: 200 })
+  }
+  const magpie = await probeMagpie({ candidates: [{ baseUrl: BASE, resolveKey: async () => FAKE_KEY }], fetchImpl })
+  const classifier = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('decider-1') }, magpie, fetchImpl, logger: quiet })
+  await classifier.classify([{ id: 'a', text: 'We chose pnpm' }])
+  assert.deepEqual(seen.map((item) => [item.url.split('/').pop(), item.redirect]), [['models', 'error'], ['systemone', 'error']])
+})
+
+test('S2: an error detail is redacted before it is cut, so no part of a key crossing the cut is left', async () => {
+  const padding = 'x'.repeat(190)
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('/models')) return new Response(JSON.stringify({ data: [decisionRow('decider-1')] }), { status: 200 })
+    return new Response(JSON.stringify({ error: { message: `${padding} ${FAKE_KEY} sk-other-secret-value-0123456789` } }), { status: 500 })
+  }
+  const magpie = await probeMagpie({ candidates: [{ baseUrl: BASE, resolveKey: async () => FAKE_KEY }], fetchImpl })
+  const classifier = await createKindClassifier({ config: { kindModelMode: 'model', kindModelSelection: magpieSelection('decider-1') }, magpie, fetchImpl, logger: quiet })
+  const error = await classifier.classify([{ id: 'a', text: 'x' }]).then(() => null, (cause) => cause)
+  assert.ok(error)
+  assert.ok(!error.message.includes('sk-test-magpie'), error.message)
+  assert.ok(!/sk-test|0123456789abcdef/.test(error.message), 'no fragment of the key')
+})
+
+test('S2: a custom endpoint\'s key is taken out of its error by value (not only Slate\'s)', async () => {
+  const key = 'plainkeywithoutprefix0123456789'
+  const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (ref === 'KIND_TEST_KEY' ? { value: key, source: 'file' } : undefined) } : undefined) }
+  const fetchImpl = async () => new Response(`denied for ${key}`, { status: 401 })
+  const classifier = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'KIND_TEST_KEY' }, ctx, fetchImpl, logger: quiet })
+  const error = await classifier.classify([{ id: 'a', text: 'x' }]).then(() => null, (cause) => cause)
+  assert.ok(error)
+  assert.ok(!error.message.includes(key), error.message)
+})

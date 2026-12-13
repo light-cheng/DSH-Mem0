@@ -11,7 +11,7 @@ import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
 import { SLATE_SELECTION, createKindClassifier, decisionModelOptions, inspectKindModel, KindModelUnavailableError } from '../lib/kind-classifier.js'
-import { interpretSlateKey, readSlateDecision, resolveSlateDecisionKey } from '../lib/slate-decision.js'
+import { interpretSlateKey, readSlateDecision, resolveSlateDecision, resolveSlateDecisionKey } from '../lib/slate-decision.js'
 import { kindState } from '../lib/kind-routes.js'
 
 const FAKE_KEY = 'sk-test-slate-key-0123456789abcdef'
@@ -189,7 +189,7 @@ test('calling Slate\'s endpoint: its address and model, the key read for this ca
     config,
     services: services([{ id: 'plain-chat' }]),
     slate: readSlateDecision({ profileDir: dir, env: {} }),
-    resolveSlateKey: () => resolveSlateDecisionKey({ profileDir: dir, env: {} }),
+    resolveSlate: () => resolveSlateDecision({ profileDir: dir, env: {} }),
     fetchImpl: fakeFetch(calls),
     logger: quiet,
   })
@@ -229,7 +229,7 @@ test('the key does not leak: not in an error from the endpoint, not in a log lin
     config: slateConfig,
     services: null,
     slate: readSlateDecision({ profileDir: dir, env: {} }),
-    resolveSlateKey: () => resolveSlateDecisionKey({ profileDir: dir, env: {}, logger }),
+    resolveSlate: () => resolveSlateDecision({ profileDir: dir, env: {}, logger }),
     fetchImpl: fakeFetch(calls, { fail: FAKE_KEY }),
     logger,
   })
@@ -281,4 +281,34 @@ test('page text: the group and its labels in both languages, the "in use" line a
   assert.equal(client.kindModelLine(t('en'), { source: 'slate-custom', label: 'my-judge' }), 'In use: Slate decision model: my-judge')
   assert.equal(client.decisionOptionLabel(t('zh'), { source: 'slate', model: 'my-judge', value: SLATE_SELECTION }), 'my-judge · 来自 Slate')
   assert.equal(client.decisionOptionLabel(t('en'), { source: 'dsh', provider: 'p', model: 'jev-1', name: 'jev-1' }), 'p / jev-1 · from DSH')
+})
+
+test('K2: Slate pointed at another endpoint (or model) during a run: the next batch stops, the new key never goes to the old address', async (t) => {
+  const { dir, write } = profile(t, slateYaml(customConfig()))
+  const calls = []
+  const classifier = await createKindClassifier({
+    config: slateConfig,
+    services: null,
+    slate: readSlateDecision({ profileDir: dir, env: {} }),
+    resolveSlate: () => resolveSlateDecision({ profileDir: dir, env: {} }),
+    fetchImpl: fakeFetch(calls),
+    logger: quiet,
+  })
+  await classifier.classify([{ id: 'a', text: 'We chose pnpm' }])
+  assert.equal(calls.length, 1)
+  write(slateYaml(['learnModelMode: custom', 'learnDecisionBaseUrl: https://new-decider.example.test/v1', 'learnDecisionModel: my-judge', 'learnDecisionApiKey: sk-new-endpoint-key-0123']))
+  await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => error instanceof KindModelUnavailableError && /changed during the run/.test(error.message) && !error.message.includes('sk-new'))
+  write(slateYaml(['learnModelMode: custom', 'learnDecisionBaseUrl: https://decider.example.test/v1', 'learnDecisionModel: other-judge', 'learnDecisionApiKey: sk-new-endpoint-key-0123']))
+  await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), /changed during the run/)
+  assert.equal(calls.length, 1, 'no request after the change')
+  assert.ok(!calls.some((call) => call.auth.includes('sk-new')), 'the new key went nowhere')
+})
+
+test('S12: a variable-name key is read from DSH credentials before the environment (as documented)', async (t) => {
+  const named = profile(t, slateYaml(customConfig('MY_DECIDER_KEY')))
+  const ctx = { get: (name) => (name === 'credentials' ? { resolve: async (ref) => (ref === 'MY_DECIDER_KEY' ? { value: 'cred-secret-value', source: 'file' } : undefined) } : undefined) }
+  assert.equal(await resolveSlateDecisionKey({ profileDir: named.dir, ctx, env: { MY_DECIDER_KEY: 'env-secret-value' } }), 'cred-secret-value')
+  assert.equal(await resolveSlateDecisionKey({ profileDir: named.dir, env: { MY_DECIDER_KEY: 'env-secret-value' } }), 'env-secret-value')
+  assert.equal(await resolveSlateDecisionKey({ profileDir: named.dir, env: {} }), 'MY_DECIDER_KEY', 'a bare name found nowhere is the key itself, as Slate reads it')
+  assert.deepEqual(await resolveSlateDecision({ profileDir: named.dir, ctx, env: {} }), { baseUrl: 'https://decider.example.test/v1', model: 'my-judge', key: 'cred-secret-value' })
 })
