@@ -30,7 +30,6 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
 2. **Local OSS store:** on first open it adds a `kind_source` column to `memories` and three run tables (`kind_backfill_runs`, `kind_backfill_log`, `kind_backfill_reverts`). Memories, partitions and settings stay as they are.
 3. **Older memories get a type over time.** **Classify during the check** is on by default: real memory checks (never a preview) file memories that have no type. **Maintenance › Memory types › Classify now** does it at once. Each run copies the store first and can be undone; only the type changes, never the text, vector, id or time.
-4. **If classification says it is on hold:** a type-model key saved before keys were tied to their address (for example with a test build of the type model card), or changed outside the card, is not sent anywhere. Classification and the check's fill pause, and both the **Type model** card (Settings) and the **Memory types** card (Maintenance) show an orange notice. Type the same key again in the **Type model** card and press **Save key**; classification resumes.
 
 #### What changes for you
 
@@ -610,7 +609,6 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
 2. **本地 OSS 记忆库：** 首次打开时给 `memories` 加一列 `kind_source`，并新建三张运行记录表（`kind_backfill_runs`、`kind_backfill_log`、`kind_backfill_reverts`）。记忆、分区和设置都不变。
 3. **旧记忆会陆续补上类型。** 「巡检时顺便补分类」默认打开：正式巡检（预览不算）会给没有类型的记忆补上类型；「维护 › 记忆类型 › 立即补分类」可以马上做。每次运行前先复制一份记忆库，可以撤销；只改类型，不改正文、向量、id 和时间。
-4. **如果分类显示已暂停：** 分类 key 是在 key 与地址绑定之前存的（比如用分类模型卡片的测试版存的），或在卡片以外改过，就不会被发出。分类和巡检补分类会暂停，「设置」里的「分类模型」卡片和「维护」里的「记忆类型」卡片都会出现橙色提示。在「分类模型」卡片里重新输入原来的 key，点「保存 key」，分类就恢复了。
 
 #### 有什么变化
 
