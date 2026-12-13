@@ -1094,6 +1094,8 @@ window.__ModuleLoader__.load({
       kmInUse: 'In use: {name} ({source})',
       kmInUseRules: 'In use: keyword rules (no model available)',
       kmInUseNone: 'In use: none. The chosen model cannot be used, so memories are not classified and no other model is asked',
+      kmInUseKeyHold: 'In use: none. The type model key must be saved again first, so memories are not classified and no other model is asked',
+      kmKeyMigrate: 'Save the key again: the key under {name} was stored by an earlier version (or changed outside this card) and is not tied to {address} yet. Type it here and press Save key; until then nothing is classified and no other model is asked.',
       kmInUseSlate: 'In use: Slate decision model: {name}',
       kmGroupDecision: 'Decision models',
       kmGroupChat: 'Chat models',
@@ -1130,6 +1132,7 @@ window.__ModuleLoader__.load({
       wzKeyLiteralKept: 'The key written in the settings file is kept (type one to replace it).',
       kmKeyFailed: 'Could not save the key',
       kmKeySavedPending: 'Key saved for this address. It is used once you save the settings; until then the saved address is sent no key.',
+      kmKeySavedPendingOther: 'Key saved under {name} for this address. It is used once you save the settings with this address and name; until then the settings in force keep their own key.',
       kmKeySavedForAddress: 'Key saved for {address} (the address was changed meanwhile; save the key again for the new one).',
       kmKeyNotForAddress: 'No key is sent: the key under {name} was not saved for this address here. Type it and press Save key.',
       kmKeyInUse: '{name} holds the key of another part of Mem0 (embedding, extraction, reranking or Platform). Pick another name.',
@@ -1162,6 +1165,8 @@ window.__ModuleLoader__.load({
       kbCancelled: 'Cancelled: {changed} filed so far.',
       kbFailed: 'Stopped: {error} ({changed} filed so far.)',
       kbStale: 'Stopped without finishing: no word from this run for over 10 minutes (Mem0 was closed or crashed). {changed} filed; they can be undone.',
+      kbStaleNone: 'Stopped without finishing: no word from this run for over 10 minutes (Mem0 was closed or crashed). Nothing was filed.',
+      kbKeyMigrate: 'Classification is on hold: the type model key must be saved again. In Settings › Type model, type the key and press Save key.',
       kbCancelFailed: 'Could not stop the run',
       kbRevert: 'Undo this run',
       kbReverting: 'Undoing…',
@@ -2368,6 +2373,8 @@ window.__ModuleLoader__.load({
       kmInUse: '当前使用：{name}（{source}）',
       kmInUseRules: '当前使用：关键词规则（没有可用的模型）',
       kmInUseNone: '当前使用：无。选定的模型用不了，所以不做分类，也不会改问别的模型',
+      kmInUseKeyHold: '当前使用：无。要先重新保存一次分类 key，在那之前不做分类，也不会改问别的模型',
+      kmKeyMigrate: '需要重新保存一次 key：{name} 里的 key 是旧版本存的（或在这张卡片以外改过），还没和 {address} 绑定。请在这里输入 key 后点「保存 key」；在那之前不做分类，也不会改问别的模型。',
       kmInUseSlate: '当前使用：Slate 决策模型：{name}',
       kmGroupDecision: '决策模型',
       kmGroupChat: '对话模型',
@@ -2404,6 +2411,7 @@ window.__ModuleLoader__.load({
       wzKeyLiteralKept: '沿用设置文件里写着的密钥（输入新的就替换）。',
       kmKeyFailed: '没能保存 key',
       kmKeySavedPending: 'Key 已和这个地址一起保存。保存设置后才会启用；在那之前，已保存的地址不会收到任何 key。',
+      kmKeySavedPendingOther: 'Key 已和这个地址一起保存在 {name} 下。保存了带这个地址和名称的设置后才会启用；在那之前，正在用的设置照旧用它自己的 key。',
       kmKeySavedForAddress: 'Key 已保存，对应地址 {address}（保存期间改了地址；要用新地址请再保存一次 key）。',
       kmKeyNotForAddress: '现在不会发送 key：{name} 里的 key 不是在这里为这个地址保存的。请输入 key 后点「保存 key」。',
       kmKeyInUse: '{name} 存的是 Mem0 其他部分（向量、抽取、重排或 Platform）的 key，请换个名字。',
@@ -2436,6 +2444,8 @@ window.__ModuleLoader__.load({
       kbCancelled: '已取消：已归类 {changed} 条。',
       kbFailed: '已停止：{error}（已归类 {changed} 条）',
       kbStale: '没有正常结束：这次运行已超过 10 分钟没有动静（Mem0 被关闭或崩溃）。已归类 {changed} 条，可以撤回。',
+      kbStaleNone: '没有正常结束：这次运行已超过 10 分钟没有动静（Mem0 被关闭或崩溃）。没有归类任何记忆。',
+      kbKeyMigrate: '分类已暂停：分类 key 需要重新保存一次。请到「设置 › 分类模型」输入 key 后点「保存 key」。',
       kbCancelFailed: '没能停止这次运行',
       kbRevert: '撤回这次补分类',
       kbReverting: '正在撤回…',
@@ -10902,6 +10912,8 @@ window.__ModuleLoader__.load({
       if (!info) return ''
       if (info.source === 'rules') return t('kmInUseRules')
       // R3-4: the chosen model cannot be used; nothing is classified, no other model takes over.
+      // A1: the kind key must be saved again first; not "the model cannot be used".
+      if (info.source === 'unavailable' && info.note === 'key-migration') return t('kmInUseKeyHold')
       if (info.source === 'unavailable') return t('kmInUseNone')
       if (info.source === 'slate-custom') return template(t('kmInUseSlate'), { name: info.label || '—' })
       const source = { 'slate-decision': 'kmSrcDecision', 'magpie-decision': 'kmSrcMagpie', extraction: 'kmSrcExtraction', dsh: 'kmSrcDsh', selected: 'kmSrcSelected', custom: 'kmSrcCustom' }[info.source]
@@ -11002,7 +11014,8 @@ window.__ModuleLoader__.load({
             setKeyState({ phase: 'idle', key: '', detail: '' })
           } else {
             if (draft.kindApiKeyRef !== submittedRef) setField('kindApiKeyRef', submittedRef)
-            setKeyState({ phase: 'ok', key: outcome.pending ? 'kmKeySavedPending' : 'kmKeySaved', detail: '' })
+            // Under another name than the one in force: that one keeps its own key meanwhile.
+            setKeyState({ phase: 'ok', key: outcome.pending ? (outcome.otherRef ? 'kmKeySavedPendingOther' : 'kmKeySavedPending') : 'kmKeySaved', detail: '', vars: { name: submittedRef } })
           }
           // "In use" may change now that the endpoint has its key.
           void kind.reload()
@@ -11024,6 +11037,28 @@ window.__ModuleLoader__.load({
       const selectionListed = !selection || manualMagpie || models.some((model) => model.value === selection) || listedDecision
       const magpieState = kind.data?.magpie?.state
       const unsaved = kindModelUnsaved(draft, saved)
+      // A1: the key under the kind name must be saved again (stored before keys were tied to addresses); classification
+      // waits meanwhile, Auto included. The card says so and offers the key box in every mode.
+      const keyMigration = info?.note === 'key-migration' && !unsaved
+      const keyBox = () =>
+        h('input', {
+          className: 'mem0-input',
+          type: 'password',
+          autoComplete: 'off',
+          value: keyValue,
+          onChange: (event) => {
+            setKeyValue(event.target.value)
+            // "Saved" or "failed" was about the key sent before: another key typed clears it.
+            if (event.target.value) dropKeyMessage()
+          },
+        })
+      const keyActions = () =>
+        h(
+          'div',
+          { className: 'mem0-actions' },
+          h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving', onClick: () => void saveKey() }, t('kmKeySave')),
+          keyText ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved', 'data-testid': 'kind-key-state' }, keyText) : null,
+        )
       return h(
         Card,
         { id: 'mem0-kind-model', title: t('kmTitle'), hint: t('kmHint') },
@@ -11102,35 +11137,20 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'mem0-grid' },
               settingControls({ t, names: ['kindBaseUrl', 'kindModel'], draft: { ...draft, backend: 'oss' }, setField }),
-              h(
-                Field,
-                { label: t('kmCustomKey'), hint: t('kmCustomKeyHint') },
-                h('input', {
-                  className: 'mem0-input',
-                  type: 'password',
-                  autoComplete: 'off',
-                  value: keyValue,
-                  onChange: (event) => {
-                    setKeyValue(event.target.value)
-                    // "Saved" or "failed" was about the key sent before: another key typed clears it.
-                    if (event.target.value) dropKeyMessage()
-                  },
-                }),
-              ),
+              h(Field, { label: t('kmCustomKey'), hint: t('kmCustomKeyHint') }, keyBox()),
               settingControls({ t, names: ['kindApiKeyRef'], draft: { ...draft, backend: 'oss' }, setField }),
             )
           : null,
-        mode === 'custom'
-          ? h(
-              'div',
-              { className: 'mem0-actions' },
-              h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: !keyValue.trim() || keyState.phase === 'saving', onClick: () => void saveKey() }, t('kmKeySave')),
-              keyText ? h('span', { className: keyState.phase === 'error' ? 'mem0-error' : 'mem0-saved', 'data-testid': 'kind-key-state' }, keyText) : null,
-            )
+        mode === 'custom' ? keyActions() : null,
+        keyMigration
+          ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'note', 'data-testid': 'kind-key-migrate' }, template(t('kmKeyMigrate'), { name: info.custom?.apiKeyRef || refName, address: info.custom?.baseUrl || addressNow }))
           : null,
+        // Outside "custom" the key box is shown only to save the key again (A1), for the address in force.
+        keyMigration && mode !== 'custom' ? h(Field, { label: t('kmCustomKey') }, keyBox()) : null,
+        keyMigration && mode !== 'custom' ? keyActions() : null,
         // The settings in force read no key: the one under the name was saved for another address, changed outside
         // the card, or never saved here (R3-1: a key goes only with the address it was saved for).
-        mode === 'custom' && !unsaved && ['other-endpoint', 'changed', 'unbound'].includes(info?.custom?.keyState)
+        mode === 'custom' && !unsaved && !keyMigration && ['other-endpoint', 'changed', 'unbound'].includes(info?.custom?.keyState)
           ? h('p', { className: 'mem0-hint', role: 'note', 'data-testid': 'kind-key-unbound' }, template(t('kmKeyNotForAddress'), { name: info.custom.apiKeyRef || refName }))
           : null,
         info
@@ -11300,6 +11320,8 @@ window.__ModuleLoader__.load({
             : h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-recheck', disabled: busy !== '' || recheckable === 0, onClick: () => setConfirmRecheck(true) }, t('kbRecheck')))
           : null,
         data?.info ? h('p', { className: 'mem0-hint' }, template(t('kbModel'), { name: kindModelLine(t, data.info).replace(/^[^:：]*[:：]\s*/, '') })) : null,
+        // A1: runs (and the patrol's) wait until the type model key is saved again in the type card.
+        data?.info?.note === 'key-migration' ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'status', 'data-testid': 'kind-key-migrate' }, t('kbKeyMigrate')) : null,
         running
           ? h(
               'div',

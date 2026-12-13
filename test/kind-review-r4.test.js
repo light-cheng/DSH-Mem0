@@ -101,15 +101,18 @@ test('R3-1: the old key never goes to a new address saved without its key', asyn
 test('R3-1: a key changed outside the card, or one never saved through it, is not sent', async () => {
   const { ctx, stored } = credentials({ DSH_MEM0_KIND_API_KEY: 'typed-in-dsh-0003' })
   const store = metaStore()
+  // Since A1 (#106 round 5) the endpoint is not asked without its key either: the run waits for the key to be saved again.
   const unbound = await sentBy(customConfig(A), ctx, store)
-  assert.deepEqual(unbound.sent, [['https://a.example.test', null]])
+  assert.deepEqual(unbound.sent, [])
   assert.equal(unbound.info.custom.keyState, 'unbound')
+  assert.equal(unbound.info.note, 'key-migration')
   const runtime = { client: { kindStore: () => store }, config: customConfig(A), logger: quiet }
   assert.equal((await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: 'key-for-a-0001', baseUrl: A })).body.ok, true)
   stored.set('DSH_MEM0_KIND_API_KEY', 'swapped-in-dsh-0004')
   const changed = await sentBy(customConfig(A), ctx, store)
-  assert.deepEqual(changed.sent, [['https://a.example.test', null]])
+  assert.deepEqual(changed.sent, [])
   assert.equal(changed.info.custom.keyState, 'changed')
+  assert.equal(changed.info.note, 'key-migration')
 })
 
 test('R3-1: a key needs the address it is for, a usable one', async () => {

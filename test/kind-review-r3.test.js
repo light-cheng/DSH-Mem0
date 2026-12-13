@@ -17,7 +17,7 @@ import { KindBackfill } from '../lib/kind-backfill.js'
 import { handleKindAction } from '../lib/kind-routes.js'
 import { createKindClassifier, detectDecisionModels, refreshRegisteredModels } from '../lib/kind-classifier.js'
 import { magpieSelection, probeMagpie } from '../lib/magpie-decision.js'
-import { metaStore } from './fixtures/kind-key.mjs'
+import { boundKeyStore, metaStore } from './fixtures/kind-key.mjs'
 
 const USER = 'dsh-mem0-review-r3-test-user'
 const OTHER = 'dsh-mem0-review-r3-other-user'
@@ -109,7 +109,9 @@ test('M3: the custom, Slate and extraction classifiers never follow a redirect w
     return new Response(JSON.stringify({ choices: [{ message: { content: '{"items":[{"id":"m1","kind":"fact","confidence":0.9}]}' } }] }), { status: 200 })
   }
   const { ctx } = credentials({ KIND_TEST_KEY: 'kind-secret-0123456789' })
-  const custom = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'KIND_TEST_KEY' }, ctx, fetchImpl, logger: quiet })
+  // The key saved in the type card for this address (a key never saved there holds the run instead, A1).
+  const keyStore = boundKeyStore('KIND_TEST_KEY', 'https://kind.example.test/v1', 'kind-secret-0123456789')
+  const custom = await createKindClassifier({ config: { kindModelMode: 'custom', kindBaseUrl: 'https://kind.example.test/v1', kindModel: 'm', kindApiKeyRef: 'KIND_TEST_KEY' }, ctx, keyStore, fetchImpl, logger: quiet })
   await custom.classify([{ id: 'a', text: 'x' }])
   const slate = await createKindClassifier({
     config: { kindModelMode: 'model', kindModelSelection: 'slate-decision' },
