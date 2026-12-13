@@ -7573,7 +7573,12 @@ window.__ModuleLoader__.load({
                 key: `${component}-literal`,
                 label: t('wzLiteral'),
                 checked: draft.useLiteralKey?.[component] === true,
-                onChange: (checked) => setDraft((current) => ({ ...current, useLiteralKey: { ...current.useLiteralKey, [component]: checked } })),
+                onChange: (checked) => {
+                  setDraft((current) => ({ ...current, useLiteralKey: { ...current.useLiteralKey, [component]: checked } }))
+                  // Another key for the endpoint: tests and the key marker about the old one go.
+                  if (component === 'embedder') clearEmbedderResults()
+                  record('save', null)
+                },
               })
             : null,
         ]
@@ -8028,7 +8033,8 @@ window.__ModuleLoader__.load({
           outcome = job?.state === 'done' ? job.result : { ok: false, step: job?.error?.step ?? 'reembed', code: job?.error?.code ?? null, error: job?.error?.message ?? '' }
         }
         const edited = editedSince()
-        if (!edited) record('save', outcome)
+        // Edited meanwhile: no result for the new draft, and no job state (it would read as a failed save) either.
+        record('save', edited ? null : outcome)
         if (outcome?.ok) {
           // Only the keys that were saved are cleared; one typed meanwhile stays.
           setKeys((current) => ({ embedder: current.embedder === sentKeys.embedder ? '' : current.embedder, llm: current.llm === sentKeys.llm ? '' : current.llm }))

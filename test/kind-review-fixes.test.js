@@ -704,3 +704,62 @@ test('R1 T: a row the run wrote and the user then set to "None" by hand keeps th
   assert.deepEqual([row(store, 'a').kind, row(store, 'a').kind_source], [null, 'manual'], 'the user\'s None stays')
   assert.deepEqual([row(store, 'b').kind, row(store, 'b').kind_source], [null, null], 'the other row is undone')
 })
+
+// ---------------------------------------------------------------- review round 2
+
+test('R2 K1: an old run undone before the upgrade (global mark) stays undone for every user', (t) => {
+  const { store } = tempStore(t)
+  store.insert([record('mine', USER)])
+  store.startKindRun({ runId: 'legacy' })
+  store.applyKindBatch('legacy', [{ id: 'mine', kind: 'fact', source: 'model' }])
+  store.finishKindRun('legacy', { state: 'done', changed: 1 })
+  store.revertKindRun('legacy') // the 0.6.1 way: no user, a global mark
+  assert.ok(store.kindRuns(5, { userId: USER })[0].revertedAt, 'listed as undone')
+  assert.equal(store.revertKindRun('legacy', { userId: USER }).alreadyReverted, true)
+})
+
+test('R2: runs are listed in the order they were recorded, not by the clock', (t) => {
+  let clock = Date.UTC(2026, 5, 1)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-order-'))
+  const store = new SqliteStore({ filePath: path.join(dir, 'memory.sqlite'), now: () => new Date(clock) }).open()
+  t.after(() => {
+    store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  store.startKindRun({ runId: 'first', userId: USER })
+  clock -= 3_600_000
+  store.startKindRun({ runId: 'second', userId: USER })
+  assert.deepEqual(store.kindRuns(5, { userId: USER }).map((item) => item.runId), ['second', 'first'])
+})
+
+test('R2: old runs without a user are pruned as a group of their own', (t) => {
+  const { store } = tempStore(t)
+  // Written by 0.6.1 (no user, no pruning by group): more than are kept.
+  const insert = store.db.prepare("INSERT INTO kind_backfill_runs(run_id, started_at, state) VALUES (?, '2026-01-01', 'done')")
+  for (let index = 0; index < KIND_RUNS_KEPT + 3; index += 1) insert.run(`old-${index}`)
+  store.startKindRun({ runId: 'mine', userId: USER })
+  assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM kind_backfill_runs WHERE user_id IS NULL').get().n, KIND_RUNS_KEPT)
+  assert.ok(store.kindRun('mine'))
+})
+
+test('R2 S13: a kind key the credential service answers from the environment is not used', async () => {
+  const ctx = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'from-env', source: 'env' }) } : undefined) }
+  const candidates = magpieCandidates({ config: { kindBaseUrl: 'http://127.0.0.1:51878/v1', kindApiKeyRef: 'MY_KIND_KEY' }, ctx, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
+  assert.equal(await candidates[0].resolveKey(), '')
+  const fileCtx = { get: (name) => (name === 'credentials' ? { resolve: async () => ({ value: 'from-file', source: 'file' }) } : undefined) }
+  const stored = magpieCandidates({ config: { kindBaseUrl: 'http://127.0.0.1:51878/v1', kindApiKeyRef: 'MY_KIND_KEY' }, ctx: fileCtx, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
+  assert.equal(await stored[0].resolveKey(), 'from-file')
+})
+
+test('R2 S12: a key with a value is tried before no key, so an open /models does not pick "no key"', async () => {
+  const base = 'http://127.0.0.1:51879/v1'
+  const candidates = magpieCandidates({ embedder: { provider: 'openai', baseUrl: base, apiKey: '' }, extraction: { provider: 'openai', baseUrl: base, apiKey: 'good' }, env: { DSH_MEM0_NO_DEFAULT_MAGPIE: '1' } })
+  const seen = []
+  const fetchImpl = async (url, init) => {
+    seen.push(new Headers(init.headers).get('authorization'))
+    return new Response(JSON.stringify({ object: 'list', data: [{ id: 'judge', object: 'model', kind: 'decision' }] }), { status: 200 })
+  }
+  const found = await probeMagpie({ candidates, fetchImpl })
+  assert.deepEqual(seen, ['Bearer good'])
+  assert.equal(await found.resolveKey(), 'good')
+})

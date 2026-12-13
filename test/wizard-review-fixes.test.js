@@ -129,6 +129,39 @@ test('R1 U9: a key kept in the settings file is named as kept only for the same 
   assert.equal(api.sameLiteralAddress('', ''), false)
 })
 
+test('R2 U1: a save job that ends after an edit leaves no job state behind (it would read as a failed save)', async () => {
+  const job = deferred()
+  const ui = mountWizard({ actions: { testEmbedder: mismatch, selfTest: { ok: true, steps: [] }, save: { ok: true, job: { id: 'j1' } } } })
+  const base = server.handle
+  server.handle = async (url, init) => (url.includes('job=') ? job.promise : base(url, init))
+  await settle(ui.root)
+  ui.type('old-embed', 'new-embed')
+  await ui.click('wzTest')
+  await ui.click('SAVEMIGRATE')
+  await ui.click('SAVEMIGRATE')
+  await ui.click('1. wzStepEmbedder')
+  ui.keyInput().props.onChange({ target: { value: 'sk-sample-typed-later' } })
+  ui.root.flush()
+  job.resolve({ job: { id: 'j1', state: 'done', result: { ok: true, reembedded: 5 } } })
+  await settle(ui.root, 1500, 12)
+  await ui.click('wzTest')
+  await ui.click('SAVEMIGRATE')
+  assert.ok(ui.button('SAVEMIGRATE'), 'the save is offered again, not a stale job line')
+  assert.doesNotMatch(ui.text(), /MIGRATED|wzFailed/)
+})
+
+test('R2 U3: switching "keep the key in the file" drops the key marker of the previous test', async () => {
+  const state = setupState({ current: { embedder: { provider: 'openai', baseUrl: 'https://api.example.test/v1', model: 'old-embed', dims: 1536, literalKey: true }, llm: { provider: 'dsh' }, storePath: '' }, credentials: { embedder: { configured: false } } })
+  const ui = mountWizard({ state, actions: { testEmbedder: { ok: false, advice: { en: { kind: 'auth' } } } } })
+  await settle(ui.root)
+  await ui.click('wzTest')
+  assert.match(ui.keyInput().props.className, /attn/)
+  const row = findAll(ui.root.tree(), (node) => node.props.className === 'mem0-toggle-row' && textOf(node).includes('wzLiteral'))[0]
+  findAll(row, (node) => node.type === 'button')[0].props.onClick()
+  ui.root.flush()
+  assert.doesNotMatch(ui.keyInput().props.className ?? '', /attn/)
+})
+
 // ---------------------------------------------------------------- U3
 
 test('U3 (T): DSH\'s draft banner goes with a key edit; the key marker goes with an address change', async () => {
