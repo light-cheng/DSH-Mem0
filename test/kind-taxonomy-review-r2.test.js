@@ -365,8 +365,12 @@ test('MEDIUM-9: dismissKindSuggestion rejects non-pending rows; kind_suggestions
 
   // Idempotent migration on an older DB missing kind_suggestions.user_id keeps SCHEMA_VERSION = 2
   const oldDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-r2-mig-'))
-  t.after(() => fs.rmSync(oldDir, { recursive: true, force: true }))
   const oldPath = path.join(oldDir, 'legacy.sqlite')
+  let reopened = null
+  t.after(() => {
+    reopened?.close()
+    fs.rmSync(oldDir, { recursive: true, force: true })
+  })
   const seedLegacy = new SqliteStore({ filePath: oldPath }).open()
   seedLegacy.close()
   const rawDb = new DatabaseSync(oldPath)
@@ -376,8 +380,7 @@ test('MEDIUM-9: dismissKindSuggestion rejects non-pending rows; kind_suggestions
     member_ids TEXT NOT NULL, centroid BLOB NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, decided_at TEXT
   )`)
   rawDb.close()
-  const reopened = new SqliteStore({ filePath: oldPath }).open()
-  t.after(() => reopened.close())
+  reopened = new SqliteStore({ filePath: oldPath }).open()
   assert.equal(SCHEMA_VERSION, 2)
   const cols = reopened.db.prepare('PRAGMA table_info(kind_suggestions)').all().map((c) => c.name)
   assert.ok(cols.includes('user_id'), 'user_id column added idempotently on open')
