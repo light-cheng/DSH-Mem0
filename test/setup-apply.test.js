@@ -1084,7 +1084,7 @@ test('REEMBED_REQUIRED: nothing is changed, the tested embedder is kept as a pen
   const kept = fs.readFileSync(path.join(dir, SETUP_APPLIED_FILE), 'utf8')
   assert.match(kept, /"pendingEmbedder"/)
   assert.doesNotMatch(kept, /key|secret|token|authorization|apiKeyRef|sk-/i)
-  assert.deepEqual(Object.keys(JSON.parse(kept).pendingEmbedder).sort(), ['at', 'baseUrl', 'memoryCount', 'model', 'provider'])
+  assert.deepEqual(Object.keys(JSON.parse(kept).pendingEmbedder).sort(), ['at', 'baseUrl', 'id', 'memoryCount', 'model', 'provider'])
 })
 
 test('a failed self-test keeps nothing; an address with credentials is not kept', async () => {
@@ -1128,7 +1128,8 @@ test('the settings page learns of the pending embedder, preflights it, and Cance
   assert.deepEqual({ from: pre.from, memoryCount: pre.memoryCount, mismatch: pre.mismatch, model: pre.to.model, dims: pre.to.dims }, { from: { model: 'text-embedding-3-small', dims: 1536 }, memoryCount: 1, mismatch: true, model: 'bge-m3', dims: 1024 })
   assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'the preflight writes nothing')
   // Cancel: the page drops it; the settings stay as they were, and it cannot be confirmed any more.
-  assert.deepEqual(await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder' }, { fetchImpl }), { ok: true })
+  // P4 (#107 review): the page names the record it cancels.
+  assert.deepEqual(await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder', id: pre.pendingId }, { fetchImpl }), { ok: true })
   assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before)
   assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
   for (const action of ['pendingEmbedderPreflight', 'confirmPendingEmbedder']) {
@@ -1154,7 +1155,8 @@ test('confirming recomputes the vectors in a job and saves the embedder; the pen
   const { runtime, ossConfigPath, storeFile } = storeOfAnotherModel()
   const { ctx } = await applyNewModel(runtime)
   const fetchImpl = makeMockFetch({ dims: 1024 })
-  const started = await handleSetupAction(ctx, runtime, { action: 'confirmPendingEmbedder' }, { fetchImpl, restart() {} })
+  // The confirmation names the kept embedder (#105 P4).
+  const started = await handleSetupAction(ctx, runtime, { action: 'confirmPendingEmbedder', pendingId: runtime.setupApplied.currentPendingEmbedder().id }, { fetchImpl, restart() {} })
   assert.equal(started.ok, true, JSON.stringify(started))
   assert.ok(started.job?.id, 'the recompute runs as a job (progress, Cancel)')
   let job
@@ -1178,6 +1180,6 @@ test('a manual wizard save also drops a pending embedder', async () => {
   assert.ok(runtime.setupApplied.currentPendingEmbedder())
   runtime.setupApplied.clear()
   assert.ok(runtime.setupApplied.currentPendingEmbedder(), 'clear() is the AI-banner clear: it leaves the pending one')
-  await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder' })
+  await handleSetupAction(ctx, runtime, { action: 'clearPendingEmbedder', id: runtime.setupApplied.currentPendingEmbedder().id })
   assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
 })

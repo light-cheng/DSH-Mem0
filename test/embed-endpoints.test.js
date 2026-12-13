@@ -204,7 +204,7 @@ test('404 without /v1, /v1 answers 400 "has no OpenAI-style API": the address is
   assert.equal(result.failure.status, 400)
 })
 
-test('404 at /v1 too: the first failure, with what was tried; the fallback offers the fix (2a)', async () => {
+test('404 at /v1 too: the first failure, with what was tried; no /v1 is offered again (#104 E1)', async () => {
   const { testEmbedder } = await import('../lib/setup-wizard.js')
   const gw = fakeGateway(() => ({ status: 404, body: {} }))
   const result = await testEmbedder(embedder(GATEWAY, 'text-embedding-3-small'), { fetchImpl: gw.fetchImpl, retryV1: true })
@@ -212,8 +212,9 @@ test('404 at /v1 too: the first failure, with what was tried; the fallback offer
   assert.equal(result.baseUrlFixed, undefined)
   assert.deepEqual(result.triedV1, { url: `${GATEWAY}/v1`, status: 404, reason: 'not_found' })
   assert.equal(result.failure.suggestedBaseUrl, `${GATEWAY}/v1`)
-  assert.equal(result.advice.en.kind, 'missing_v1')
-  assert.equal(result.advice.en.primary.url, `${GATEWAY}/v1`)
+  assert.equal(result.advice.en.kind, 'not_found')
+  assert.equal(result.advice.en.fixUrl, undefined)
+  assert.equal(result.advice.en.primary.action, 'retest')
 })
 
 test('no retry when saving, with /v1 already there, or for other statuses', async () => {

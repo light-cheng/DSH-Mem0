@@ -168,7 +168,7 @@ test('R2 U3: switching "keep the key in the file" drops the key marker of the pr
 
 test('U3 (T): DSH\'s draft banner goes with a key edit; the key marker goes with an address change', async () => {
   const pending = { provider: 'openai', baseUrl: 'https://gateway.example.test/v1', model: 'draft-embed', apiKeyRef: 'DSH_MEM0_EMBEDDER_KEY', wizard: true, tested: true, at: '2026-12-12T10:00:00.000Z' }
-  const ui = mountWizard({ state: setupState({ pendingEmbedderSetup: pending }), actions: { testEmbedder: { ok: false, advice: { en: { kind: 'auth' } } } } })
+  const ui = mountWizard({ state: setupState({ pendingEmbedderDraft: pending }), actions: { testEmbedder: { ok: false, advice: { en: { kind: 'auth' } } } } })
   await settle(ui.root)
   assert.ok(ui.text().includes('wzDshDraftFailed'), 'the draft was loaded and tested')
   assert.match(ui.keyInput().props.className, /attn/, 'a 401 marks the key box')

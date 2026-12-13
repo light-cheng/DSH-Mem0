@@ -757,6 +757,8 @@ window.__ModuleLoader__.load({
       wzDshDraftFailed: 'This is the draft DSH filled in; the test did not pass, see below.',
       reembedPendingNote: 'Tested in a DSH conversation but not applied yet. Click the button to switch to the new model and recompute the vectors; Cancel keeps your current settings.',
       wzErr_PENDING_EMBEDDER_GONE: 'The new embedding model is no longer waiting for confirmation (it was used, cancelled or expired). Ask DSH to switch it again.',
+      wzErr_PENDING_EMBEDDER_CHANGED: 'Another new embedding model was kept while this dialog was open. Close it and open it again to see that one.',
+      wzErr_PENDING_ID_REQUIRED: 'Which waiting embedding model to drop was not said; nothing was dropped. Close the dialog and open it again.',
       wzErr_PENDING_EMBEDDER_INVALID: 'The pending embedding setup can no longer be applied. Ask DSH to switch it again.',
       asstServerButton: 'Let DSH set it up',
       asstServerIntro: 'DSH opens a new conversation in the chosen workspace and sends the setup prompt right away. It asks a few necessary questions, sums up a plan for your approval, and asks before installs, downloads, admin rights or restarts. You enter the LLM key and API key yourself.',
@@ -2036,6 +2038,8 @@ window.__ModuleLoader__.load({
       wzDshDraftFailed: '这是 DSH 填好的草稿，测试没通过，原因见下面。',
       reembedPendingNote: '这是在 DSH 会话里测好、还没生效的新模型。点按钮才会换成新模型并重算向量；取消则保持现有配置不变。',
       wzErr_PENDING_EMBEDDER_GONE: '待确认的新嵌入模型已经不在了（已用过、已取消或已过期）。请让 DSH 重新换一次。',
+      wzErr_PENDING_EMBEDDER_CHANGED: '这个对话框打开后，又暂存了另一个新的嵌入模型。请关掉对话框再打开，看新的那个。',
+      wzErr_PENDING_ID_REQUIRED: '没有指明要丢弃哪个待确认的嵌入模型，所以什么都没丢弃。请关掉对话框再打开。',
       wzErr_PENDING_EMBEDDER_INVALID: '待确认的嵌入配置已经无法应用。请让 DSH 重新换一次。',
       asstServerButton: '让 DSH 帮我搭',
       asstServerIntro: 'DSH 会在你选的工作区新开一个会话，直接发出搭建提示词。会话先问几个必要的问题，汇总成计划请你确认；装软件、下载、要管理员权限或重启的步骤都会先问你。LLM key 和 API Key 由你自己填。',
@@ -6376,9 +6380,12 @@ window.__ModuleLoader__.load({
       const failed = entry === 'failure' && result && result.ok !== true
       const failure = failed ? result.failure : null
       const error = failed ? [failure?.status ? `HTTP ${failure.status}` : '', failure?.detail || result.error || ''].filter(Boolean).join(' · ') : ''
+      // P6: the address without user, password, query or fragment (the route cleans the rest once more).
+      const typed = String(embedder?.baseUrl ?? '').trim()
+      const baseUrl = /^https?:\/\//i.test(typed) ? typed.replace(/[?#].*$/, '').replace(/^(https?:\/\/)[^/@]*@/i, '$1').replace(/\/+$/, '') : ''
       return {
         entry: failed ? 'failure' : 'setup',
-        baseUrl: String(embedder?.baseUrl ?? '').trim(),
+        baseUrl,
         model: String(embedder?.model ?? '').trim(),
         ...(error ? { error } : {}),
         ...(failure?.status ? { status: failure.status } : {}),
@@ -6603,13 +6610,17 @@ window.__ModuleLoader__.load({
       return { embedder, llm, storePath: draft.storePath, storeConfirmed: draft.storeConfirmed === true, useLiteralKey: draft.useLiteralKey }
     }
 
-    /** `provider|host` of a server, as lib/setup-routes.js compares them. */
+    /** `provider|origin` of a server (scheme, host and port, a default port left out), as lib/setup-routes.js serverOf compares them. */
     function wizardServer(component, block) {
       const provider = component === 'llm' ? 'openai' : String(block?.provider || 'openai')
       const base = String(block?.baseUrl ?? '').trim()
       if (!base) return `${provider}|default`
-      const match = /^https?:\/\/([^/?#]+)/i.exec(base)
-      return `${provider}|${match ? match[1].toLowerCase() : 'invalid'}`
+      const match = /^(https?):\/\/(?:[^/?#@]*@)?(\[[^\]/?#]+\]|[^/?#:]+)(?::(\d{1,5}))?(?:[/?#]|$)/i.exec(base)
+      if (!match) return `${provider}|invalid`
+      const scheme = match[1].toLowerCase()
+      let port = match[3] ? String(Number(match[3])) : ''
+      if ((scheme === 'http' && port === '80') || (scheme === 'https' && port === '443')) port = ''
+      return `${provider}|${scheme}://${match[2].toLowerCase()}${port ? `:${port}` : ''}`
     }
 
     /** Whether the stored key applies to the draft (same name, provider and host as saved). */
@@ -7130,7 +7141,8 @@ window.__ModuleLoader__.load({
       const details = []
       if (result.request?.url) details.push([L('detailRequest'), `${result.request.method || 'POST'} ${result.request.url} · ${result.request.model ?? ''}`])
       if (result.baseUrlFixed) details.push([L('detailFirstRequest'), `POST ${String(result.baseUrlFixed.from).replace(/\/+$/, '')}/embeddings → HTTP ${result.baseUrlFixed.firstStatus}`])
-      if (result.triedV1?.url) details.push([L('detailFirstRequest'), `POST ${result.triedV1.url}/embeddings → ${result.triedV1.status ? `HTTP ${result.triedV1.status}` : result.triedV1.reason ?? '?'}`])
+      // E4: the address with /v1 was the second request (the retry); the first is the request line above.
+      if (result.triedV1?.url) details.push([L('detailTriedV1'), `POST ${result.triedV1.url}/embeddings → ${result.triedV1.status ? `HTTP ${result.triedV1.status}` : result.triedV1.reason ?? '?'}`])
       if (credential) details.push([L('detailCredential'), credential])
       if (result.ok) {
         return {
@@ -7212,16 +7224,21 @@ window.__ModuleLoader__.load({
     /**
      * The draft a cloud-embedder session kept (lib/setup-apply.js
      * stageDraftEmbedder), when the wizard has not loaded it yet: the
-     * pending embedder marked `wizard`, else null. Pure.
+     * route's `pendingEmbedderDraft` (kept apart from the embedder awaiting
+     * its re-embedding confirmation, P4), else null. Pure.
      */
     function dshDraftToLoad(state, seenAt) {
-      const pending = state?.pendingEmbedderSetup
+      const pending = state?.pendingEmbedderDraft
       if (!pending?.wizard || !pending.at || pending.at === seenAt || !pending.baseUrl || !pending.model) return null
       return pending
     }
 
-    /** The embedder fields of the wizard with DSH's draft filled in (key name kept, no key). Pure. */
-    function dshDraftEmbedder(current, pending) {
+    /**
+     * The embedder fields of the wizard with DSH's draft filled in, no key. The credential name is the draft's
+     * (P7): none for Ollama, else the draft's or the wizard's own (`ownRef`, for a key typed now), never the one
+     * the wizard held for the previous address. Pure.
+     */
+    function dshDraftEmbedder(current, pending, ownRef = '') {
       const local = pending.provider === 'ollama'
       return {
         ...current,
@@ -7230,7 +7247,7 @@ window.__ModuleLoader__.load({
         baseUrl: pending.baseUrl,
         model: pending.model,
         dims: '',
-        apiKeyRef: pending.apiKeyRef || current?.apiKeyRef || '',
+        apiKeyRef: local ? '' : pending.apiKeyRef || ownRef || '',
       }
     }
 
@@ -7459,23 +7476,26 @@ window.__ModuleLoader__.load({
         const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
         if (!pending || !draftRef.current) return false
         dshDraftSeenRef.current = pending.at
-        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending) }
+        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending, data?.refs?.embedder ?? state?.refs?.embedder ?? '') }
         setDraft(next)
         setStep('embedder')
-        setKeys((current) => ({ ...current, embedder: '' }))
+        const keysNow = { ...keysRef.current, embedder: '' }
+        setKeys(keysNow)
         // The previous test, self-test and save were about another embedder.
         clearEmbedderResults()
         record('urlStripped', false)
         record('dshDraft', { at: pending.at, phase: 'testing' })
-        void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder' }) }).catch(() => {})
-        void Promise.resolve(testEmbedderRef.current?.(next, { fromDraft: true })).then((result) => {
+        void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder', draft: true, ...(pending.id ? { id: pending.id } : {}) }) }).catch(() => {})
+        // P5: the test goes with the keys as they are now (the typed embedder key emptied above), not the
+        // ones of the last render: a key typed for another address is never sent to the draft's.
+        void Promise.resolve(testEmbedderRef.current?.(next, { fromDraft: true, keys: keysNow })).then((result) => {
           setResults((current) => (current.dshDraft?.at === pending.at ? { ...current, dshDraft: { at: pending.at, phase: result?.ok ? 'ok' : 'failed' } } : current))
         })
         return true
       }
       useEffect(() => {
         if (wizardReady) loadDshDraft(state)
-      }, [wizardReady, state?.pendingEmbedderSetup?.at])
+      }, [wizardReady, state?.pendingEmbedderDraft?.at])
       const draftCheckRef = useRef(null)
       draftCheckRef.current = async () => {
         if (!wizardReady) return
@@ -7683,13 +7703,14 @@ window.__ModuleLoader__.load({
       }
 
       // `override`: a draft to test now (a button changed the address first).
+      // `keys`: the keys to send instead of the last render's (P5: a draft loaded just now, its key emptied).
       // A 404 retried with /v1 that answered fills that address in (1c).
-      const testEmbedderNow = async (override, { fromDraft = false } = {}) => {
+      const testEmbedderNow = async (override, { fromDraft = false, keys: keysOverride } = {}) => {
         const seq = ++embedderTestSeq.current
         const testedStorePath = String((override ?? draftRef.current)?.storePath ?? '')
         // A test the user starts (retest, fix_v1) is no longer the test of DSH's draft: its banner goes.
         if (!fromDraft) record('dshDraft', null)
-        const answer = await post('testEmbedder', override ? { draft: wizardPayload(override) } : {})
+        const answer = await post('testEmbedder', { ...(override ? { draft: wizardPayload(override) } : {}), ...(keysOverride ? { keys: wizardKeys(keysOverride) } : {}), ...(fromDraft ? { fromDraft: true } : {}) })
         // A slower, older test answering last does not overwrite the newer one.
         if (seq !== embedderTestSeq.current) return answer
         const result = answer && typeof answer === 'object' ? { ...answer, testedStorePath } : answer
@@ -7732,6 +7753,8 @@ window.__ModuleLoader__.load({
         // so nothing is tested until the user enters it.
         if (item.action === 'use_official' && item.url) {
           setEmbedder({ baseUrl: item.url, model: item.model || draft.embedder.model, dims: '' })
+          // P5: a key typed for the gateway is not the official service's key; it is entered again.
+          setKeys((current) => ({ ...current, embedder: '' }))
           return
         }
         void testEmbedderNow()
@@ -12188,7 +12211,9 @@ window.__ModuleLoader__.load({
       const openReembed = async ({ pending = false } = {}) => {
         const runToken = reembedRunRef.current + 1
         reembedRunRef.current = runToken
-        setReembedDialog({ open: true, pending, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
+        // P4: the kept embedder this dialog is about, so Cancel or Close clears that one even when the preflight failed.
+        const pendingId = pending ? status.data?.pendingEmbedderSetup?.id ?? null : null
+        setReembedDialog({ open: true, pending, pendingId, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
         try {
           const res = await fetchJson(SETUP_PATH, {
             method: 'POST',
@@ -12221,7 +12246,8 @@ window.__ModuleLoader__.load({
             method: 'POST',
             retry: false,
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: reembedDialog.pending ? 'confirmPendingEmbedder' : 'reembed' }),
+            // P4: the confirmation names the kept embedder its preflight showed.
+            body: JSON.stringify(reembedDialog.pending ? { action: 'confirmPendingEmbedder', pendingId: reembedDialog.preflight?.pendingId ?? null } : { action: 'reembed' }),
           })
           if (reembedRunRef.current !== runToken) return
           if (reembedDialog.pending && res?.ok && !res.job?.id) {
@@ -12261,7 +12287,8 @@ window.__ModuleLoader__.load({
         const shouldRefresh = reembedDialog.phase === 'done'
         // Cancel, Close or done: the kept embedder is used up (nothing was changed unless the save finished).
         if (reembedDialog.pending) {
-          void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder' }) }).catch(() => {})
+          const id = reembedDialog.preflight?.pendingId ?? reembedDialog.pendingId
+          if (id) void fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'clearPendingEmbedder', ...(id ? { id } : {}) }) }).catch(() => {})
         }
         reembedRunRef.current += 1
         setReembedDialog({ open: false, phase: 'loading', preflight: null, jobId: null, progress: null, cancellable: true, cancelling: false, result: null, error: '' })
@@ -12275,14 +12302,18 @@ window.__ModuleLoader__.load({
       const pendingEmbedderSeenRef = useRef(null)
       useEffect(() => {
         const pending = status.data?.pendingEmbedderSetup
-        if (!loaded || !pending?.at || pendingEmbedderSeenRef.current === pending.at) return
+        if (!loaded || !pending?.at || pending.wizard || pendingEmbedderSeenRef.current === pending.at) return
         pendingEmbedderSeenRef.current = pending.at
-        if (pending.wizard) {
-          openWizard()
-          return
-        }
         void openReembed({ pending: true })
       }, [loaded, status.data?.pendingEmbedderSetup?.at])
+      // The cloud-embedder draft is kept apart (P4): it opens the wizard.
+      const pendingDraftSeenRef = useRef(null)
+      useEffect(() => {
+        const draftPending = status.data?.pendingEmbedderDraft
+        if (!loaded || !draftPending?.at || pendingDraftSeenRef.current === draftPending.at) return
+        pendingDraftSeenRef.current = draftPending.at
+        openWizard()
+      }, [loaded, status.data?.pendingEmbedderDraft?.at])
 
       // Back from a "Let DSH install it" session: the page mounts again
       // with the wizard closed, so open it (it detects again by itself).
@@ -12965,7 +12996,7 @@ window.__ModuleLoader__.load({
               jump: wizardJump,
               // A jump is done once: a wizard mounted again later does not replay it.
               onJumpDone: () => setWizardJump(null),
-              draftAt: status.data?.pendingEmbedderSetup?.wizard ? status.data.pendingEmbedderSetup.at : null,
+              draftAt: status.data?.pendingEmbedderDraft?.at ?? null,
             }),
           )
         : null
