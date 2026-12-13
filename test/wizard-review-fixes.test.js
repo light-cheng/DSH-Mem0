@@ -89,6 +89,46 @@ test('U1 (N2): a test made against another memory file gives no migration count'
   assert.equal(api.saveMigrateMode({ ...args, draft: { llm: {}, storePath: '/sample/other.sqlite' } }), null)
 })
 
+test('R1 U1: a save that answers after an edit shows no result for the edited draft and keeps a key typed meanwhile', async () => {
+  const saving = deferred()
+  const ui = mountWizard({ actions: { testEmbedder: mismatch, selfTest: { ok: true, steps: [] }, save: () => saving.promise } })
+  await settle(ui.root)
+  ui.type('old-embed', 'new-embed')
+  await ui.click('wzTest')
+  await ui.click('SAVEMIGRATE')
+  await ui.click('SAVEMIGRATE')
+  assert.ok(server.requests.some((item) => item.init?.method === 'POST' && JSON.parse(item.init.body).action === 'save'), 'the save was sent')
+  await ui.click('1. wzStepEmbedder')
+  ui.keyInput().props.onChange({ target: { value: 'sk-sample-typed-later' } })
+  ui.root.flush()
+  saving.resolve({ ok: true, reembedded: 5 })
+  await settle(ui.root, 900, 10)
+  assert.equal(ui.keyInput().props.value, 'sk-sample-typed-later', 'the key typed while saving stays')
+  assert.doesNotMatch(ui.text(), /MIGRATED/)
+  await ui.click('wzTest')
+  await ui.click('SAVEMIGRATE')
+  assert.doesNotMatch(ui.text(), /MIGRATED/, 'no "migrated" line for a draft that changed while it was saved')
+})
+
+test('R1 U3: a test answering after the key was edited does not mark the new key', async () => {
+  const late = deferred()
+  const ui = mountWizard({ actions: { testEmbedder: () => late.promise } })
+  await settle(ui.root)
+  await ui.click('wzTest')
+  ui.keyInput().props.onChange({ target: { value: 'sk-sample-fixed' } })
+  ui.root.flush()
+  late.resolve({ ok: false, advice: { en: { kind: 'auth' } } })
+  await settle(ui.root)
+  assert.doesNotMatch(ui.keyInput().props.className ?? '', /attn/, 'the 401 was about the key before the edit')
+})
+
+test('R1 U9: a key kept in the settings file is named as kept only for the same address (/v2 is not /v1)', () => {
+  const { api } = loadClient()
+  assert.equal(api.sameLiteralAddress('https://api.example.test/v1', 'https://api.example.test/v1/'), true)
+  assert.equal(api.sameLiteralAddress('https://api.example.test/v1', 'https://api.example.test/v2'), false)
+  assert.equal(api.sameLiteralAddress('', ''), false)
+})
+
 // ---------------------------------------------------------------- U3
 
 test('U3 (T): DSH\'s draft banner goes with a key edit; the key marker goes with an address change', async () => {

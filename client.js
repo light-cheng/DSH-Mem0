@@ -1124,6 +1124,7 @@ window.__ModuleLoader__.load({
       kmCustomKeyHint: 'Stored in DSH credentials, never in these settings. Leave blank if the endpoint needs none.',
       kmKeySave: 'Save key',
       kmKeySaved: 'Key saved.',
+      kmKeySavedUnder: 'Key saved under {name} (the name was changed meanwhile; save the key again for the new name).',
       wzKeyLiteralKept: 'The key written in the settings file is kept (type one to replace it).',
       kmKeyFailed: 'Could not save the key',
       kmSaveToApply: 'Save to apply this change.',
@@ -2390,6 +2391,7 @@ window.__ModuleLoader__.load({
       kmCustomKeyHint: '存进 DSH 凭据库，不会写进这里的设置。端点不需要 key 就留空。',
       kmKeySave: '保存 key',
       kmKeySaved: 'Key 已保存。',
+      kmKeySavedUnder: 'Key 已保存到 {name}（保存期间改了凭据名；要用新名字请再保存一次 key）。',
       wzKeyLiteralKept: '沿用设置文件里写着的密钥（输入新的就替换）。',
       kmKeyFailed: '没能保存 key',
       kmSaveToApply: '保存后这项改动才生效。',
@@ -7019,6 +7021,12 @@ window.__ModuleLoader__.load({
     }
 
     /** A 401/403 test marks the key field right away (prototype 2b). Pure. */
+    /** Whether a key written in the settings file is used again: the same address as the plugin compares it (trimmed, no trailing /). Pure. */
+    function sameLiteralAddress(saved, typed) {
+      const base = (value) => String(value ?? '').trim().replace(/\/+$/, '')
+      return Boolean(base(saved)) && base(saved) === base(typed)
+    }
+
     function keyAttentionFor(result) {
       return result?.ok !== true && result?.advice?.en?.kind === 'auth'
     }
@@ -7316,8 +7324,12 @@ window.__ModuleLoader__.load({
       // Results that describe the embedder as it was: a test, the self-test, the
       // saved-and-migrated outcome, DSH's draft banner and the key marker.
       // Any edit of the embedder (address, model, key) drops them together.
-      const clearEmbedderResults = ({ keepDraftBanner = false } = {}) =>
+      // A test still running for the embedder as it was is dropped too: its answer must not mark the new one.
+      const clearEmbedderResults = ({ keepDraftBanner = false } = {}) => {
+        embedderTestSeq.current += 1
+        selfTestSeq.current += 1
         setResults((current) => ({ ...current, embedder: null, selftest: null, save: null, keyAttention: false, ...(keepDraftBanner ? {} : { dshDraft: null }) }))
+      }
       const setEmbedder = (patch) => {
         setDraft((current) => ({ ...current, embedder: { ...current.embedder, ...patch } }))
         // An edit makes it the user's draft, no longer DSH's.
@@ -7526,7 +7538,7 @@ window.__ModuleLoader__.load({
         const stored = storedKeyApplies(state, component, draft[component])
         const moved = !stored && info?.configured && info.ref === ref && !value.trim()
         // The key written in the settings file is kept for the same server when "keep" is on: say so, not "enter a key".
-        const literalKept = !stored && !value.trim() && draft.useLiteralKey?.[component] === true && Boolean(state.current?.[component]?.literalKey) && wizardServer(component, state.current[component]) === wizardServer(component, draft[component])
+        const literalKept = !stored && !value.trim() && draft.useLiteralKey?.[component] === true && Boolean(state.current?.[component]?.literalKey) && sameLiteralAddress(state.current[component]?.baseUrl, draft[component]?.baseUrl)
         const attention = component === 'embedder' && results.keyAttention === true
         return [
           h(TextField, {
@@ -7999,6 +8011,10 @@ window.__ModuleLoader__.load({
         record('save', null)
       }
       const saveNow = async (extra = {}) => {
+        // What was sent: an edit made while the save runs keeps its own state (no "saved" line for it, its key stays).
+        const sentDraft = JSON.stringify(draftRef.current)
+        const sentKeys = keysRef.current
+        const editedSince = () => JSON.stringify(draftRef.current) !== sentDraft || keysRef.current.embedder !== sentKeys.embedder || keysRef.current.llm !== sentKeys.llm
         let outcome = await post('save', extra)
         if (outcome?.code === 'REEMBED_CONFIRM_REQUIRED') {
           record('save', null)
@@ -8011,9 +8027,11 @@ window.__ModuleLoader__.load({
           const job = await pollJob(outcome.job.id, 'save')
           outcome = job?.state === 'done' ? job.result : { ok: false, step: job?.error?.step ?? 'reembed', code: job?.error?.code ?? null, error: job?.error?.message ?? '' }
         }
-        record('save', outcome)
+        const edited = editedSince()
+        if (!edited) record('save', outcome)
         if (outcome?.ok) {
-          setKeys({ embedder: '', llm: '' })
+          // Only the keys that were saved are cleared; one typed meanwhile stays.
+          setKeys((current) => ({ embedder: current.embedder === sentKeys.embedder ? '' : current.embedder, llm: current.llm === sentKeys.llm ? '' : current.llm }))
           if (backend !== 'oss') await onEnable?.()
           await delay(800)
           const fresh = await load()
@@ -10729,6 +10747,9 @@ window.__ModuleLoader__.load({
         try {
           const data = await fetchJson(models ? `${KIND_PATH}?models=1` : KIND_PATH, { retry: false })
           if (request !== latest.current) return
+          // An answer that says it failed (the store could not be read) is an error too: the last data stays,
+          // so a run going on keeps its progress and the page keeps asking.
+          if (data && typeof data === 'object' && data.ok === false) throw new Error(typeof data.error === 'string' && data.error ? data.error : 'failed')
           setState((current) => ({ phase: 'ready', data, message: '', answers: current.answers + 1 }))
         } catch (error) {
           if (request !== latest.current) return
@@ -10820,23 +10841,33 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         setKeyState((current) => (current.phase === 'saving' || current.phase === 'idle' ? current : { phase: 'idle', key: '', detail: '' }))
       }, [refName, mode])
+      // The name the card shows now, for a save that answers after the user changed it.
+      const refNow = useRef(refName)
+      refNow.current = refName
       const saveKey = async () => {
         const submitted = keyValue
+        const submittedRef = refName
         setKeyState({ phase: 'saving', key: '', detail: '' })
         try {
           const outcome = await fetchJson(KIND_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'saveKey', ref: refName, value: submitted.trim() }) })
           if (!outcome?.ok) throw new Error(outcome?.error || '')
           // Only the key that was sent is cleared; one typed while it was being saved stays.
           setKeyValue((current) => (current === submitted ? '' : current))
-          if (draft.kindApiKeyRef !== refName) setField('kindApiKeyRef', refName)
-          setKeyState({ phase: 'ok', key: 'kmKeySaved', detail: '' })
+          if (refNow.current !== submittedRef) {
+            // The name was changed while saving: the key went under the old name, and the new name is left as typed.
+            setKeyState({ phase: 'ok', key: 'kmKeySavedUnder', detail: '', vars: { name: submittedRef } })
+          } else {
+            if (draft.kindApiKeyRef !== submittedRef) setField('kindApiKeyRef', submittedRef)
+            setKeyState({ phase: 'ok', key: 'kmKeySaved', detail: '' })
+          }
           // "In use" may change now that the endpoint has its key.
           void kind.reload()
         } catch (error) {
           setKeyState({ phase: 'error', key: 'kmKeyFailed', detail: error instanceof Error ? error.message : String(error) })
         }
       }
-      const keyText = keyState.key ? (keyState.detail ? `${t(keyState.key)}: ${keyState.detail}` : t(keyState.key)) : ''
+      const keyLine = keyState.key ? template(t(keyState.key), keyState.vars ?? {}) : ''
+      const keyText = keyLine ? (keyState.detail ? `${keyLine}: ${keyState.detail}` : keyLine) : ''
       const selection = draft.kindModelSelection
       const magpieName = typeof selection === 'string' && selection.startsWith('magpie-decision::') ? selection.slice('magpie-decision::'.length) : ''
       const listedDecision = decisionModels.some((model) => model.value === selection)
@@ -10979,12 +11010,20 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (running || recheckableNow === 0) setConfirmRecheck(false)
       }, [Boolean(running), recheckableNow])
-      // A run that ended (here or in the patrol) changed kinds: the library's pages are read again.
-      const wasRunning = useRef(false)
+      // A run that ended (here or in the patrol) changed kinds: the library's pages are read again. Told by the
+      // newest finished run changing, so a run that ended before the page ever saw it running counts too.
+      const lastDone = last && last.state !== 'running' ? `${last.runId}:${last.state}` : ''
+      const seenDone = useRef(null)
       useEffect(() => {
-        if (wasRunning.current && !running) onKindsChanged?.()
-        wasRunning.current = Boolean(running)
-      }, [Boolean(running)])
+        if (!data) return
+        if (seenDone.current === null) {
+          seenDone.current = lastDone
+          return
+        }
+        if (lastDone === seenDone.current) return
+        seenDone.current = lastDone
+        if (lastDone) onKindsChanged?.()
+      }, [lastDone, Boolean(data)])
       // The patrol ran (the page's maintenance status moved on): read the counts and runs again.
       const firstRefresh = useRef(refreshKey)
       const reloadKind = kind.reload
@@ -12924,6 +12963,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, KindModelCard, KindBackfillCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, KindModelCard, KindBackfillCard } }
   },
 })

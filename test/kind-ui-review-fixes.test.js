@@ -288,3 +288,76 @@ test('U5 (T): a type change whose answer comes after the drawer closed does not 
   await settle(root)
   assert.equal(select(), undefined, 'the late answer did not reopen it')
 })
+
+// ---------------------------------------------------------------- review round 1
+
+test('R1 U2: an answer that says it failed (ok:false) during a run is an error: the data stays and polling goes on', async () => {
+  const { api } = loadClient()
+  let failNext = false
+  reset(async (url) => {
+    if (!isKind(url)) return {}
+    if (failNext) {
+      failNext = false
+      return { ok: false, error: 'database is locked' }
+    }
+    return kindAnswer({ running: running(2) })
+  })
+  const root = mountCard(api)
+  await settle(root)
+  failNext = true
+  await settle(root, 1000, 3)
+  assert.ok(textOf(byTestId(root.tree(), 'kind-load-error')[0] ?? { props: {} }).includes('database is locked'), 'the failure shows')
+  assert.ok(textOf(root.tree()).includes('kbProgress'), 'the run is still shown')
+  const before = kindGets()
+  await settle(root, 3000, 4)
+  assert.ok(kindGets() > before, 'polling went on')
+})
+
+test('R1 U6: a key save that answers after the credential name changed says where the key went and keeps the new name', async () => {
+  const words = { kmKeySaved: 'Key saved.', kmKeySavedUnder: 'saved under {name}' }
+  const tr = (key) => words[key] ?? key
+  const { api } = loadClient()
+  const save = deferred()
+  reset(async (url, init) => {
+    if (!isKind(url)) return {}
+    if (init?.method === 'POST') return save.promise
+    return kindAnswer({ info: { mode: 'custom', source: 'custom', label: 'sample', custom: {} }, keyRef: 'DSH_MEM0_KIND_API_KEY' })
+  })
+  let draft = { kindModelMode: 'custom', kindBaseUrl: 'http://127.0.0.1:9/v1', kindModel: 'sample', kindApiKeyRef: 'DSH_MEM0_KIND_API_KEY', backend: 'oss' }
+  const fields = []
+  const root = createRoot(() => h(api.KindModelCard, { t: tr, draft, saved: draft, setField: (name, value) => fields.push([name, value]) }))
+  root.flush()
+  await settle(root)
+  const keyBox = () => findAll(root.tree(), (node) => node.type === 'input' && node.props.type === 'password')[0]
+  keyBox().props.onChange({ target: { value: 'sk-sample-first' } })
+  root.flush()
+  findAll(root.tree(), (node) => node.type === 'button' && textOf(node) === 'kmKeySave')[0].props.onClick()
+  root.flush()
+  draft = { ...draft, kindApiKeyRef: 'DSH_MEM0_KIND_OTHER_KEY' }
+  root.flush()
+  save.resolve({ ok: true, ref: 'DSH_MEM0_KIND_API_KEY' })
+  await settle(root)
+  assert.equal(textOf(byTestId(root.tree(), 'kind-key-state')[0]), 'saved under DSH_MEM0_KIND_API_KEY')
+  assert.deepEqual(fields, [], 'the name typed meanwhile is not put back')
+})
+
+test('R1 U8: a run that ended before the card ever saw it running still asks the library to reload', async () => {
+  const { api } = loadClient()
+  let done = false
+  reset(async (url, init) => {
+    if (!isKind(url)) return {}
+    if (init?.method === 'POST') {
+      done = true
+      return { ok: true, runId: 'fast' }
+    }
+    return kindAnswer(done ? { runs: [{ runId: 'fast', state: 'done', changed: 3, total: 3, trigger: 'manual' }], stats: { unclassified: 0, recheckable: 0, none: 0, classified: 3, manual: 0 } } : {})
+  })
+  let changed = 0
+  const root = createRoot(() => h(api.KindBackfillCard, { t, onKindsChanged: () => (changed += 1) }))
+  root.flush()
+  await settle(root)
+  assert.equal(changed, 0, 'nothing on the first look')
+  findAll(root.tree(), (node) => node.type === 'button' && textOf(node) === 'kbStart')[0].props.onClick()
+  await settle(root)
+  assert.equal(changed, 1)
+})
