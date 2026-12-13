@@ -39,10 +39,12 @@ const OLD_KEY = 'test-old-service-key-0001'
 const USER = 'dsh-mem0-fix-107-test-user'
 const quiet = { info() {}, warn() {}, debug() {} }
 
-function credentialsCtx(stored = new Map([[REF, OLD_KEY]])) {
+function credentialsCtx(stored = new Map([[REF, OLD_KEY]]), { allowSet = false } = {}) {
   const reads = []
+  const writes = []
   return {
     reads,
+    writes,
     ctx: {
       logger: quiet,
       get(name) {
@@ -53,8 +55,10 @@ function credentialsCtx(stored = new Map([[REF, OLD_KEY]])) {
             return stored.has(ref) ? { value: stored.get(ref), source: 'file' } : undefined
           },
           describe: async (ref) => ({ configured: stored.has(ref), writable: true }),
-          set: async () => {
-            throw new Error('a test never stores a key')
+          set: async (ref, value) => {
+            if (!allowSet) throw new Error('a test never stores a key')
+            writes.push({ ref, value })
+            stored.set(ref, value)
           },
         }
       },
@@ -64,11 +68,13 @@ function credentialsCtx(stored = new Map([[REF, OLD_KEY]])) {
 
 const SAVED = { embedderProvider: 'openai', embedderBaseUrl: `${CLOUD}/v1`, embedderModel: MODEL, embedderApiKeyRef: REF }
 
-function runtimeAt(dir, { embedder = SAVED, profileFields = [] } = {}) {
+function runtimeAt(dir, { embedder = SAVED, profileFields = [], oss = undefined, firstSetup = false } = {}) {
   const ossConfigPath = path.join(dir, 'oss.json')
-  const raw = { dsh_mem0: { ...embedder, llmProvider: 'dsh', storePath: path.join(dir, 'memory.sqlite') } }
+  const raw = firstSetup
+    ? {}
+    : { dsh_mem0: { ...embedder, llmProvider: 'dsh', storePath: path.join(dir, 'memory.sqlite') }, ...(oss ? { oss } : {}) }
   fs.writeFileSync(ossConfigPath, JSON.stringify(raw, null, 2))
-  const native = resolveNativeSettings(raw.dsh_mem0, raw)
+  const native = firstSetup ? null : resolveNativeSettings(raw.dsh_mem0, raw)
   return {
     profileDir: dir,
     setupApplied: new apply.SetupAppliedStore({ filePath: path.join(dir, apply.SETUP_APPLIED_FILE) }),
@@ -108,10 +114,10 @@ function gateway(route = () => ({ status: 200, body: vector(8) })) {
   return { calls, fetchImpl }
 }
 
-async function runTest(args, { runtime, origin = '', stored } = {}) {
+async function runTest(args, { runtime, origin = '', stored, route } = {}) {
   const tokens = new apply.SetupTokenStore()
   const token = tokens.issue('embedder', { lang: 'zh', draftOnly: true, origin }).token
-  const gw = gateway()
+  const gw = gateway(route)
   const { ctx, reads } = credentialsCtx(stored)
   const text = await apply.executeTestEmbedder({ setupToken: token, ...args }, { ctx, getRuntime: () => runtime, tokens, fetchImpl: gw.fetchImpl, platform: 'linux' })
   return { text, calls: gw.calls, reads }
@@ -354,4 +360,121 @@ test('r1-M3: a draft the profile keeps from being saved reads no key and sends n
   const invalid = await stageDraft({ baseUrl: `${CLOUD}/v1` }, { runtime: broken })
   assert.equal(invalid.calls.length, 0)
   assert.deepEqual(invalid.reads, [])
+})
+
+// ---- Review round 2: useLiteralKey bypass (r2-HIGH) and first-setup default credential fallback (r2-P1) ------------
+
+test('r2-HIGH: useLiteralKey: true on a new remote cannot preserve the old apiKeyRef or leak the old key on reload', async () => {
+  const scenarios = [
+    { name: 'no literal key in oss.json', oss: undefined },
+    {
+      name: 'literal key in oss.json belongs to the old server',
+      oss: { embedder: { provider: 'openai', config: { model: MODEL, api_key: 'test-old-literal-key-0001', openai_base_url: `${CLOUD}/v1` } } },
+    },
+  ]
+  for (const scenario of scenarios) {
+    const dir = tempDir()
+    const runtime = runtimeAt(dir, { oss: scenario.oss })
+    const draft = {
+      embedder: { provider: 'openai', baseUrl: `${NEW_REMOTE}/v1`, model: MODEL, apiKeyRef: REF },
+      llm: { provider: 'dsh' },
+      useLiteralKey: { embedder: true },
+      storePath: path.join(dir, 'memory.sqlite'),
+      storeConfirmed: true,
+    }
+    const gw = gateway()
+    const saved = await routes.handleSetupAction(credentialsCtx().ctx, runtime, { action: 'save', draft }, { fetchImpl: gw.fetchImpl, restart() {}, platform: 'linux' })
+    assert.equal(saved.ok, true, `${scenario.name}: ${JSON.stringify(saved).slice(0, 300)}`)
+    assert.ok(gw.calls.length >= 1 && gw.calls.every((call) => call.auth === null), `${scenario.name}: pre-save test sent no key`)
+    const raw = readOssConfig(path.join(dir, 'oss.json'))
+    assert.equal(raw.dsh_mem0.embedderBaseUrl, `${NEW_REMOTE}/v1`, scenario.name)
+    assert.equal(raw.dsh_mem0.embedderApiKeyRef, undefined, `${scenario.name}: old credential name must not be saved`)
+    const after = gateway()
+    const client = new Mem0NativeClient({
+      config: { userId: USER, agentId: 'dsh-mem0-test' },
+      loadSettings: () => resolveNativeSettings(readOssConfig(path.join(dir, 'oss.json')).dsh_mem0, readOssConfig(path.join(dir, 'oss.json'))),
+      resolveSecret: async (ref) => (ref === REF ? OLD_KEY : undefined),
+      fetchImpl: after.fetchImpl,
+      logger: quiet,
+    })
+    try {
+      await client.search('first query after reload', { user_id: USER }).catch(() => {})
+    } finally {
+      await client.dispose()
+    }
+    assert.ok(after.calls.length >= 1, `${scenario.name}: reloaded client made a request`)
+    for (const call of after.calls) {
+      assert.ok(call.url.startsWith(NEW_REMOTE), scenario.name)
+      assert.equal(call.auth, null, `${scenario.name}: old key never reaches the new server`)
+    }
+  }
+})
+
+test('r2-HIGH: useLiteralKey: true for the same server migrates its real literal key and keeps apiKeyRef', async () => {
+  const dir = tempDir()
+  const literalKey = 'test-same-server-literal-key-0002'
+  const runtime = runtimeAt(dir, {
+    embedder: { embedderProvider: 'openai', embedderBaseUrl: `${CLOUD}/v1`, embedderModel: MODEL },
+    oss: { embedder: { provider: 'openai', config: { model: MODEL, api_key: literalKey, openai_base_url: `${CLOUD}/v1` } } },
+  })
+  const draft = {
+    embedder: { provider: 'openai', baseUrl: `${CLOUD}/v1`, model: MODEL, apiKeyRef: REF },
+    llm: { provider: 'dsh' },
+    useLiteralKey: { embedder: true },
+    storePath: path.join(dir, 'memory.sqlite'),
+    storeConfirmed: true,
+  }
+  const gw = gateway()
+  const creds = credentialsCtx(new Map(), { allowSet: true })
+  const saved = await routes.handleSetupAction(creds.ctx, runtime, { action: 'save', draft }, { fetchImpl: gw.fetchImpl, restart() {}, platform: 'linux' })
+  assert.equal(saved.ok, true, JSON.stringify(saved).slice(0, 300))
+  assert.deepEqual(creds.writes, [{ ref: REF, value: literalKey }])
+  assert.equal(gw.calls[0].auth, `Bearer ${literalKey}`)
+  const raw = readOssConfig(path.join(dir, 'oss.json'))
+  assert.equal(raw.dsh_mem0.embedderApiKeyRef, REF)
+  assert.equal(raw.oss.embedder.config.api_key, undefined)
+})
+
+test('r2-P1: on first setup with a leftover default credential, omitted apiKeyRef reads no key; explicit apiKeyRef works only for the confirmed loopback origin', async () => {
+  const runtime = runtimeAt(tempDir(), { firstSetup: true })
+  const local = 'http://127.0.0.1:43125/v1'
+  const otherLocal = 'http://127.0.0.1:43126/v1'
+  const leftover = new Map([[REF, OLD_KEY]])
+
+  // 1. mem0_test_embedder (action: 'test' and 'list') without apiKeyRef: 0 reads, auth: null.
+  const tested = await runTest({ action: 'test', baseUrl: local, model: MODEL }, { runtime, origin: local, stored: leftover })
+  assert.equal(tested.calls.length, 1)
+  assert.equal(tested.calls[0].auth, null)
+  assert.deepEqual(tested.reads, [])
+
+  const listed = await runTest(
+    { action: 'list', baseUrl: local },
+    { runtime, origin: local, stored: leftover, route: () => ({ status: 200, body: { data: [{ id: MODEL }] } }) },
+  )
+  assert.ok(listed.calls.length >= 1 && listed.calls.every((call) => call.auth === null))
+  assert.deepEqual(listed.reads, [])
+
+  // 2. stageDraftEmbedder on first setup: 0 reads, auth: null, draft carries no apiKeyRef.
+  const staged = await stageDraft({ baseUrl: local }, { runtime, origin: local, stored: leftover })
+  assert.ok(staged.draft, staged.text)
+  assert.equal(staged.calls.length, 1)
+  assert.equal(staged.calls[0].auth, null)
+  assert.deepEqual(staged.reads, [])
+  assert.equal(staged.draft.apiKeyRef, undefined)
+
+  // 3. Explicit apiKeyRef on confirmed loopback origin: reads and sends the key.
+  const explicitOk = await runTest({ action: 'test', baseUrl: local, model: MODEL, apiKeyRef: REF }, { runtime, origin: local, stored: leftover })
+  assert.equal(explicitOk.calls.length, 1)
+  assert.equal(explicitOk.calls[0].auth, `Bearer ${OLD_KEY}`)
+  assert.deepEqual(explicitOk.reads, [REF])
+
+  // 4. Explicit apiKeyRef on another loopback port (refused target) or a remote (withheld key): never leaks the key.
+  const otherPort = await runTest({ action: 'test', baseUrl: otherLocal, model: MODEL, apiKeyRef: REF }, { runtime, origin: local, stored: leftover })
+  assert.equal(otherPort.calls.length, 0)
+  assert.deepEqual(otherPort.reads, [])
+
+  const remote = await runTest({ action: 'test', baseUrl: `${NEW_REMOTE}/v1`, model: MODEL, apiKeyRef: REF }, { runtime, origin: `${NEW_REMOTE}/v1`, stored: leftover })
+  assert.equal(remote.calls.length, 1)
+  assert.equal(remote.calls[0].auth, null)
+  assert.deepEqual(remote.reads, [])
 })
