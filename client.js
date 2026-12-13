@@ -1179,9 +1179,74 @@ window.__ModuleLoader__.load({
       kbUnsupported: 'Memory types need the local memory backend.',
       kbTriggerManual: 'by hand',
       kbTriggerPatrol: 'by the check',
+      kbTriggerLlmReview: 'LLM review',
+      kbTriggerDeleteCategory: 'delete category',
+      kbTriggerSuggestion: 'category suggestion',
       kbLastRun: 'Last run ({trigger}, {time}): {changed} of {total} filed.',
+      kbLastRunUncertain: 'Last run ({trigger}, {time}): {changed} of {total} filed, {uncertain} uncertain.',
       kbBackup: 'Copy made: {path}',
+      kindCustomGroup: 'Custom categories',
+      kbCategoriesTitle: 'Categories',
+      kbCoreLabel: 'Core',
+      kbCustomLabel: 'Custom',
+      kbAddCategory: '+ Add category',
+      kbCatName: 'Name',
+      kbCatNamePlaceholder: 'e.g. Paper notes (1–20 chars)',
+      kbCatDesc: 'Description',
+      kbCatDescPlaceholder: 'One sentence sent to the classifier (1–80 chars)',
+      kbCatSave: 'Save',
+      kbCatSaving: 'Saving…',
+      kbCatCancel: 'Cancel',
+      kbCatRename: 'Rename',
+      kbCatDelete: 'Delete',
+      kbCatDeleteConfirm: 'Delete "{name}"? {count} {count|memory|memories} will return to Unclassified ({manual} set by you). You can undo this within 30 days.',
+      kbCatDeleteConfirmEmpty: 'Delete "{name}"? No memories use it right now. You can undo this within 30 days.',
+      kbCatDeleteGo: 'Delete category',
+      kbCatDeleting: 'Deleting…',
+      kbCatCreated: 'Added category "{name}".',
+      kbCatUpdated: 'Updated category "{name}".',
+      kbCatDeleted: 'Deleted "{name}" ({count} {count|memory|memories} returned to Unclassified). You can undo this below within 30 days.',
+      kbCatWarnThreshold: '{count} custom categories (over {threshold}). More categories make classification slower and less accurate, though you can still add more.',
+      kbCatEmpty: 'No custom categories yet.',
+      kbCatCount: '{count} {count|memory|memories}',
+      kbCatErrNameEmpty: 'Enter a category name.',
+      kbCatErrNameTooLong: 'Name must be at most 20 characters.',
+      kbCatErrNameControl: 'Name cannot contain line breaks or control characters.',
+      kbCatErrDescEmpty: 'Enter a short description (the model uses it to classify).',
+      kbCatErrDescTooLong: 'Description must be at most 80 characters.',
+      kbCatErrDescControl: 'Description cannot contain line breaks or control characters.',
+      kbCatErrConflict: 'A category with that name already exists (or matches a built-in name).',
+      kbCatFailed: 'Category update failed',
+      kbLlmReview: 'Review unclassified with LLM…',
+      kbLlmReviewUsing: 'Stage-2 Chat LLM: {label}',
+      kbLlmReviewUnavailable: 'LLM review unavailable: configure an extraction model or DSH default chat model.',
+      kbRevertNameConflict: 'Cannot undo: an active category named "{name}" already exists. Rename or delete it first.',
+      kbRevertCategoryGone: 'Cannot undo: the deleted category passed the 30-day retention window and can no longer be restored.',
+      kbRevertCategoryKeptInUse: 'The category stays active because other memories still use it.',
+      kbRevertCategoryRestored: 'Custom category restored.',
+      kbSuggestTitle: 'Category suggestions',
+      kbSuggestCheck: 'Check for new categories',
+      kbSuggestChecking: 'Checking…',
+      kbSuggestTooFew: 'Not enough candidate memories yet ({pool} available; need at least {min}).',
+      kbSuggestNoneFound: 'Checked {pool} candidate memories; no cohesive new category cluster was found.',
+      kbSuggestNoLlm: 'Cannot suggest categories: no Chat LLM is configured (set an extraction model or DSH default chat model).',
+      kbSuggestFailed: 'Could not check category suggestions',
+      kbSuggestCount: '{count} {count|memory|memories} matched',
+      kbSuggestSameAs: '{count} {count|memory|memories} look close to existing category "{target}".',
+      kbSuggestAccept: 'Create & assign',
+      kbSuggestAcceptSameAs: 'Assign to existing',
+      kbSuggestRename: 'Rename first…',
+      kbSuggestRenameSave: 'Save & assign',
+      kbSuggestDismiss: 'Dismiss',
+      kbSuggestDismissPermanent: 'Don’t suggest again',
+      kbSuggestAccepted: 'Assigned {count} {count|memory|memories} to "{name}". You can undo this below.',
+      kbSuggestDismissed: 'Suggestion dismissed.',
+      kbSuggestDismissedPermanent: 'Dismissed; similar clusters will not be suggested again.',
+      kbSuggestAcceptFailed: 'Could not apply suggestion',
+      kbSuggestDismissFailed: 'Could not dismiss suggestion',
       reportKindFill: 'Types filed: {changed}',
+      reportKindFillUncertain: '{uncertain} uncertain',
+      reportKindSuggestions: 'Found {count} new category {count|suggestion|suggestions} — review them in Memory types below.',
       sourceLabel: 'Source',
       sourceAll: 'All sources',
       sourceDsh: 'Written by DSH',
@@ -2460,9 +2525,74 @@ window.__ModuleLoader__.load({
       kbUnsupported: '记忆类型需要本地记忆后端。',
       kbTriggerManual: '手动',
       kbTriggerPatrol: '巡检',
+      kbTriggerLlmReview: 'LLM 复核',
+      kbTriggerDeleteCategory: '删除类别',
+      kbTriggerSuggestion: '采纳建议',
       kbLastRun: '上次（{trigger}，{time}）：{total} 条里归类 {changed} 条。',
+      kbLastRunUncertain: '上次（{trigger}，{time}）：{total} 条里归类 {changed} 条，{uncertain} 条模型拿不准。',
       kbBackup: '已备份：{path}',
+      kindCustomGroup: '自定义类别',
+      kbCategoriesTitle: '类别',
+      kbCoreLabel: '核心类别',
+      kbCustomLabel: '自定义类别',
+      kbAddCategory: '+ 添加类别',
+      kbCatName: '名称',
+      kbCatNamePlaceholder: '例如：论文笔记（1–20 字）',
+      kbCatDesc: '说明',
+      kbCatDescPlaceholder: '一句话说明，会发给分类模型（1–80 字）',
+      kbCatSave: '保存',
+      kbCatSaving: '正在保存…',
+      kbCatCancel: '取消',
+      kbCatRename: '改名',
+      kbCatDelete: '删除',
+      kbCatDeleteConfirm: '删除「{name}」？该类别下的 {count} 条记忆会回到「未分类」（其中 {manual} 条是你手动标的）。可以在 30 天内撤回。',
+      kbCatDeleteConfirmEmpty: '删除「{name}」？目前没有记忆使用该类别。可以在 30 天内撤回。',
+      kbCatDeleteGo: '确认删除',
+      kbCatDeleting: '正在删除…',
+      kbCatCreated: '已添加类别「{name}」。',
+      kbCatUpdated: '已更新类别「{name}」。',
+      kbCatDeleted: '已删除「{name}」（{count} 条记忆已回到「未分类」），可在下方 30 天内撤回。',
+      kbCatWarnThreshold: '已有 {count} 个自定义类别（超过 {threshold} 个）。类别越多，分类越慢也越容易不准，但不限制继续添加。',
+      kbCatEmpty: '还没有自定义类别。',
+      kbCatCount: '{count} 条',
+      kbCatErrNameEmpty: '请填写类别名称。',
+      kbCatErrNameTooLong: '名称不能超过 20 个字。',
+      kbCatErrNameControl: '名称不能包含换行或控制字符。',
+      kbCatErrDescEmpty: '请填写一句话说明（模型靠它分类）。',
+      kbCatErrDescTooLong: '说明不能超过 80 个字。',
+      kbCatErrDescControl: '说明不能包含换行或控制字符。',
+      kbCatErrConflict: '该名称与已有类别或核心类别重名。',
+      kbCatFailed: '类别操作失败',
+      kbLlmReview: '用 LLM 复核未分类…',
+      kbLlmReviewUsing: '二阶段对话模型：{label}',
+      kbLlmReviewUnavailable: '暂不可用 LLM 复核：需先配置抽取模型或 DSH 默认对话模型。',
+      kbRevertNameConflict: '无法撤回：已存在同名的启用类别「{name}」，请先改名或删除后再试。',
+      kbRevertCategoryGone: '无法撤回：该已删除类别已超过 30 天保留期并被永久清理，无法恢复。',
+      kbRevertCategoryKeptInUse: '因仍有记忆使用该类别，类别保持启用。',
+      kbRevertCategoryRestored: '已恢复该自定义类别。',
+      kbSuggestTitle: '新分类建议',
+      kbSuggestCheck: '检查并推荐新分类',
+      kbSuggestChecking: '正在检查…',
+      kbSuggestTooFew: '候选记忆不足 {min} 条（当前 {pool} 条），暂不生成新分类建议。',
+      kbSuggestNoneFound: '已检查 {pool} 条候选记忆，暂未发现高内聚的新分类簇。',
+      kbSuggestNoLlm: '无法生成建议：未配置可用的对话模型（需配置抽取模型或 DSH 默认对话模型）。',
+      kbSuggestFailed: '检查新分类建议失败',
+      kbSuggestCount: '命中 {count} 条',
+      kbSuggestSameAs: '这 {count} 条记忆与已有类别「{target}」很接近。',
+      kbSuggestAccept: '新建并归入',
+      kbSuggestAcceptSameAs: '归入已有类别',
+      kbSuggestRename: '先改名…',
+      kbSuggestRenameSave: '确认新建并归入',
+      kbSuggestDismiss: '不要',
+      kbSuggestDismissPermanent: '不要再提这一类',
+      kbSuggestAccepted: '已归入「{name}」（{count} 条），可在下方撤回。',
+      kbSuggestDismissed: '已忽略这条建议。',
+      kbSuggestDismissedPermanent: '已忽略，后续不再推荐这一类。',
+      kbSuggestAcceptFailed: '采纳建议失败',
+      kbSuggestDismissFailed: '忽略建议失败',
       reportKindFill: '补分类：{changed} 条',
+      reportKindFillUncertain: '{uncertain} 条模型拿不准',
+      reportKindSuggestions: '发现 {count} 个新分类建议，可在下方「记忆类型」中查看。',
       sourceLabel: '来源',
       sourceAll: '全部来源',
       sourceDsh: 'DSH 写入',
@@ -2871,6 +3001,28 @@ window.__ModuleLoader__.load({
       .mem0-wz-change code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:1px 4px;border-radius:4px;background:var(--dsw-alias-bg-layer-1, transparent);border:1px solid var(--dsw-alias-border-l2)}
       .mem0-kind-edit{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
       .mem0-kind-last{margin-top:8px}
+      .mem0-kind-section{margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2);display:flex;flex-direction:column;gap:8px}
+      .mem0-kind-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+      .mem0-kind-subtitle{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-kind-core-chips{display:flex;flex-wrap:wrap;gap:6px}
+      .mem0-kind-core-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
+      .mem0-kind-core-chip b{font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-kind-cat-list{display:flex;flex-direction:column;gap:6px}
+      .mem0-kind-cat-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2)}
+      .mem0-kind-cat-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+      .mem0-kind-cat-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .mem0-kind-cat-name{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-kind-cat-desc{font-size:12px;color:var(--dsw-alias-label-secondary);word-break:break-word}
+      .mem0-kind-cat-actions{display:flex;align-items:center;gap:6px;flex:none;flex-wrap:wrap}
+      .mem0-kind-form{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2)}
+      .mem0-kind-form-grid{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:8px}
+      @media (max-width:640px){.mem0-kind-form-grid{grid-template-columns:1fr}}
+      .mem0-kind-warn-bar{padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-state-warn-primary,#d97706);background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.45}
+      .mem0-kind-suggest-list{display:flex;flex-direction:column;gap:8px}
+      .mem0-kind-suggest-card{padding:10px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);display:flex;flex-direction:column;gap:6px}
+      .mem0-kind-suggest-samples{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .mem0-kind-suggest-samples li{word-break:break-word}
+      .mem0-kind-backfill-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .mem0-wz-progress{height:6px;border-radius:999px;background:var(--dsw-alias-border-l2);overflow:hidden}
       .mem0-wz-progress>i{display:block;height:100%;background:#1f9d55}
       .mem0-input.mem0-input-attn{border-color:#e0a100;box-shadow:0 0 0 2px rgba(224,161,0,.35)}
@@ -3174,6 +3326,7 @@ window.__ModuleLoader__.load({
         const error = new Error(payload?.error ?? `HTTP ${response.status}`)
         error.status = response.status
         if (payload?.reason) error.reason = payload.reason
+        if (payload && typeof payload === 'object') error.payload = payload
         throw error
       }
       return payload
@@ -8771,7 +8924,14 @@ window.__ModuleLoader__.load({
           `${t('hygieneLastReport')} · ${hygieneReason(t, report.reason)}${report.finishedAt ? ` · ${activityTime(report.finishedAt)}` : ''} · ${formatHygieneReport(t, report)}`,
         ),
         report.kindFill && report.kindFill.state !== 'skipped'
-          ? h('p', { className: report.kindFill.state === 'failed' ? 'mem0-hint mem0-warn-text' : 'mem0-hint' }, `${template(t('reportKindFill'), { changed: report.kindFill.changed ?? 0 })}${report.kindFill.error ? ` · ${report.kindFill.error}` : ''}`)
+          ? h(
+              'p',
+              { className: report.kindFill.state === 'failed' ? 'mem0-hint mem0-warn-text' : 'mem0-hint' },
+              `${template(t('reportKindFill'), { changed: report.kindFill.changed ?? 0 })}${report.kindFill.uncertain > 0 ? ` · ${template(t('reportKindFillUncertain'), { uncertain: report.kindFill.uncertain })}` : ''}${report.kindFill.error ? ` · ${report.kindFill.error}` : ''}`,
+            )
+          : null,
+        report.kindSuggestions?.count > 0
+          ? h('p', { className: 'mem0-hint', 'data-testid': 'report-kind-suggestions' }, template(t('reportKindSuggestions'), { count: report.kindSuggestions.count }))
           : null,
         // Memories whose session can't be found or is archived: a reminder only, nothing was changed; the links open them in the library.
         report.missingSessions?.memories > 0
@@ -9717,16 +9877,29 @@ window.__ModuleLoader__.load({
 
     const LIBRARY_KINDS = ['decision', 'preference', 'problem', 'lesson', 'fact']
     const LIBRARY_SOURCES = ['dsh', 'external']
+    const CUSTOM_KIND_ID = /^c_[a-z0-9]{6}$/
 
-    /** The label of a memory kind; no kind reads as "uncategorized". Pure. */
-    function kindLabel(t, kind) {
-      if (kind === 'nokind') return t('kindNoKind')
-      return LIBRARY_KINDS.includes(kind) ? t(`kind${kind[0].toUpperCase()}${kind.slice(1)}`) : t('kindNone')
+    function isCustomKindId(kind) {
+      return typeof kind === 'string' && CUSTOM_KIND_ID.test(kind)
     }
 
-    /** The value of the type select for a memory: a kind, 'none' (judged to fit none) or 'unclassified'. Pure. */
-    function kindSelectValue(memory) {
+    /** The label of a memory kind; custom ids resolve to their display name (never raw c_xxxxxx). Pure. */
+    function kindLabel(t, kind, customCategories = []) {
+      if (kind === 'nokind') return t('kindNoKind')
+      if (LIBRARY_KINDS.includes(kind)) return t(`kind${kind[0].toUpperCase()}${kind.slice(1)}`)
+      if (isCustomKindId(kind)) {
+        const hit = Array.isArray(customCategories) ? customCategories.find((item) => item?.id === kind) : null
+        if (hit?.name) return hit.name
+      }
+      return t('kindNone')
+    }
+
+    /** The value of the type select for a memory: a kind (core or active custom), 'none' (judged to fit none) or 'unclassified'. Pure. */
+    function kindSelectValue(memory, customCategories = []) {
       if (LIBRARY_KINDS.includes(memory?.kind)) return memory.kind
+      if (isCustomKindId(memory?.kind) && Array.isArray(customCategories) && customCategories.some((item) => item?.id === memory.kind)) {
+        return memory.kind
+      }
       return memory?.kindSource ? 'none' : 'unclassified'
     }
 
@@ -9745,7 +9918,7 @@ window.__ModuleLoader__.load({
         ...(facets?.pinned ? [['pinned', '1']] : []),
         ...(facets?.high ? [['min_importance', '4']] : []),
         ...(facets?.never ? [['never_recalled', '1']] : []),
-        ...(LIBRARY_KINDS.includes(facets?.kind) || facets?.kind === 'none' || facets?.kind === 'nokind' ? [['kind', facets.kind]] : []),
+        ...(LIBRARY_KINDS.includes(facets?.kind) || isCustomKindId(facets?.kind) || facets?.kind === 'none' || facets?.kind === 'nokind' ? [['kind', facets.kind]] : []),
         ...(LIBRARY_SOURCES.includes(facets?.source) ? [['source', facets.source]] : []),
         ...(facets?.missing ? [['missing_sessions', '1']] : []),
         ...(facets?.archived && !facets?.missing ? [['archived_sessions', '1']] : []),
@@ -10083,7 +10256,7 @@ window.__ModuleLoader__.load({
     }
 
     /** One memory in the list: click (or Enter) opens its details. */
-    function MemoryRow({ t, memory, tree, selected, flash, onOpen, picking, checked }) {
+    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked }) {
       const text = memory.memory || '—'
       return h(
         'div',
@@ -10111,7 +10284,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'mem0-mem-meta' },
             tree?.partitioned ? h('span', { className: 'mem0-tag', title: memoryScopeTag(t, memory, tree) }, memoryScopeTag(t, memory, tree)) : null,
-            memory.kind ? h('span', { className: 'mem0-tag' }, kindLabel(t, memory.kind)) : null,
+            memory.kind ? h('span', { className: 'mem0-tag' }, kindLabel(t, memory.kind, customCategories)) : null,
             memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
             memory.sessionState === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
             memory.sessionState === 'archived' ? h('span', { className: 'mem0-tag' }, t('sessionArchivedTag')) : null,
@@ -10208,7 +10381,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The slide-in drawer with one memory in full (read only; the row actions live here). */
-    function MemoryDrawer({ t, drawer, tree, busy, actions }) {
+    function MemoryDrawer({ t, drawer, tree, customCategories = [], busy, actions }) {
       useEffect(() => {
         if (!drawer || typeof document === 'undefined') return undefined
         const onKey = (event) => {
@@ -10222,6 +10395,7 @@ window.__ModuleLoader__.load({
       const memory = data?.memory
       const recall = data?.recall
       const session = data?.session
+      const drawerCategories = Array.isArray(data?.kindCategories) ? data.kindCategories : customCategories
       const field = (label, value) => (value ? h('div', { className: 'mem0-drawer-field', key: label }, h('span', { className: 'mem0-hint' }, label), h('span', null, value)) : null)
       return h(
         'aside',
@@ -10257,13 +10431,21 @@ window.__ModuleLoader__.load({
                       { className: 'mem0-kind-edit' },
                       h(
                         'select',
-                        { className: 'mem0-select mem0-lib-select', value: kindSelectValue(memory), 'aria-label': t('drawerType'), disabled: drawer.kindSaving === true, onChange: (event) => actions.setMemoryKind(memory.id, event.target.value) },
-                        [...LIBRARY_KINDS, 'none', 'unclassified'].map((kind) => h('option', { key: kind, value: kind }, kind === 'none' ? t('kindNoKind') : kindLabel(t, kind))),
+                        { className: 'mem0-select mem0-lib-select', value: kindSelectValue(memory, drawerCategories), 'aria-label': t('drawerType'), disabled: drawer.kindSaving === true, onChange: (event) => actions.setMemoryKind(memory.id, event.target.value) },
+                        LIBRARY_KINDS.map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
+                        drawerCategories.length > 0
+                          ? h(
+                              'optgroup',
+                              { key: 'custom', label: t('kindCustomGroup') },
+                              drawerCategories.map((cat) => h('option', { key: cat.id, value: cat.id }, cat.name)),
+                            )
+                          : null,
+                        ['none', 'unclassified'].map((kind) => h('option', { key: kind, value: kind }, kind === 'none' ? t('kindNoKind') : kindLabel(t, kind))),
                       ),
                       memory.kindSource === 'manual' ? h('span', { className: 'mem0-tag' }, t('kindManualTag')) : null,
                     ),
                   )
-                : field(t('drawerType'), kindLabel(t, memory.kind)),
+                : field(t('drawerType'), kindLabel(t, memory.kind, drawerCategories)),
               field(t('drawerCreated'), memory.createdAt ? activityTime(memory.createdAt) : ''),
               field(t('drawerUpdated'), memory.updatedAt ? activityTime(memory.updatedAt) : ''),
               field(t('memoryId'), memory.id ? shortId(memory.id) : ''),
@@ -10452,6 +10634,7 @@ window.__ModuleLoader__.load({
       // The Platform searches by meaning and keeps its own order.
       if (data?.mode === 'semantic') notes.push(t('librarySemantic'))
       const local = backend === 'oss'
+      const customCategories = Array.isArray(data?.kindCategories) ? data.kindCategories : (Array.isArray(library.customCategories) ? library.customCategories : [])
       const anyFacet = Boolean(facets.pinned || facets.high || facets.never || facets.kind || facets.source || facets.missing || facets.archived)
       // Select / batch actions: the local store only (the server refuses them elsewhere too).
       const batchable = local && data?.batchable !== false && tree?.batchable !== false
@@ -10490,7 +10673,15 @@ window.__ModuleLoader__.load({
                 'select',
                 { className: 'mem0-select mem0-lib-select', value: facets.kind || '', 'aria-label': t('drawerType'), onChange: (event) => actions.setKind(event.target.value) },
                 h('option', { value: '' }, t('kindAll')),
-                [...LIBRARY_KINDS, 'none', 'nokind'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
+                LIBRARY_KINDS.map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
+                customCategories.length > 0
+                  ? h(
+                      'optgroup',
+                      { key: 'custom', label: t('kindCustomGroup') },
+                      customCategories.map((cat) => h('option', { key: cat.id, value: cat.id }, cat.name)),
+                    )
+                  : null,
+                ['none', 'nokind'].map((kind) => h('option', { key: kind, value: kind }, kindLabel(t, kind))),
               )
             : null,
           local
@@ -10596,6 +10787,7 @@ window.__ModuleLoader__.load({
                         t,
                         memory,
                         tree,
+                        customCategories,
                         picking,
                         checked: Boolean(selected?.[memory.id]),
                         selected: !picking && drawer?.id === memory.id,
@@ -10636,7 +10828,7 @@ window.__ModuleLoader__.load({
         tree?.partitioned
           ? h('div', { className: 'mem0-explorer' }, h(LibraryNav, { t, tree, filter, project, sessions, onPick: actions.pickNav }), list)
           : h('div', { className: 'mem0-explorer mem0-explorer-flat' }, list),
-        h(MemoryDrawer, { t, drawer, tree, busy: Boolean(drawer?.id && deleting === drawer.id), actions }),
+        h(MemoryDrawer, { t, drawer, tree, customCategories, busy: Boolean(drawer?.id && deleting === drawer.id), actions }),
       )
     }
 
@@ -11215,27 +11407,109 @@ window.__ModuleLoader__.load({
     /** One line about a finished (or running) run, from the plugin's run record. Pure. */
     function kindRunLine(t, run) {
       if (!run) return ''
-      return template(t('kbLastRun'), {
-        trigger: t(run.trigger === 'patrol' ? 'kbTriggerPatrol' : run.trigger === 'recheck' ? 'kbTriggerRecheck' : 'kbTriggerManual'),
+      const triggerMap = {
+        patrol: 'kbTriggerPatrol',
+        recheck: 'kbTriggerRecheck',
+        'llm-review': 'kbTriggerLlmReview',
+        'delete-category': 'kbTriggerDeleteCategory',
+        suggestion: 'kbTriggerSuggestion',
+      }
+      const vars = {
+        trigger: t(triggerMap[run.trigger] || 'kbTriggerManual'),
         time: run.startedAt ? activityTime(run.startedAt) : '—',
         changed: run.changed ?? 0,
         total: run.total ?? 0,
-      })
+      }
+      if (Number(run.uncertain) > 0) {
+        return template(t('kbLastRunUncertain'), { ...vars, uncertain: Number(run.uncertain) })
+      }
+      return template(t('kbLastRun'), vars)
     }
 
-    /** The maintenance card that files memories without a type: start, progress, cancel, result, undo. */
+    const CATEGORY_CONTROL_CHARS = /[\r\n\t\x00-\x1f\x7f]/
+
+    /** Client-side check for custom category name (1–20) and description (1–80). Pure. */
+    function validateCategoryForm(t, { name, description } = {}) {
+      const trimmedName = String(name ?? '').trim()
+      const trimmedDesc = String(description ?? '').trim()
+      if (!trimmedName) return { ok: false, error: t('kbCatErrNameEmpty') }
+      if (trimmedName.length > 20) return { ok: false, error: t('kbCatErrNameTooLong') }
+      if (CATEGORY_CONTROL_CHARS.test(trimmedName)) return { ok: false, error: t('kbCatErrNameControl') }
+      if (!trimmedDesc) return { ok: false, error: t('kbCatErrDescEmpty') }
+      if (trimmedDesc.length > 80) return { ok: false, error: t('kbCatErrDescTooLong') }
+      if (CATEGORY_CONTROL_CHARS.test(trimmedDesc)) return { ok: false, error: t('kbCatErrDescControl') }
+      return { ok: true, name: trimmedName, description: trimmedDesc }
+    }
+
+    /** Map a category API error reason to localized text. Pure. */
+    function categoryErrorText(t, error) {
+      const reason = error?.reason || error?.payload?.reason || ''
+      const map = {
+        'name-empty': 'kbCatErrNameEmpty',
+        'name-too-long': 'kbCatErrNameTooLong',
+        'name-control': 'kbCatErrNameControl',
+        'description-empty': 'kbCatErrDescEmpty',
+        'description-too-long': 'kbCatErrDescTooLong',
+        'description-control': 'kbCatErrDescControl',
+        'name-conflict': 'kbCatErrConflict',
+      }
+      if (map[reason]) return t(map[reason])
+      const detail = error instanceof Error ? error.message : String(error?.error || error || '')
+      return detail ? `${t('kbCatFailed')}: ${detail}` : t('kbCatFailed')
+    }
+
+    /** Map a revert failure (name-conflict, category-gone, etc.) to localized text. Pure. */
+    function revertErrorText(t, errorOrOutcome) {
+      const reason = errorOrOutcome?.reason || errorOrOutcome?.payload?.reason || ''
+      if (reason === 'name-conflict') {
+        const conflictName = errorOrOutcome?.conflictName || errorOrOutcome?.payload?.conflictName || '—'
+        return template(t('kbRevertNameConflict'), { name: conflictName })
+      }
+      if (reason === 'category-gone') {
+        return t('kbRevertCategoryGone')
+      }
+      const detail = errorOrOutcome instanceof Error ? errorOrOutcome.message : String(errorOrOutcome?.error || errorOrOutcome?.reason || errorOrOutcome || '')
+      return detail ? `${t('kbRevertFailed')}: ${detail}` : t('kbRevertFailed')
+    }
+
+    /** Resolve the display name of a `sameAs` suggestion target; never exposes raw `c_xxxxxx`. Pure. */
+    function resolveSuggestionTargetName(t, suggestion, categories) {
+      const target = suggestion?.sameAs
+      if (!target) return ''
+      if (LIBRARY_KINDS.includes(target)) return kindLabel(t, target)
+      const customList = Array.isArray(categories?.custom) ? categories.custom : []
+      const hit = customList.find((item) => item?.id === target)
+      if (hit?.name) return hit.name
+      if (typeof suggestion?.name === 'string' && suggestion.name.trim() && !isCustomKindId(suggestion.name.trim())) {
+        return suggestion.name.trim()
+      }
+      return t('kindNone')
+    }
+
+    /** The maintenance card that files memories without a type: categories, backfill, Stage-2 LLM review, suggestions, undo. */
     function KindBackfillCard({ t, refreshKey = null, onKindsChanged, doneRef = null }) {
       const kind = useKindState()
       const [busy, setBusy] = useState('')
       const [message, setMessage] = useState(null)
       const [confirmRecheck, setConfirmRecheck] = useState(false)
+      const [addingCat, setAddingCat] = useState(false)
+      const [addDraft, setAddDraft] = useState({ name: '', description: '' })
+      const [editingCat, setEditingCat] = useState(null)
+      const [deletingCat, setDeletingCat] = useState(null)
+      const [catMessage, setCatMessage] = useState(null)
+      const [suggestMessage, setSuggestMessage] = useState(null)
+      const [renamingSug, setRenamingSug] = useState(null)
       const data = kind.data
       const stats = data?.stats
       const running = data?.running?.state === 'running' ? data.running : null
-      const last = Array.isArray(data?.runs) ? data.runs[0] : null
+      const last = Array.isArray(data?.runs) ? data.runs[0] : (data?.lastRun ?? null)
       // A run that failed before it had a record (backup, model setup): only the plugin's `last` knows it.
       const earlyFailure = data?.last?.state === 'failed' && data.last.runId !== last?.runId ? data.last : null
       const recheckableNow = stats?.recheckable ?? 0
+      const categories = data?.categories ?? null
+      const coreCategories = Array.isArray(categories?.core) ? categories.core : []
+      const customCategories = Array.isArray(categories?.custom) ? categories.custom : []
+      const suggestions = Array.isArray(data?.suggestions) ? data.suggestions : []
       // The confirmation is about the count shown when it opened: a run starting or nothing left to re-judge closes it.
       useEffect(() => {
         if (running || recheckableNow === 0) setConfirmRecheck(false)
@@ -11296,6 +11570,23 @@ window.__ModuleLoader__.load({
           setBusy('')
         }
       }
+      const reviewUncertain = async () => {
+        setBusy('llm-review')
+        setMessage(null)
+        try {
+          const outcome = await post({ action: 'reviewUncertain' })
+          if (!outcome?.ok) {
+            if (outcome?.reason === 'no-chat-llm') throw new Error(t('kbLlmReviewUnavailable'))
+            throw new Error(outcome?.error || outcome?.reason || t('kbStartFailed'))
+          }
+          kind.follow(outcome.runId)
+          await kind.reload()
+        } catch (error) {
+          setMessage({ error: true, text: `${t('kbStartFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
       const cancel = async () => {
         setBusy('cancel')
         try {
@@ -11313,19 +11604,152 @@ window.__ModuleLoader__.load({
         setMessage(null)
         try {
           const outcome = await post({ action: 'revert', runId })
-          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbRevertFailed'))
-          const skipped = outcome.skipped > 0 ? ` ${template(t('kbRevertSkipped'), { skipped: outcome.skipped })}` : ''
-          setMessage({ error: false, text: `${template(t('kbReverted'), { count: outcome.reverted })}${skipped}` })
+          if (!outcome?.ok) {
+            setMessage({ error: true, text: revertErrorText(t, outcome) })
+            return
+          }
+          const parts = [template(t('kbReverted'), { count: outcome.reverted ?? 0 })]
+          if (outcome.skipped > 0) parts.push(template(t('kbRevertSkipped'), { skipped: outcome.skipped }))
+          if (outcome.categoryRestored) parts.push(t('kbRevertCategoryRestored'))
+          if (outcome.categoryKeptInUse) parts.push(t('kbRevertCategoryKeptInUse'))
+          setMessage({ error: false, text: parts.join(' ') })
           await kind.reload()
-          if (outcome.reverted > 0) onKindsChanged?.()
+          if (outcome.reverted > 0 || outcome.categoryRestored || outcome.categoryDeleted) onKindsChanged?.()
         } catch (error) {
-          setMessage({ error: true, text: `${t('kbRevertFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+          setMessage({ error: true, text: revertErrorText(t, error) })
+        } finally {
+          setBusy('')
+        }
+      }
+      const createCategory = async () => {
+        const check = validateCategoryForm(t, addDraft)
+        if (!check.ok) {
+          setCatMessage({ error: true, text: check.error })
+          return
+        }
+        setBusy('create-cat')
+        setCatMessage(null)
+        try {
+          const outcome = await post({ action: 'createCategory', name: check.name, description: check.description })
+          if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || ''), { reason: outcome?.reason })
+          setAddingCat(false)
+          setAddDraft({ name: '', description: '' })
+          setCatMessage({ error: false, text: template(t('kbCatCreated'), { name: outcome.category?.name || check.name }) })
+          await kind.reload()
+          onKindsChanged?.()
+        } catch (error) {
+          setCatMessage({ error: true, text: categoryErrorText(t, error) })
+        } finally {
+          setBusy('')
+        }
+      }
+      const updateCategory = async () => {
+        if (!editingCat) return
+        const check = validateCategoryForm(t, editingCat)
+        if (!check.ok) {
+          setCatMessage({ error: true, text: check.error })
+          return
+        }
+        setBusy('update-cat')
+        setCatMessage(null)
+        try {
+          const outcome = await post({ action: 'updateCategory', id: editingCat.id, name: check.name, description: check.description })
+          if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || ''), { reason: outcome?.reason })
+          setEditingCat(null)
+          setCatMessage({ error: false, text: template(t('kbCatUpdated'), { name: outcome.category?.name || check.name }) })
+          await kind.reload()
+          onKindsChanged?.()
+        } catch (error) {
+          setCatMessage({ error: true, text: categoryErrorText(t, error) })
+        } finally {
+          setBusy('')
+        }
+      }
+      const deleteCategory = async (cat) => {
+        setBusy('delete-cat')
+        setCatMessage(null)
+        try {
+          const outcome = await post({ action: 'deleteCategory', id: cat.id })
+          if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || ''), { reason: outcome?.reason })
+          setDeletingCat(null)
+          setCatMessage({ error: false, text: template(t('kbCatDeleted'), { name: cat.name, count: outcome.affected ?? 0 }) })
+          await kind.reload()
+          onKindsChanged?.()
+        } catch (error) {
+          setCatMessage({ error: true, text: categoryErrorText(t, error) })
+        } finally {
+          setBusy('')
+        }
+      }
+      const checkSuggestions = async () => {
+        setBusy('suggest')
+        setSuggestMessage(null)
+        try {
+          const outcome = await post({ action: 'suggestCategories', lang: pageLanguage(pageCtx) })
+          if (!outcome?.ok) {
+            if (outcome?.reason === 'no-chat-llm') {
+              setSuggestMessage({ error: true, text: t('kbSuggestNoLlm') })
+              return
+            }
+            throw new Error(outcome?.error || outcome?.reason || t('kbSuggestFailed'))
+          }
+          if (outcome.skipped && outcome.reason === 'too-few') {
+            setSuggestMessage({ error: false, text: template(t('kbSuggestTooFew'), { pool: outcome.poolSize ?? 0, min: outcome.minPool ?? 5 }) })
+          } else if (!Array.isArray(outcome.suggestions) || outcome.suggestions.length === 0) {
+            setSuggestMessage({ error: false, text: template(t('kbSuggestNoneFound'), { pool: outcome.poolSize ?? 0 }) })
+          }
+          await kind.reload()
+        } catch (error) {
+          setSuggestMessage({ error: true, text: `${t('kbSuggestFailed')}: ${error instanceof Error ? error.message : String(error)}` })
+        } finally {
+          setBusy('')
+        }
+      }
+      const acceptSuggestion = async (sug, overrides = null) => {
+        if (overrides) {
+          const check = validateCategoryForm(t, overrides)
+          if (!check.ok) {
+            setSuggestMessage({ error: true, text: check.error })
+            return
+          }
+          overrides = { name: check.name, description: check.description }
+        }
+        setBusy(`accept-${sug.id}`)
+        setSuggestMessage(null)
+        try {
+          const payload = { action: 'acceptSuggestion', id: sug.id, ...(overrides ?? {}) }
+          const outcome = await post(payload)
+          if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || ''), { reason: outcome?.reason })
+          setRenamingSug(null)
+          const label = sug.sameAs ? resolveSuggestionTargetName(t, sug, categories) : (outcome.category?.name || overrides?.name || sug.name)
+          setSuggestMessage({ error: false, text: template(t('kbSuggestAccepted'), { count: outcome.assigned ?? 0, name: label }) })
+          await kind.reload()
+          onKindsChanged?.()
+        } catch (error) {
+          const detail = error?.reason ? categoryErrorText(t, error) : `${t('kbSuggestAcceptFailed')}: ${error instanceof Error ? error.message : String(error)}`
+          setSuggestMessage({ error: true, text: detail })
+        } finally {
+          setBusy('')
+        }
+      }
+      const dismissSuggestion = async (sug, permanent) => {
+        setBusy(`dismiss-${sug.id}`)
+        setSuggestMessage(null)
+        try {
+          const outcome = await post({ action: 'dismissSuggestion', id: sug.id, permanent: Boolean(permanent) })
+          if (!outcome?.ok) throw new Error(outcome?.error || outcome?.reason || t('kbSuggestDismissFailed'))
+          if (renamingSug?.id === sug.id) setRenamingSug(null)
+          setSuggestMessage({ error: false, text: t(permanent ? 'kbSuggestDismissedPermanent' : 'kbSuggestDismissed') })
+          await kind.reload()
+        } catch (error) {
+          setSuggestMessage({ error: true, text: `${t('kbSuggestDismissFailed')}: ${error instanceof Error ? error.message : String(error)}` })
         } finally {
           setBusy('')
         }
       }
       const unclassified = stats?.unclassified ?? 0
       const recheckable = stats?.recheckable ?? 0
+      const canRevertLast = Boolean(last && !last.revertedAt && (last.changed > 0 || last.trigger === 'delete-category'))
       const outcomeText = (run) => {
         // Nothing filed: no undo to offer, and the line does not promise one (L5b).
         if (run.stale) return run.changed > 0 ? template(t('kbStale'), { changed: run.changed }) : t('kbStaleNone')
@@ -11347,6 +11771,171 @@ window.__ModuleLoader__.load({
         },
         h('p', { className: 'mem0-section-hint' }, t('kbHint')),
         data && data.supported === false ? h('p', { className: 'mem0-hint' }, t('kbUnsupported')) : null,
+        data?.supported && categories
+          ? h(
+              'div',
+              { className: 'mem0-kind-section', 'data-testid': 'kind-categories-section' },
+              h(
+                'div',
+                { className: 'mem0-kind-section-head' },
+                h('span', { className: 'mem0-kind-subtitle' }, t('kbCategoriesTitle')),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'mem0-secondary mem0-sm',
+                    'data-testid': 'kind-add-cat-btn',
+                    disabled: busy !== '',
+                    onClick: () => {
+                      setAddingCat((open) => !open)
+                      setEditingCat(null)
+                      setDeletingCat(null)
+                      setCatMessage(null)
+                    },
+                  },
+                  t('kbAddCategory'),
+                ),
+              ),
+              coreCategories.length > 0
+                ? h(
+                    'div',
+                    { className: 'mem0-kind-core-chips', 'data-testid': 'kind-core-categories' },
+                    coreCategories.map((cat) =>
+                      h(
+                        'span',
+                        { key: cat.id, className: 'mem0-kind-core-chip', title: cat.description || undefined },
+                        h('b', null, kindLabel(t, cat.id)),
+                        h('span', null, String(cat.count ?? 0)),
+                      ),
+                    ),
+                  )
+                : null,
+              categories.overWarnThreshold
+                ? h(
+                    'div',
+                    { className: 'mem0-kind-warn-bar', role: 'status', 'data-testid': 'kind-warn-threshold' },
+                    template(t('kbCatWarnThreshold'), { count: customCategories.length, threshold: categories.warnThreshold ?? 12 }),
+                  )
+                : null,
+              addingCat
+                ? h(
+                    'div',
+                    { className: 'mem0-kind-form', 'data-testid': 'kind-add-cat-form' },
+                    h(
+                      'div',
+                      { className: 'mem0-kind-form-grid' },
+                      h('input', {
+                        className: 'mem0-input',
+                        type: 'text',
+                        maxLength: 20,
+                        'aria-label': t('kbCatName'),
+                        'data-testid': 'kind-cat-name-input',
+                        placeholder: t('kbCatNamePlaceholder'),
+                        value: addDraft.name,
+                        onChange: (event) => setAddDraft((cur) => ({ ...cur, name: event.target.value })),
+                      }),
+                      h('input', {
+                        className: 'mem0-input',
+                        type: 'text',
+                        maxLength: 80,
+                        'aria-label': t('kbCatDesc'),
+                        'data-testid': 'kind-cat-desc-input',
+                        placeholder: t('kbCatDescPlaceholder'),
+                        value: addDraft.description,
+                        onChange: (event) => setAddDraft((cur) => ({ ...cur, description: event.target.value })),
+                      }),
+                    ),
+                    h(
+                      'div',
+                      { className: 'mem0-actions' },
+                      h('button', { type: 'button', className: 'mem0-primary mem0-sm', 'data-testid': 'kind-cat-save-btn', disabled: busy !== '', onClick: () => void createCategory() }, busy === 'create-cat' ? t('kbCatSaving') : t('kbCatSave')),
+                      h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => { setAddingCat(false); setCatMessage(null) } }, t('kbCatCancel')),
+                    ),
+                  )
+                : null,
+              customCategories.length > 0
+                ? h(
+                    'div',
+                    { className: 'mem0-kind-cat-list', 'data-testid': 'kind-custom-categories' },
+                    customCategories.map((cat) =>
+                      editingCat?.id === cat.id
+                        ? h(
+                            'div',
+                            { key: cat.id, className: 'mem0-kind-form', 'data-testid': 'kind-edit-cat-form' },
+                            h(
+                              'div',
+                              { className: 'mem0-kind-form-grid' },
+                              h('input', {
+                                className: 'mem0-input',
+                                type: 'text',
+                                maxLength: 20,
+                                'aria-label': t('kbCatName'),
+                                'data-testid': 'kind-edit-name-input',
+                                value: editingCat.name,
+                                onChange: (event) => setEditingCat((cur) => ({ ...cur, name: event.target.value })),
+                              }),
+                              h('input', {
+                                className: 'mem0-input',
+                                type: 'text',
+                                maxLength: 80,
+                                'aria-label': t('kbCatDesc'),
+                                'data-testid': 'kind-edit-desc-input',
+                                value: editingCat.description,
+                                onChange: (event) => setEditingCat((cur) => ({ ...cur, description: event.target.value })),
+                              }),
+                            ),
+                            h(
+                              'div',
+                              { className: 'mem0-actions' },
+                              h('button', { type: 'button', className: 'mem0-primary mem0-sm', 'data-testid': 'kind-edit-save-btn', disabled: busy !== '', onClick: () => void updateCategory() }, busy === 'update-cat' ? t('kbCatSaving') : t('kbCatSave')),
+                              h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setEditingCat(null) }, t('kbCatCancel')),
+                            ),
+                          )
+                        : deletingCat?.id === cat.id
+                          ? h(
+                              'div',
+                              { key: cat.id, className: 'mem0-kind-form', 'data-testid': 'kind-delete-cat-confirm' },
+                              h(
+                                'p',
+                                { className: 'mem0-hint' },
+                                (cat.count ?? 0) > 0
+                                  ? template(t('kbCatDeleteConfirm'), { name: cat.name, count: cat.count ?? 0, manual: cat.manualCount ?? 0 })
+                                  : template(t('kbCatDeleteConfirmEmpty'), { name: cat.name }),
+                              ),
+                              h(
+                                'div',
+                                { className: 'mem0-actions' },
+                                h('button', { type: 'button', className: 'mem0-danger-btn mem0-sm', 'data-testid': 'kind-delete-confirm-btn', disabled: busy !== '' || Boolean(running), onClick: () => void deleteCategory(cat) }, busy === 'delete-cat' ? t('kbCatDeleting') : t('kbCatDeleteGo')),
+                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setDeletingCat(null) }, t('kbCatCancel')),
+                              ),
+                            )
+                          : h(
+                              'div',
+                              { key: cat.id, className: 'mem0-kind-cat-row', 'data-testid': `kind-cat-row-${cat.id}` },
+                              h(
+                                'div',
+                                { className: 'mem0-kind-cat-main' },
+                                h(
+                                  'div',
+                                  { className: 'mem0-kind-cat-head' },
+                                  h('span', { className: 'mem0-kind-cat-name' }, cat.name),
+                                  h('span', { className: 'mem0-tag' }, template(t('kbCatCount'), { count: cat.count ?? 0 })),
+                                ),
+                                cat.description ? h('span', { className: 'mem0-kind-cat-desc' }, cat.description) : null,
+                              ),
+                              h(
+                                'div',
+                                { className: 'mem0-kind-cat-actions' },
+                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-cat-rename-${cat.id}`, disabled: busy !== '', onClick: () => { setEditingCat({ id: cat.id, name: cat.name, description: cat.description || '' }); setDeletingCat(null); setAddingCat(false); setCatMessage(null) } }, t('kbCatRename')),
+                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-cat-delete-${cat.id}`, disabled: busy !== '' || Boolean(running), onClick: () => { setDeletingCat(cat); setEditingCat(null); setAddingCat(false); setCatMessage(null) } }, t('kbCatDelete')),
+                              ),
+                            ),
+                    ),
+                  )
+                : h('p', { className: 'mem0-hint' }, t('kbCatEmpty')),
+              catMessage ? h('p', { className: catMessage.error ? 'mem0-error' : 'mem0-hint', role: 'status', 'data-testid': 'kind-cat-message' }, catMessage.text) : null,
+            )
+          : null,
         data?.supported && !running
           ? confirmRecheck
             ? h(
@@ -11360,7 +11949,31 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setConfirmRecheck(false) }, t('kbRecheckKeep')),
                 ),
               )
-            : h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-recheck', disabled: busy !== '' || recheckable === 0, onClick: () => setConfirmRecheck(true) }, t('kbRecheck')))
+            : h(
+                'div',
+                { className: 'mem0-actions mem0-kind-backfill-bar' },
+                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-recheck', disabled: busy !== '' || recheckable === 0, onClick: () => setConfirmRecheck(true) }, t('kbRecheck')),
+                unclassified > 0
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'mem0-secondary mem0-sm',
+                        'data-testid': 'kind-llm-review',
+                        disabled: busy !== '' || data.canLlmReview !== true,
+                        title: data.canLlmReview === true && data.llmReviewLabel ? template(t('kbLlmReviewUsing'), { label: data.llmReviewLabel }) : t('kbLlmReviewUnavailable'),
+                        onClick: () => void reviewUncertain(),
+                      },
+                      t('kbLlmReview'),
+                    )
+                  : null,
+              )
+          : null,
+        data?.supported && !running && unclassified > 0 && data.canLlmReview === true && data.llmReviewLabel
+          ? h('p', { className: 'mem0-hint', 'data-testid': 'kind-llm-review-label' }, template(t('kbLlmReviewUsing'), { label: data.llmReviewLabel }))
+          : null,
+        data?.supported && !running && unclassified > 0 && data.canLlmReview === false
+          ? h('p', { className: 'mem0-hint', 'data-testid': 'kind-llm-review-unavailable' }, t('kbLlmReviewUnavailable'))
           : null,
         data?.info ? h('p', { className: 'mem0-hint' }, template(t('kbModel'), { name: kindModelLine(t, data.info).replace(/^[^:：]*[:：]\s*/, '') })) : null,
         // A1: runs (and the patrol's) wait until the type model key is saved again in the type card.
@@ -11383,13 +11996,129 @@ window.__ModuleLoader__.load({
               // The run switched model on the way (the decision model failed): said after the run too, not only while it ran.
               last.notice ? h('p', { className: 'mem0-hint mem0-warn-text', 'data-testid': 'kind-last-notice' }, t('kmMagpieFailed')) : null,
               last.backup ? h('p', { className: 'mem0-hint' }, template(t('kbBackup'), { path: String(last.backup).split(/[\\/]/).pop() })) : null,
-              last.changed > 0 && !last.revertedAt
-                ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))
+              canRevertLast
+                ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-revert-btn', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))
                 : null,
             )
           : null,
         !running && earlyFailure ? h('p', { className: 'mem0-error', 'data-testid': 'kind-early-failure' }, template(t('kbFailed'), { error: earlyFailure.error || '', changed: 0 })) : null,
-        message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint', role: 'status' }, message.text) : null,
+        message ? h('p', { className: message.error ? 'mem0-error' : 'mem0-hint', role: 'status', 'data-testid': 'kind-message' }, message.text) : null,
+        data?.supported
+          ? h(
+              'div',
+              { className: 'mem0-kind-section', 'data-testid': 'kind-suggestions-section' },
+              h(
+                'div',
+                { className: 'mem0-kind-section-head' },
+                h('span', { className: 'mem0-kind-subtitle' }, t('kbSuggestTitle')),
+                h(
+                  'button',
+                  { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-suggest-btn', disabled: busy !== '' || Boolean(running), onClick: () => void checkSuggestions() },
+                  busy === 'suggest' ? t('kbSuggestChecking') : t('kbSuggestCheck'),
+                ),
+              ),
+              suggestions.length > 0
+                ? h(
+                    'div',
+                    { className: 'mem0-kind-suggest-list', 'data-testid': 'kind-suggestions' },
+                    suggestions.map((sug) => {
+                      const isSameAs = Boolean(sug.sameAs)
+                      const targetName = isSameAs ? resolveSuggestionTargetName(t, sug, categories) : ''
+                      const samples = Array.isArray(sug.samples) ? sug.samples.slice(0, 3) : []
+                      const editingThis = renamingSug?.id === sug.id
+                      return h(
+                        'div',
+                        { key: sug.id, className: 'mem0-kind-suggest-card', 'data-testid': `kind-suggestion-${sug.id}` },
+                        isSameAs
+                          ? h(
+                              'div',
+                              { className: 'mem0-kind-cat-head' },
+                              h('span', { className: 'mem0-kind-cat-name' }, template(t('kbSuggestSameAs'), { count: sug.eligibleCount ?? 0, target: targetName })),
+                            )
+                          : h(
+                              'div',
+                              { className: 'mem0-kind-cat-main' },
+                              h(
+                                'div',
+                                { className: 'mem0-kind-cat-head' },
+                                h('span', { className: 'mem0-kind-cat-name' }, sug.name),
+                                h('span', { className: 'mem0-tag' }, template(t('kbSuggestCount'), { count: sug.eligibleCount ?? 0 })),
+                              ),
+                              sug.description ? h('span', { className: 'mem0-kind-cat-desc' }, sug.description) : null,
+                            ),
+                        samples.length > 0
+                          ? h(
+                              'ul',
+                              { className: 'mem0-kind-suggest-samples' },
+                              samples.map((sample, idx) => h('li', { key: `${sug.id}-s${idx}` }, sample)),
+                            )
+                          : null,
+                        editingThis
+                          ? h(
+                              'div',
+                              { className: 'mem0-kind-form', 'data-testid': `kind-suggest-rename-form-${sug.id}` },
+                              h(
+                                'div',
+                                { className: 'mem0-kind-form-grid' },
+                                h('input', {
+                                  className: 'mem0-input',
+                                  type: 'text',
+                                  maxLength: 20,
+                                  'aria-label': t('kbCatName'),
+                                  'data-testid': 'kind-suggest-rename-name',
+                                  value: renamingSug.name,
+                                  onChange: (event) => setRenamingSug((cur) => ({ ...cur, name: event.target.value })),
+                                }),
+                                h('input', {
+                                  className: 'mem0-input',
+                                  type: 'text',
+                                  maxLength: 80,
+                                  'aria-label': t('kbCatDesc'),
+                                  'data-testid': 'kind-suggest-rename-desc',
+                                  value: renamingSug.description,
+                                  onChange: (event) => setRenamingSug((cur) => ({ ...cur, description: event.target.value })),
+                                }),
+                              ),
+                              h(
+                                'div',
+                                { className: 'mem0-actions' },
+                                h('button', { type: 'button', className: 'mem0-primary mem0-sm', 'data-testid': 'kind-suggest-rename-save', disabled: busy !== '' || Boolean(running), onClick: () => void acceptSuggestion(sug, { name: renamingSug.name, description: renamingSug.description }) }, t('kbSuggestRenameSave')),
+                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setRenamingSug(null) }, t('kbCatCancel')),
+                              ),
+                            )
+                          : h(
+                              'div',
+                              { className: 'mem0-actions' },
+                              h(
+                                'button',
+                                { type: 'button', className: 'mem0-primary mem0-sm', 'data-testid': `kind-suggest-accept-${sug.id}`, disabled: busy !== '' || Boolean(running), onClick: () => void acceptSuggestion(sug) },
+                                t(isSameAs ? 'kbSuggestAcceptSameAs' : 'kbSuggestAccept'),
+                              ),
+                              !isSameAs
+                                ? h(
+                                    'button',
+                                    { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-suggest-rename-${sug.id}`, disabled: busy !== '' || Boolean(running), onClick: () => setRenamingSug({ id: sug.id, name: sug.name || '', description: sug.description || '' }) },
+                                    t('kbSuggestRename'),
+                                  )
+                                : null,
+                              h(
+                                'button',
+                                { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-suggest-dismiss-${sug.id}`, disabled: busy !== '', onClick: () => void dismissSuggestion(sug, false) },
+                                t('kbSuggestDismiss'),
+                              ),
+                              h(
+                                'button',
+                                { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-suggest-dismiss-perm-${sug.id}`, disabled: busy !== '', onClick: () => void dismissSuggestion(sug, true) },
+                                t('kbSuggestDismissPermanent'),
+                              ),
+                            ),
+                      )
+                    }),
+                  )
+                : null,
+              suggestMessage ? h('p', { className: suggestMessage.error ? 'mem0-error' : 'mem0-hint', role: 'status', 'data-testid': 'kind-suggest-message' }, suggestMessage.text) : null,
+            )
+          : null,
         kind.phase === 'error' ? h('p', { className: 'mem0-error', 'data-testid': 'kind-load-error' }, kind.message) : null,
       )
     }
@@ -11430,7 +12159,7 @@ window.__ModuleLoader__.load({
           setBusy('')
         }
       }
-      const total = Number(count ?? 0)
+      const total = entries !== null ? entries.length : Number(count ?? 0)
       const reasonLabel = (reason) => t(reason === 'merged' ? 'recycleReasonMerged' : reason === 'duplicate' ? 'recycleReasonDuplicate' : 'recycleReasonModel')
       return h(
         FoldCard,
@@ -13218,6 +13947,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, KindModelCard, KindBackfillCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
   },
 })
