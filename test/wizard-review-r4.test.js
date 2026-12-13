@@ -124,19 +124,14 @@ test('R3-6: a save job picked up after a reload that ends after the draft was ed
 
 // ---------------------------------------------------------------- LOW-2
 
-test('LOW-2: a full address pasted over a longer or equal one is cut back, also when the lengths differ by one or less', () => {
+test('LOW-2: a full address pasted is cut back whatever the lengths; typing is left as typed (told by the input event since #106 round 5)', () => {
   const { api } = loadClient()
-  const strip = (value, previous) => JSON.parse(JSON.stringify(api.stripEmbedPath(value, null, previous)))
-  const pasted = 'https://k.example.test/v1/embeddings'
-  for (const delta of [-1, 0, 1]) {
-    const previous = `https://previous-host.example.test/${'x'.repeat(pasted.length - 'https://previous-host.example.test/'.length - delta)}`
-    assert.equal(pasted.length - previous.length, delta)
-    assert.deepEqual(strip(pasted, previous), { url: 'https://k.example.test/v1', stripped: true }, `length difference ${delta}`)
-  }
+  const strip = (value, inputType) => JSON.parse(JSON.stringify(api.stripEmbedPath(value, null, inputType)))
+  assert.deepEqual(strip('https://k.example.test/v1/embeddings', 'insertFromPaste'), { url: 'https://k.example.test/v1', stripped: true })
   // Typing stays as typed (one key: a letter, a backspace, a letter over a selected one).
   const base = 'https://x.example.test/v1'
-  assert.deepEqual(strip(`${base}/embeddings`, `${base}/embedding`), { url: `${base}/embeddings`, stripped: false })
-  assert.deepEqual(strip(`${base}/embeddings`, `${base}/embeddingx`), { url: `${base}/embeddings`, stripped: false })
+  assert.deepEqual(strip(`${base}/embeddings`, 'insertText'), { url: `${base}/embeddings`, stripped: false })
+  assert.deepEqual(strip(`${base}/embeddings`, 'deleteContentBackward'), { url: `${base}/embeddings`, stripped: false })
 })
 
 // ---------------------------------------------------------------- LOW-3 / L8

@@ -252,8 +252,9 @@ test('U9 (T): a jump from Maintenance runs once: reported back, so the wizard mo
 
 test('U9: typing an address one character at a time is left as typed; a pasted …/embeddings is cut back', () => {
   const { api } = loadClient()
-  assert.deepEqual(JSON.parse(JSON.stringify(api.stripEmbedPath('https://x.example.test/v1/embeddings', null, 'https://x.example.test/v1/embedding'))), { url: 'https://x.example.test/v1/embeddings', stripped: false })
-  assert.deepEqual(JSON.parse(JSON.stringify(api.stripEmbedPath('https://x.example.test/v1/embeddings', null, ''))), { url: 'https://x.example.test/v1', stripped: true })
+  // Told by the input event since LOW-2 (#106 round 5).
+  assert.deepEqual(JSON.parse(JSON.stringify(api.stripEmbedPath('https://x.example.test/v1/embeddings', null, 'insertText'))), { url: 'https://x.example.test/v1/embeddings', stripped: false })
+  assert.deepEqual(JSON.parse(JSON.stringify(api.stripEmbedPath('https://x.example.test/v1/embeddings', null, 'insertFromPaste'))), { url: 'https://x.example.test/v1', stripped: true })
 })
 
 test('U9: "Other" with empty boxes is no unsaved new model', () => {

@@ -643,3 +643,21 @@ test('R3-2: the self-test names the re-embedding it was run for; a REF_EXISTS af
   assert.equal(saved.ok, true, JSON.stringify(saved))
   assert.equal((await waitJob(saved.job.id)).state, 'done')
 })
+
+test('A3: the self-test returns the re-embedding it confirms, read when it ran (not the earlier test\'s count)', async () => {
+  const dir = tempDir()
+  const { ctx } = credentialsCtx()
+  const storePath = path.join(dir, 'memory.sqlite')
+  const store = new SqliteStore({ filePath: storePath })
+  store.insert([{ id: 'a', text: 'one', hash: md5('one'), vector: [1, 0], payload: { user_id: 'u' }, embedModel: 'old' }])
+  store.setEmbedderInfo({ model: 'old', dims: 2 })
+  // A memory written after the embedding test the page showed: the self-test counts it.
+  store.insert([{ id: 'b', text: 'two', hash: md5('two'), vector: [0, 1], payload: { user_id: 'u' }, embedModel: 'old' }])
+  store.close()
+  const runtime = { config: { backend: 'oss', ossConfigPath: path.join(dir, 'oss.json'), profileFields: [], native: resolveNativeSettings({ embedderBaseUrl: 'https://embed.example.test/v1', embedderModel: 'old' }) } }
+  const tested = await handleSetupAction(ctx, runtime, { action: 'selfTest', draft: DRAFT(dir), keys: { embedder: 'sk', llm: 'sk' } }, { fetchImpl: providerFetch() })
+  assert.equal(tested.ok, true, JSON.stringify(tested))
+  assert.equal(tested.reembed, 2)
+  assert.deepEqual([tested.reembedInfo?.memoryCount, tested.reembedInfo?.from?.model, tested.reembedInfo?.from?.dims, tested.reembedInfo?.to?.model], [2, 'old', 2, DRAFT(dir).embedder.model])
+  assert.equal(typeof tested.reembedInfo.storePath, 'string')
+})

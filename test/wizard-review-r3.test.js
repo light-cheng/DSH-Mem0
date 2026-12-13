@@ -242,10 +242,10 @@ test('L8: switching the extraction model\'s "keep the key in the file" drops its
 
 test('L10: deleting back to …/embeddings, or typing a character in the middle, is left as typed; a paste is cut back', () => {
   const { api } = loadClient()
-  const strip = (value, previous) => JSON.parse(JSON.stringify(api.stripEmbedPath(value, null, previous)))
+  // Told by the input event since LOW-2 (#106 round 5).
+  const strip = (value, inputType) => JSON.parse(JSON.stringify(api.stripEmbedPath(value, null, inputType)))
   const base = 'https://x.example.test/v1'
-  assert.deepEqual(strip(`${base}/embeddings`, `${base}/embeddings-`), { url: `${base}/embeddings`, stripped: false }, 'backspace')
-  assert.deepEqual(strip(`${base}/embeddings`, `${base}/embedings`), { url: `${base}/embeddings`, stripped: false }, 'a letter typed in the middle')
-  assert.deepEqual(strip(`${base}/embeddings`, ''), { url: base, stripped: true }, 'pasted into an empty box')
-  assert.deepEqual(strip(`${base}/embeddings`, 'https://old.example.test/v1'), { url: base, stripped: true }, 'pasted over another address')
+  assert.deepEqual(strip(`${base}/embeddings`, 'deleteContentBackward'), { url: `${base}/embeddings`, stripped: false }, 'backspace')
+  assert.deepEqual(strip(`${base}/embeddings`, 'insertText'), { url: `${base}/embeddings`, stripped: false }, 'a letter typed in the middle')
+  assert.deepEqual(strip(`${base}/embeddings`, 'insertFromPaste'), { url: base, stripped: true }, 'pasted')
 })

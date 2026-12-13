@@ -3212,7 +3212,7 @@ window.__ModuleLoader__.load({
           value: value ?? '',
           placeholder,
           autoComplete,
-          onChange: (event) => onChange(event.target.value),
+          onChange: (event) => onChange(event.target.value, event),
         }),
       )
     }
@@ -6996,27 +6996,21 @@ window.__ModuleLoader__.load({
       return template(table[key] ?? knowledge?.text?.en?.[key] ?? key, values ?? {})
     }
 
+    /** Input events that bring a whole text in at once (a paste, a drop): the box's address is cut back after them. */
+    const PASTE_INPUT_TYPES = new Set(['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromDrop', 'insertFromYank', 'insertReplacementText'])
+
     /**
      * A typed or pasted address without the trailing path Mem0 appends
      * (`/embeddings`, the table's `embedPath`): `{ url, stripped }`. Only that
-     * path is cut; a trailing slash being typed stays. Pure.
+     * path is cut; a trailing slash being typed stays. `inputType`: the input
+     * event's (LOW-2): typing (`insertText`, a deletion, …) is left as typed,
+     * so "…/embeddings-v2" can be written and edited; a paste or drop is cut.
+     * No event known (a value set otherwise): cut. Pure.
      */
-    function oneKeyEdit(before, after) {
-      if (Math.abs(after.length - before.length) > 1) return false
-      let head = 0
-      while (head < before.length && head < after.length && before[head] === after[head]) head += 1
-      let tail = 0
-      while (tail < before.length - head && tail < after.length - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1
-      // What is left between the common start and end: at most one character on each side.
-      return before.length - head - tail <= 1 && after.length - head - tail <= 1
-    }
-
-    function stripEmbedPath(value, knowledge, previous) {
+    function stripEmbedPath(value, knowledge, inputType) {
       const suffix = String(knowledge?.embedPath || '/embeddings').toLowerCase()
       const raw = String(value ?? '')
-      // Typed by hand (one key: a character added, removed or replaced at one place): left as typed, so
-      // "…/embeddings-v2" can be written and edited. A paste (the rest changed too, whatever the lengths) is cut.
-      if (typeof previous === 'string' && oneKeyEdit(previous, raw)) return { url: raw, stripped: false }
+      if (typeof inputType === 'string' && inputType && !PASTE_INPUT_TYPES.has(inputType)) return { url: raw, stripped: false }
       const trimmed = raw.trim().replace(/\/+$/, '')
       if (!trimmed.toLowerCase().endsWith(suffix)) return { url: raw, stripped: false }
       let url = trimmed
@@ -7931,8 +7925,9 @@ window.__ModuleLoader__.load({
             placeholder: e.mode === 'local' ? 'http://127.0.0.1:11434' : 'https://api.openai.com/v1',
             // Cloud: one line (1a); a pasted …/embeddings is cut back (1b).
             hint: e.mode === 'cloud' ? L(results.urlStripped ? 'urlStripped' : 'urlHint') : undefined,
-            onChange: (value) => {
-              const { url, stripped } = stripEmbedPath(value, knowledge, e.baseUrl)
+            // How the text came in, from the input event (LOW-2): a paste is cut back, typing is not.
+            onChange: (value, event) => {
+              const { url, stripped } = stripEmbedPath(value, knowledge, event?.nativeEvent?.inputType ?? event?.inputType)
               setEmbedder({ baseUrl: url })
               record('urlStripped', stripped)
             },
@@ -8192,9 +8187,12 @@ window.__ModuleLoader__.load({
       const migrateStep4 = () => {
         const result = results.selftest
         const saved = results.save
-        const count = migrate.count
-        const from = results.embedder?.storeMismatch
-        const to = { model: draft.embedder.model, dims: results.embedder?.dims }
+        // After a self-test, what it found (A3): the click confirms that (its `confirmFor`), so the button and the
+        // model line say the same count and models, not the embedding test's from before.
+        const tested = result?.ok && result.reembedInfo ? result.reembedInfo : null
+        const count = tested ? Number(tested.memoryCount) || 0 : migrate.count
+        const from = tested ? tested.from : results.embedder?.storeMismatch
+        const to = tested ? { model: tested.to?.model ?? draft.embedder.model, dims: tested.to?.dims } : { model: draft.embedder.model, dims: results.embedder?.dims }
         const body = [
           h('p', { key: 'hint', className: 'mem0-hint' }, template(t('wzMigrateStepHint'), { count })),
           state.shadowed?.length ? h('p', { key: 'shadowed', className: 'mem0-error' }, template(t('wzShadowed'), { fields: state.shadowed.join(', ') })) : null,
