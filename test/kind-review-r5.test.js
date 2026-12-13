@@ -9,6 +9,11 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { KIND_RUNS_KEPT, SqliteStore } from '../lib/store-sqlite.js'
+import { KindBackfill } from '../lib/kind-backfill.js'
 import { classifyWithMagpie, probeMagpie } from '../lib/magpie-decision.js'
 import { KindModelUnavailableError, createKindClassifier } from '../lib/kind-classifier.js'
 import { handleKindAction, kindState } from '../lib/kind-routes.js'
@@ -170,4 +175,95 @@ test('probe cache: a key saved in the card drops the cached Magpie probe', async
   const saved = await handleKindAction(ctx, runtime, { action: 'saveKey', ref: 'DSH_MEM0_KIND_API_KEY', value: OLD_KEY, baseUrl: MAGPIE })
   assert.equal(saved.body.ok, true)
   assert.ok(!runtime.magpieProbeCache, 'the next state read probes again')
+})
+
+// ---------------------------------------------------------------- L5a, L5b (the store's side)
+
+function twoInstances(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-review-r5-two-'))
+  assert.ok(dir.startsWith(os.tmpdir()))
+  const clock = { now: Date.UTC(2026, 5, 1) }
+  const open = () => new SqliteStore({ filePath: path.join(dir, 'memory.sqlite'), now: () => new Date(clock.now) }).open()
+  const first = open()
+  const second = open()
+  t.after(() => {
+    first.close()
+    second.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return { first, second, clock }
+}
+
+function record(id, user = USER) {
+  return {
+    id,
+    text: `memory ${id}`,
+    hash: `hash-${id}`,
+    vector: [1, 0, 0, 0.5],
+    payload: { user_id: user, agent_id: 'dsh', created_at: '2026-01-01T00:00:00.000000+00:00', updated_at: '2026-02-01T00:00:00.000000+00:00', source: 'dsh' },
+    embedModel: 'test-embed',
+  }
+}
+
+const kindRow = (store, id) => ({ ...store.db.prepare('SELECT kind, kind_source FROM memories WHERE id = ?').get(id) })
+
+test('L5a: a run no longer on record (undone, then pruned) writes nothing when its process wakes up', (t) => {
+  const { first, second, clock } = twoInstances(t)
+  first.insert([record('a'), record('b')])
+  first.startKindRun({ runId: 'sleepy', userId: USER })
+  first.applyKindBatch('sleepy', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  clock.now += 30 * 60_000
+  assert.equal(second.revertKindRun('sleepy', { userId: USER }).reverted, 1)
+  for (let index = 0; index < KIND_RUNS_KEPT; index += 1) second.startKindRun({ runId: `later-${index}`, userId: USER })
+  assert.equal(second.kindRun('sleepy'), null, 'pruned')
+  assert.throws(() => first.applyKindBatch('sleepy', [{ id: 'b', kind: 'decision', source: 'model' }], { userId: USER }), (error) => error.code === 'RUN_CLOSED')
+  assert.equal(kindRow(first, 'b').kind, null)
+})
+
+test('L5a: a run closed by an undo keeps its label; the progress write says the run is closed', (t) => {
+  const { first, second, clock } = twoInstances(t)
+  first.insert([record('a')])
+  first.startKindRun({ runId: 'sleepy', userId: USER, label: 'model:before' })
+  first.applyKindBatch('sleepy', [{ id: 'a', kind: 'fact', source: 'model' }], { userId: USER })
+  clock.now += 30 * 60_000
+  second.revertKindRun('sleepy', { userId: USER })
+  assert.equal(first.updateKindRun('sleepy', { processed: 2, changed: 1, label: 'magpie-decision:after' }), false)
+  assert.equal(second.kindRun('sleepy').label, 'model:before')
+})
+
+test('L5a: a woken run whose batch changes nothing still stops at the fence instead of asking for the next batches', async (t) => {
+  const { first, second, clock } = twoInstances(t)
+  first.insert([record('a'), record('b'), record('c')])
+  let asked = 0
+  let runId = ''
+  const classifier = {
+    info: { source: 'slate-decision', label: 'slow' },
+    async classify(items) {
+      asked += 1
+      if (asked === 1) {
+        // The process sleeps for 30 minutes; the run is undone meanwhile from another instance.
+        clock.now += 30 * 60_000
+        second.revertKindRun(runId, { userId: USER })
+      }
+      return { results: items.map(() => null), usage: null, via: 'test' }
+    },
+  }
+  const backfill = new KindBackfill({ getStore: () => first, getClassifier: async () => classifier, getUserId: () => USER, logger: quiet, now: () => new Date(clock.now), batchSize: 1, heartbeatMs: 1e9 })
+  assert.equal(backfill.start().started, true)
+  runId = backfill.active.runId
+  const summary = await backfill.wait()
+  assert.equal(asked, 1, 'no batch asked after the run was closed')
+  assert.notEqual(summary.state, 'done')
+})
+
+test('L5b: a run that crashed after writing a batch but before its progress write counts what it wrote, so it can be undone', (t) => {
+  const { first, clock } = twoInstances(t)
+  first.insert([record('a'), record('b')])
+  first.startKindRun({ runId: 'crashed', userId: USER })
+  first.applyKindBatch('crashed', [{ id: 'a', kind: 'fact', source: 'model' }, { id: 'b', kind: 'decision', source: 'model' }], { userId: USER })
+  // No updateKindRun: the process died here.
+  clock.now += 11 * 60_000
+  const [run] = first.kindRuns(5, { userId: USER })
+  assert.deepEqual([run.stale, run.changed], [true, 2])
+  assert.equal(first.kindRun('crashed').changed, 2)
 })

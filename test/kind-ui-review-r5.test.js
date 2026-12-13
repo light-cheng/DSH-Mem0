@@ -97,3 +97,18 @@ test('pending key: saved under another name than the one in force, the line does
   await settle(root)
   assert.equal(keyLine(root), 'kmKeySavedPendingOther')
 })
+
+// ---------------------------------------------------------------- L5b
+
+test('L5b: a crashed run that filed nothing says so, without promising an undo it does not offer', async () => {
+  const { api } = loadClient()
+  const run = { runId: 'crashed-empty', state: 'running', stale: true, trigger: 'manual', startedAt: '2026-06-01T00:00:00Z', total: 4, processed: 0, changed: 0, revertedAt: null }
+  reset(async (url) => (isKind(url) ? kindAnswer({ runs: [run] }) : {}))
+  const root = createRoot(() => h(api.KindBackfillCard, { t }))
+  root.flush()
+  await settle(root)
+  const line = textOf(byTestId(root.tree(), 'kind-stale-run')[0])
+  assert.ok(line.includes('kbStaleNone'), line)
+  assert.ok(!line.includes('kbStale '), line)
+  assert.equal(button(root, 'kbRevert'), undefined)
+})

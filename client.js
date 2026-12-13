@@ -11285,7 +11285,8 @@ window.__ModuleLoader__.load({
       const unclassified = stats?.unclassified ?? 0
       const recheckable = stats?.recheckable ?? 0
       const outcomeText = (run) => {
-        if (run.stale) return template(t('kbStale'), { changed: run.changed })
+        // Nothing filed: no undo to offer, and the line does not promise one (L5b).
+        if (run.stale) return run.changed > 0 ? template(t('kbStale'), { changed: run.changed }) : t('kbStaleNone')
         if (run.state === 'cancelled') return template(t('kbCancelled'), { changed: run.changed })
         if (run.state === 'failed') return template(t('kbFailed'), { error: run.error || '', changed: run.changed })
         return template(t('kbDone'), { changed: run.changed, left: unclassified })

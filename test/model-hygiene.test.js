@@ -1122,3 +1122,32 @@ test('R3-5: a confirmed preview checks the kind again after writing the merged m
   assert.deepEqual([...store.rows.keys()].filter((id) => id.startsWith('new')), [])
   assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
 })
+
+// ------------------------------------------------------------- #106 round 5: the next pass after a kept source (A2)
+
+test('A2: a merge source kept because the user set its kind is not deleted by the next pass through merged_from', async (t) => {
+  const store = memoryStore([memory('a', 'Likes tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes green tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+  // Set by hand while the links are moved onto the merged memory: the final delete keeps it (R3-5).
+  store.repointLinks = () => {
+    if (armed) Object.assign(store.rows.get('a'), { kind: 'decision', kind_source: 'manual' })
+    return 0
+  }
+  let armed = false
+  const llm = fakeLlm((records) => ({ actions: armed && refOf(records, 'Likes green tea') ? [{ type: 'merge', ids: [refOf(records, 'Likes tea'), refOf(records, 'Likes green tea')], text: 'Likes (green) tea', reason: 'same' }] : [] }))
+  const { maintenance } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  touch(store, ['a', 'b'])
+  armed = true
+  await maintenance.run('schedule')
+  assert.ok(store.rows.has('a'), 'kept in the first pass')
+  armed = false
+  // Setting a kind leaves updated_at alone: the source still looks unchanged since the merge by its time.
+  store.rows.get('a').updated_at = '2026-11-01T00:00:00.000000+00:00'
+  const merged = [...store.rows.values()].find((row) => Array.isArray(row.metadata?.merged_from))
+  assert.ok(merged, 'the merged memory carries merged_from')
+  await maintenance.run('manual')
+  assert.ok(store.rows.has('a'), 'the next pass keeps the memory whose kind the user set')
+  assert.equal(store.rows.get('a').kind_source, 'manual')
+  // A source left unchanged since the merge still goes (what merged_from is for).
+  assert.ok(!store.rows.has('b'))
+})
