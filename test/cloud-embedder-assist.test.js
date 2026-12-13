@@ -241,8 +241,10 @@ test('mem0_test_embedder: 401, key protocol (with the official address), 404 ret
   assert.match(v1.text, /地址已改成 http:\/\/127\.0\.0\.1:43110\/v1（原地址返回 404），存草稿时用这个地址。/)
 
   const missing = await runTest({ baseUrl: GATEWAY, model: MODEL }, { route: () => ({ status: 404, body: { error: { message: 'not found' } } }) })
-  assert.match(missing.text, /分类：missing_v1/)
-  assert.match(missing.text, /建议地址：http:\/\/127\.0\.0\.1:43110\/v1/)
+  // Both 404 (#104 E1): no /v1 to suggest any more; the retried address is named.
+  assert.match(missing.text, /分类：not_found/)
+  assert.equal(missing.text.includes('建议地址'), false)
+  assert.match(missing.text, /补 \/v1 后的请求：http:\/\/127\.0\.0\.1:43110\/v1 → HTTP 404（地址没有改）/)
 
   const slow = await runTest({ baseUrl: `${GATEWAY}/v1`, model: MODEL }, {
     route: () => {
@@ -268,11 +270,16 @@ test('mem0_test_embedder: action list names the embedding models; no key field, 
   assert.match(otherRef.text, /拒绝测试：凭据名只能是 DSH_MEM0_EMBEDDER_API_KEY/)
   assert.equal(otherRef.reads.length, 0)
 
-  // An outside address the saved service is not: tested without the key.
+  // An outside address that is neither the saved service, a preset nor the page's address: not requested at all (#105 P2).
   const outside = await runTest({ baseUrl: 'https://embeddings.example.invalid/v1', model: MODEL }, { route: () => ({ status: 401, body: { error: { message: 'no key' } } }) })
-  assert.equal(outside.calls[0].auth, null)
+  assert.equal(outside.calls.length, 0)
   assert.equal(outside.reads.length, 0)
-  assert.match(outside.text, /这次没有带 key：凭据 DSH_MEM0_EMBEDDER_API_KEY 属于已保存的服务（127\.0\.0\.1:43110）/)
+  assert.match(outside.text, /^拒绝测试：embeddings\.example\.invalid 不是已保存的嵌入服务/)
+  // An official preset is tested, without the gateway's key.
+  const official = await runTest({ baseUrl: 'https://api.openai.com/v1', model: 'text-embedding-3-small' }, { route: () => ({ status: 401, body: { error: { message: 'no key' } } }) })
+  assert.equal(official.calls[0].auth, null)
+  assert.equal(official.reads.length, 0)
+  assert.match(official.text, /这次没有带 key：凭据 DSH_MEM0_EMBEDDER_API_KEY 属于已保存的服务（127\.0\.0\.1:43110）/)
 })
 
 test('mem0_test_embedder: needs the setup token (not used up), offered under the same condition as mem0_apply_setup', async () => {
@@ -311,8 +318,11 @@ test('a cloud-embedder mem0_apply_setup keeps a draft for the wizard: settings u
   assert.match(text, /向导会自动载入草稿再测一次/)
   assert.equal(text.includes(TEST_KEY), false)
   assert.equal(fs.readFileSync(ossConfigPath, 'utf8'), before, 'oss.json unchanged')
-  const pending = runtime.setupApplied.currentPendingEmbedder()
-  assert.deepEqual({ ...pending, at: undefined }, { provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: 3072, memoryCount: 0, apiKeyRef: REF, wizard: true, tested: true, at: undefined })
+  // Kept apart from an embedder awaiting its re-embedding confirmation (#105 P4), with an id of its own.
+  assert.equal(runtime.setupApplied.currentPendingEmbedder(), null)
+  const pending = runtime.setupApplied.currentPendingDraft()
+  assert.match(pending.id, /^[a-f0-9]{16}$/)
+  assert.deepEqual({ ...pending, at: undefined, id: undefined }, { provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: 3072, memoryCount: 0, apiKeyRef: REF, wizard: true, tested: true, at: undefined, id: undefined })
   assert.equal(JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, SETUP_APPLIED_FILE), 'utf8'))).includes(TEST_KEY), false)
   assert.equal(tokens.hasActive(), true, 'the session can still test again')
 
@@ -321,7 +331,7 @@ test('a cloud-embedder mem0_apply_setup keeps a draft for the wizard: settings u
   const kept = await executeApplySetup({ kind: 'embedder', provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, setupToken: token }, { ctx, getRuntime: () => runtime, tokens, fetchImpl: failing.fetchImpl })
   assert.match(kept, /但这次测试没通过/)
   assert.match(kept, /分类：auth/)
-  assert.equal(runtime.setupApplied.currentPendingEmbedder().tested, false)
+  assert.equal(runtime.setupApplied.currentPendingDraft().tested, false)
 })
 
 test('apiKeyRef: kept for the same server, given for a draft, dropped for another (local) service', () => {
@@ -494,9 +504,10 @@ test('Start: the page\'s context goes to prepare-assist and the prompt is sent a
 test('back on the settings page: a DSH draft loads once into the cloud page and is tested at once (3d → 3e)', () => {
   const client = loadClient()
   const pending = { provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: 3072, apiKeyRef: REF, wizard: true, tested: true, memoryCount: 128, at: '2026-12-12T10:00:00.000Z' }
-  assert.deepEqual(plain(client.dshDraftToLoad({ pendingEmbedderSetup: pending }, null)), pending)
-  assert.equal(client.dshDraftToLoad({ pendingEmbedderSetup: pending }, pending.at), null, 'once')
-  assert.equal(client.dshDraftToLoad({ pendingEmbedderSetup: { ...pending, wizard: undefined } }, null), null, 'a switch-embedder pending keeps its re-embed dialog')
+  // The draft comes in its own field (#105 P4): the embedder awaiting a re-embedding confirmation is another one.
+  assert.deepEqual(plain(client.dshDraftToLoad({ pendingEmbedderDraft: pending }, null)), pending)
+  assert.equal(client.dshDraftToLoad({ pendingEmbedderDraft: pending }, pending.at), null, 'once')
+  assert.equal(client.dshDraftToLoad({ pendingEmbedderSetup: pending }, null), null, 'the field of the re-embed dialog is not a draft')
   assert.equal(client.dshDraftToLoad({}, null), null)
   const current = { mode: 'cloud', provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: OLD_MODEL, dims: 1536, apiKeyRef: REF }
   assert.deepEqual(plain(client.dshDraftEmbedder(current, pending)), { mode: 'cloud', provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: '', apiKeyRef: REF })
@@ -512,10 +523,10 @@ test('back on the settings page: a DSH draft loads once into the cloud page and 
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   const loader = source.slice(source.indexOf('const loadDshDraft = (data) => {'), source.indexOf('const draftCheckRef = useRef(null)'))
   assert.ok(loader.includes("record('dshDraft', { at: pending.at, phase: 'testing' })"))
-  assert.ok(loader.includes("JSON.stringify({ action: 'clearPendingEmbedder' })"))
-  assert.ok(loader.includes('testEmbedderRef.current?.(next, { fromDraft: true })'))
+  assert.ok(loader.includes("JSON.stringify({ action: 'clearPendingEmbedder', draft: true"))
+  assert.ok(loader.includes('testEmbedderRef.current?.(next, { fromDraft: true, keys: keysNow })'))
   assert.ok(loader.includes("phase: result?.ok ? 'ok' : 'failed'"))
-  assert.ok(/if \(pending\.wizard\) \{\r?\n\s+openWizard\(\)\r?\n\s+return\r?\n\s+\}\r?\n\s+void openReembed\(\{ pending: true \}\)/.test(source))
+  assert.ok(/const draftPending = status\.data\?\.pendingEmbedderDraft[\s\S]{0,200}openWizard\(\)/.test(source))
   // 3e → 6a: a passed draft test with stored memories of another model offers "Save and migrate" (P1).
   const migrate = client.saveMigrateMode({ state: { current: { embedder: { model: OLD_MODEL } } }, draft: { llm: {}, storePath: '' }, baseline: { llm: {}, storePath: '' }, result: { ok: true, dims: 3072, storeMismatch: { model: OLD_MODEL, dims: 1536, memories: 128 } } })
   assert.deepEqual(plain(migrate), { mode: 'jump', count: 128 })

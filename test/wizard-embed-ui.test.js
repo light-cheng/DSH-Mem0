@@ -153,7 +153,7 @@ test('failures: the line and the buttons come from the route advice, per kind (2
   assert.deepEqual(plain(other.details.find(([label]) => label === 'Raw error')), ['Raw error', 'HTTP 502 · upstream exploded'])
   // 2a happens only after the /v1 retry failed too: Details say what was tried.
   const missing = client.embedResultView({ t, lang: 'en', knowledge, result: cases[2][0] })
-  assert.ok(missing.details.some(([label, value]) => label === 'First request' && value === `POST ${GATEWAY}/v1/embeddings → HTTP 404`))
+  assert.ok(missing.details.some(([label, value]) => label === 'Retried with /v1' && value === `POST ${GATEWAY}/v1/embeddings → HTTP 404`))
   assert.equal(missing.primary.url, `${GATEWAY}/v1`)
   // Never reached the service: the page's own text (service and how to start it).
   const refused = client.embedResultView({ t, lang: 'en', knowledge, result: failed({ reason: 'refused', local: true, service: 'Ollama', serviceId: 'ollama' }, { baseUrl: 'http://127.0.0.1:11434' }) })
