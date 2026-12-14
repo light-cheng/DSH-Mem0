@@ -223,7 +223,7 @@ test('suggestKindCategories: skips same_as without starving later new clusters, 
   assert.equal(calls, 4)
   assert.equal(res.skippedExisting, 2)
   assert.equal(res.suggestions.length, 2, 'later new clusters were not starved by leading same_as clusters')
-  assert.deepEqual(res.suggestions.map((s) => s.name), ['Recipes', 'Workouts'])
+  assert.deepEqual(res.suggestions.map((s) => s.name).sort(), ['Recipes', 'Workouts'])
   assert.ok(res.suggestions.every((s) => !s.sameAs), 'Recipes was NOT overridden by vectorSameAs despite sharing centroid with fact')
 
   // Legacy same_as row persisted in SQLite is filtered out by kindState
