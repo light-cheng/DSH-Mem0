@@ -213,7 +213,7 @@ test('classifying: a 403 names the status, not the key', async () => {
   const gw = gateway({ rows: [decisionRow('m')], decide: () => new Response(`bad key ${FAKE_KEY}`, { status: 403 }) })
   const probe = await probeMagpie({ candidates: [candidate(BASE, '')], fetchImpl: gw.fetchImpl })
   const classifier = await createKindClassifier({ config: {}, magpie: { ...probe, resolveKey: async () => FAKE_KEY }, fetchImpl: gw.fetchImpl, logger: quiet })
-  await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => /HTTP 403/.test(error.message) && /Gateway keys/.test(error.message) && !error.message.includes(FAKE_KEY))
+  await assert.rejects(() => classifier.classify([{ id: 'a', text: 'x' }]), (error) => /HTTP 403/.test(error.message) && /allowed models/.test(error.message) && !error.message.includes(FAKE_KEY))
 })
 
 test('classifying: /v1/systemone answering 404 (too old, or no such model): Auto moves on and says so once; a chosen model stops', async () => {
@@ -315,17 +315,17 @@ function loadClient() {
   }).__test__
 }
 
-test('page text: "from Magpie" labels, the one-sentence switch hint and the in-use line, in both languages', () => {
+test('page text: neutral local-gateway labels, the one-sentence switch hint and the in-use line, in both languages', () => {
   const client = loadClient()
   const t = (lang) => (key) => client[lang][key] ?? key
   for (const key of ['kmItemMagpie', 'kmMagpieManualOption', 'kmMagpieNameLabel', 'kmMagpieNone', 'kmMagpieKeyHint', 'kmMagpiePath', 'kmMagpieGone', 'kmMagpieNameMissing', 'kmMagpieFailed', 'kmSrcMagpie']) assert.ok(client.en[key] && client.zh[key], key)
-  assert.equal(client.decisionOptionLabel(t('zh'), { source: 'magpie', model: 'typesafe/jev-latest' }), 'typesafe/jev-latest · 来自 Magpie')
-  assert.equal(client.decisionOptionLabel(t('en'), { source: 'magpie', model: 'typesafe/jev-latest' }), 'typesafe/jev-latest · from Magpie')
+  assert.equal(client.decisionOptionLabel(t('zh'), { source: 'magpie', model: 'typesafe/jev-latest' }), 'typesafe/jev-latest · 来自本机网关')
+  assert.equal(client.decisionOptionLabel(t('en'), { source: 'magpie', model: 'typesafe/jev-latest' }), 'typesafe/jev-latest · from local gateway')
   assert.match(client.zh.kmMagpiePath, /Gateway keys.*Models/)
   assert.match(client.en.kmMagpieKeyHint, /\{path\}/)
-  assert.equal(client.zh.kmMagpieNone, '没有探测到 Magpie 的决策模型。可以在下面手填名称（在 Magpie『模型 / 网关』→ 接入 → System One 里能看到可用的模型名）。')
-  assert.match(client.zh.kmMagpieManualOption, /手填名称/)
-  assert.equal(client.kindModelLine(t('zh'), { source: 'magpie-decision', label: 'my-decider' }), '当前使用：my-decider（Magpie 决策模型）'.replace('（', '（'))
+  assert.equal(client.zh.kmMagpieNone, '没有探测到本机决策模型网关的模型。可以在下面手动输入名称（在本机网关的 System One / 决策模型列表里能看到可用的模型名）。')
+  assert.match(client.zh.kmMagpieManualOption, /手动输入名称/)
+  assert.equal(client.kindModelLine(t('zh'), { source: 'magpie-decision', label: 'my-decider' }), '当前使用：my-decider（本机网关决策模型）')
 })
 
 test('S1: the probe and the /systemone request refuse redirects (no memory text or key leaves this machine through one)', async () => {

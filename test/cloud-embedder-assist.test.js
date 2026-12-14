@@ -139,7 +139,7 @@ test('four fixed questions in order, recommended first, "explain first" last; a 
   assert.ok(at.every((index) => index > 0), JSON.stringify(at))
   assert.deepEqual([...at].sort((a, b) => a - b), at)
   assert.ok(zh.includes('换嵌入服务或模型（推荐）/ 排查当前报错 / 我不太懂，先解释一下'))
-  assert.ok(zh.includes('本机网关（Magpie 等）（推荐）/ 服务商官方（OpenAI、Google AI Studio、SiliconFlow、阿里云…）/ 本地模型服务（Ollama、LM Studio）/ 不确定，帮我判断 / 我不太懂，先解释一下'))
+  assert.ok(zh.includes('本机网关（推荐）/ 服务商官方（OpenAI、Google AI Studio、SiliconFlow、阿里云…）/ 本地模型服务（Ollama、LM Studio）/ 不确定，帮我判断 / 我不太懂，先解释一下'))
   assert.ok(zh.includes('列出的模型里最推荐的嵌入模型（推荐）/ 其他已列出的嵌入模型（最多 3 个）/ 手填其他模型 / 我不太懂，先解释一下'))
   assert.ok(zh.includes(`沿用现有凭据 ${REF}（推荐）/ 我到设置页另填新 key / 我不太懂，先解释一下`))
   assert.ok(zh.startsWith('帮我配 Mem0 的云端嵌入。'))
@@ -162,7 +162,7 @@ test('four fixed questions in order, recommended first, "explain first" last; a 
     const applyAt = text.lastIndexOf('mem0_apply_setup')
     assert.ok(testAt > 0 && applyAt > testAt)
   }
-  assert.ok(zh.includes('Magpie › 供应商 › 这把 key › 协议改为任意'))
+  assert.ok(zh.includes('网关 › 供应商 › 这把 key › 协议改为任意'))
   assert.ok(zh.includes('我改好了，再测一次（推荐）'))
 })
 

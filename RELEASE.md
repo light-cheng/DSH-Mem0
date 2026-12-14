@@ -35,7 +35,7 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 
 **Memory types: type model, required kind, undoable backfill (#106)**
 
-- **Type model** (Settings), default **Auto**: a decision model if one is found (DSH-Slate's custom decision endpoint, a Magpie decision model listed by a local gateway, or a model DSH has registered), then Mem0's extraction model, then DSH's current model, then keyword rules that file only unmistakable cases. You can also pick a model (a **Decision models** group comes first, with a "Magpie decision model (type a name)" entry), or set a custom OpenAI-compatible endpoint. A model you chose that cannot be used stops classification instead of sending memory text to a model you did not choose.
+- **Type model** (Settings), default **Auto**: a decision model if one is found (DSH-Slate's custom decision endpoint, a decision model listed by a local gateway, or a model DSH has registered), then Mem0's extraction model, then DSH's current model, then keyword rules that file only unmistakable cases. You can also pick a model (a **Decision models** group comes first, with a "Local gateway decision model (type a name)" entry), or set a custom OpenAI-compatible endpoint. A model you chose that cannot be used stops classification instead of sending memory text to a model you did not choose.
 - **Every new memory gets a type.** Extraction must give one of the five kinds or `none`. New kind **Fact / finding** for durable findings, conclusions and current-state notes. `mem0_add` takes the same kinds.
 - **Backfill you can undo.** **Classify now** and **Classify during the check** file memories with no type, in batches of 20, with progress and cancel; a store copy (`.bak-kind-*`, newest 3 kept) comes first, and **Undo this run** puts back every row not changed since. **Re-classify "None"** asks again only about memories a model filed as none. Runs are scoped to the configured user id.
 - **Set a type by hand** in the memory details; it is marked *Manual* and is never overwritten by a run, the check or a merge. The library filter tells *Uncategorized* (never classified) from *None* (judged none).
@@ -78,7 +78,7 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 #### Known limitations
 
 - **Memory types need the local store.** The self-hosted server has no types.
-- **Auto never uses a typed Magpie decision model name**; a typed name is used only when picked by hand.
+- **Auto never uses a typed local gateway decision model name**; a typed name is used only when picked by hand.
 
 #### Included PRs
 
@@ -628,7 +628,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 **记忆类型：分类模型、必填类型、可撤销的补分类（#106）**
 
-- **分类模型**（设置），默认「自动」：先找决策模型（DSH-Slate 的自定义决策端点、本机网关列出的 Magpie 决策模型、DSH 登记的模型），再用 Mem0 的抽取模型，再用 DSH 当前模型，最后用只认明确情况的关键词规则。也可以自己选模型（最上面是「决策模型」一组，含「Magpie 决策模型（手动输入名称）」），或填自定义 OpenAI 兼容端点。自己选的模型用不了时，分类会停下，不会把记忆正文发给你没选的模型。
+- **分类模型**（设置），默认「自动」：先找决策模型（DSH-Slate 的自定义决策端点、本机决策模型网关列出的模型、DSH 登记的模型），再用 Mem0 的抽取模型，再用 DSH 当前模型，最后用只认明确情况的关键词规则。也可以自己选模型（最上面是「决策模型」一组，含「本机网关决策模型（手动输入名称）」），或填自定义 OpenAI 兼容端点。自己选的模型用不了时，分类会停下，不会把记忆正文发给你没选的模型。
 - **每条新记忆都有类型。** 抽取必须给出五种类型之一或 `none`。新增类型「事实 / 结论」，用于长期有效的发现、结论和现状说明。`mem0_add` 支持同样的类型。
 - **可撤销的补分类。** 「立即补分类」和「巡检时顺便补分类」只处理没有类型的记忆，每批 20 条，有进度、可取消；开始前先复制记忆库（`.bak-kind-*`，保留最新 3 份），「撤销这次运行」会恢复之后没再改过的每一行。「重新分类「无类型」」只重新判断被模型判为「无」的记忆。运行按配置的 user id 区分。
 - **手动设类型。** 在记忆详情里设的类型标为「手动」，补分类、巡检和合并都不会覆盖。记忆库筛选区分「未分类」（从没分过）和「无」（判为无）。
@@ -671,7 +671,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 #### 已知限制
 
 - **记忆类型需要本地记忆库。** 自建 Server 没有类型。
-- **「自动」不会使用手动输入的 Magpie 决策模型名**；手输的名称只在手动选中时使用。
+- **「自动」不会使用手动输入的本机网关决策模型名**；手输的名称只在手动选中时使用。
 
 #### 包含的 PR
 
