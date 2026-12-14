@@ -73,6 +73,13 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 - **Memory types need the local store.** The self-hosted server has no types.
 - **Auto never uses a typed Magpie decision model name**; a typed name is used only when picked by hand.
 
+**Category maintenance reliability (#113)**
+
+- Automatic category naming follows the model patrol switch. Manual naming and backfill keep their own controls.
+- Category deletion checks references inside the write transaction and refuses to delete a category used outside the current user’s scope. The maintenance history keeps category deletions available to undo for 30 days, independently of ordinary classification run history.
+- A backfill checks the current category registry before writing a model answer, so an in-flight result cannot reassign a deleted category.
+- An HTTP 400 rejecting `max_tokens` is reported as a configuration error after one request. Model responses that actually hit their output limit still trigger adaptive batch splitting.
+
 #### Included PRs
 
 #104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync · #112 compact dashed custom category chips & copy polish, adaptive `MAX_TOKENS` batch splitting with `8192` single-item floor, and new-categories-only suggestions
@@ -658,6 +665,13 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 - **记忆类型需要本地记忆库。** 自建 Server 没有类型。
 - **「自动」不会使用手动输入的 Magpie 决策模型名**；手输的名称只在手动选中时使用。
+
+**分类维护可靠性（#113）**
+
+- 自动类别命名遵守模型巡检开关，手动命名与补分类继续使用各自的控制项。
+- 删除类别时在写事务中检查引用。类别在当前用户范围之外仍被引用时，界面会拒绝删除。维护页可从历史记录撤销 30 天内的类别删除，普通分类运行记录的上限不会缩短恢复期限。
+- 补分类在写入模型结果前复查当前类别表，提前发出的请求即使稍后返回，也无法写回已删除的类别。
+- 网关返回 HTTP 400 并拒绝 `max_tokens` 参数时，单次请求后报告配置错误。模型回答确实达到输出上限时，仍支持自适应拆批。
 
 #### 包含的 PR
 
