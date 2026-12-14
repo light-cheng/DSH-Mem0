@@ -443,6 +443,11 @@ window.__ModuleLoader__.load({
       qdrantAgainHint: "Importing again brings back memories deleted since.",
       qdrantAgain: "Import from Qdrant again",
       wzDimsDiffer: "The server returned {actual} dimensions, not {expected}.",
+      wzOutDims: "Output dimensions (optional)",
+      wzOutDimsHint: "Leave empty for the model's own size (no dimensions sent). A number from 1 to 65536 asks a model that can shorten its vectors (text-embedding-3, gemini-embedding) for that size.",
+      wzOutDimsInvalid: "Enter a whole number from 1 to 65536, or leave it empty.",
+      wzOutDimsProfile: "The DSH profile sets the output dimensions to {dims}; change it there. Tests and recomputing use {dims}.",
+      wzErr_DIMS_INVALID: "Output dimensions must be a whole number from 1 to 65536, or empty",
       wzStoreMismatch: "The memory file holds {memories} {memories|memory|memories} embedded with {model} ({dims} dimensions). Switch back to that model, or keep this one: saving then recomputes {memories|its vector|their vectors}.",
       wzReembedOnSave: "Saving recomputes the {memories|vector|vectors} of {memories} {memories|memory|memories} first (the text is not changed; one embedder call per 32 memories). Until then everything keeps running as it is; the self-test uses a temporary file.",
       wzReembedDone: "Vectors recomputed: {count}.",
@@ -637,9 +642,9 @@ window.__ModuleLoader__.load({
       wzReembedBackup: "Snapshot backup saved at: {path}",
       bannerEmbedderMismatch: "The memory file holds vectors from another embedding model ({from}), while the current configuration uses {to}. Rebuild vectors to restore search and capture.",
       bannerEmbedderMismatchGeneric: "The memory file holds vectors from another embedding model. Rebuild vectors with the current configuration to restore search and capture.",
-      reembedOpen: "Migrate / recompute vectors",
+      reembedRecompute: "Recompute vectors",
       reembedOneClick: "Rebuild vectors with current config (auto-backup)",
-      reembedTitle: "Migrate / recompute vectors",
+      reembedTitle: "Recompute vectors",
       reembedChecking: "Probing current embedder and inspecting memory database…",
       reembedSummaryModels: "Embedding model & dimensions",
       reembedSummaryUnknown: "Unrecorded / none",
@@ -648,6 +653,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "Estimated batches",
       reembedSummaryBatchesValue: "{batches} batch(es) ({batchSize} memories per batch)",
       reembedSummaryStore: "Memory database",
+      reembedNoMismatch: "The memory store already matches the configured model and dimensions: nothing needs migrating. Recompute only if you suspect the vectors are wrong.",
       reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. The 3 newest snapshots are kept. Memory text and metadata will not be modified.",
       reembedConfirm: "Start rebuilding vectors",
       reembedCancel: "Cancel",
@@ -1329,6 +1335,18 @@ window.__ModuleLoader__.load({
       batchSkip_session_exists: 'its session still exists',
       batchSkip_not_session: 'not a session memory',
       batchSkip_not_project: 'not a project memory',
+      batchSkip_same_project: 'already in that project',
+      batchMoveOtherProject: 'Move to another project…',
+      batchMoveTitleOtherProject: 'Move {count} {count|memory|memories} to another project?',
+      batchMoveBodyProject: 'The text stays the same; the memories become project memories of the project you pick. Memories written by other apps are skipped.',
+      mergeProjectOpen: 'Merge into another project…',
+      mergeProjectTitle: 'Merge "{name}" into another project?',
+      mergeProjectPick: 'Merge into',
+      mergeProjectBody: 'For a project whose folder was renamed or moved, or the same project listed twice. Its project memories, and the memories of its sessions that ended or were archived, move to the project you pick. Memories of sessions still running and memories written by other apps stay where they are.',
+      mergeProjectAfter: 'From then on the two count as one project: recall in either folder reads both, and the old entry leaves the list (any memories kept in place stay listed under the target project). The merge cannot be undone in one step; you can still move memories back.',
+      mergeProjectConfirm: 'Merge',
+      mergeProjectDone: 'Merged into "{name}": moved {done}, kept {skipped} in place.',
+      mergeProjectError: 'Could not merge the projects',
       pageLine: 'Page {page} of {pages} · {count} {count|memory|memories}',
       pageLineOpen: 'Page {page}',
       pagePrev: 'Previous',
@@ -1793,6 +1811,11 @@ window.__ModuleLoader__.load({
       qdrantAgainHint: "再次导入会把之后删掉的记忆加回来。",
       qdrantAgain: "再次从 Qdrant 导入",
       wzDimsDiffer: "服务返回 {actual} 维，不是 {expected} 维。",
+      wzOutDims: "输出维度（可选）",
+      wzOutDimsHint: "留空即用模型原生维度（不传 dimensions）。填 1–65536 的整数时，会让支持截断的模型（text-embedding-3、gemini-embedding 等）按这个维度输出。",
+      wzOutDimsInvalid: "请填 1–65536 的整数，或者留空。",
+      wzOutDimsProfile: "DSH profile 把输出维度固定成了 {dims}，要改请到 profile 里改。测试和重算都按 {dims} 维。",
+      wzErr_DIMS_INVALID: "输出维度必须是 1–65536 的整数，或者留空",
       wzStoreMismatch: "记忆文件里有 {memories} 条记忆，向量来自 {model}（{dims} 维）。可以换回那个模型；或者继续用现在这个，保存时会重新计算这些向量。",
       wzReembedOnSave: "保存时会先重新计算 {memories} 条记忆的向量（正文不变，每 32 条调用一次 embedding）。在这之前一切照常运行；自测用的是临时文件。",
       wzReembedDone: "已重新计算 {count} 条向量。",
@@ -1987,9 +2010,9 @@ window.__ModuleLoader__.load({
       wzReembedBackup: "快照备份已保存至：{path}",
       bannerEmbedderMismatch: "记忆数据库中的向量来自另一个 embedding 模型（{from}），当前配置为 {to}。重建向量即可恢复召回与写入。",
       bannerEmbedderMismatchGeneric: "记忆数据库中的向量来自另一个 embedding 模型。按当前配置重建向量即可恢复召回与写入。",
-      reembedOpen: "迁移 / 重新计算向量",
+      reembedRecompute: "重新计算向量",
       reembedOneClick: "按当前配置重建向量（自动先备份）",
-      reembedTitle: "迁移 / 重新计算向量",
+      reembedTitle: "重新计算向量",
       reembedChecking: "正在探测当前 embedding 模型并读取记忆库信息…",
       reembedSummaryModels: "向量模型与维度",
       reembedSummaryUnknown: "未记录 / 无",
@@ -1998,6 +2021,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "预计请求批次数",
       reembedSummaryBatchesValue: "约 {batches} 批（每批 {batchSize} 条）",
       reembedSummaryStore: "记忆数据库",
+      reembedNoMismatch: "当前记忆库已与配置的模型和维度一致，无需迁移，仅在怀疑向量异常时重算。",
       reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），只保留最新的 3 份。不会修改记忆正文与元数据。",
       reembedConfirm: "开始重建向量",
       reembedCancel: "取消",
@@ -2679,6 +2703,18 @@ window.__ModuleLoader__.load({
       batchSkip_session_exists: '会话还在',
       batchSkip_not_session: '不是会话记忆',
       batchSkip_not_project: '不是项目记忆',
+      batchSkip_same_project: '已经在这个项目里',
+      batchMoveOtherProject: '移到其他项目…',
+      batchMoveTitleOtherProject: '把 {count} 条记忆移到另一个项目？',
+      batchMoveBodyProject: '内容不变，这些记忆会变成所选项目的项目记忆；其他应用写入的会跳过。',
+      mergeProjectOpen: '合并到其他项目…',
+      mergeProjectTitle: '把「{name}」合并到另一个项目？',
+      mergeProjectPick: '合并到',
+      mergeProjectBody: '适用于文件夹改名或移动过的项目，或者同一个项目被记成了两个。它的项目记忆，以及已结束或已归档会话的记忆，会移到你选的项目；仍在进行的会话和其他应用写入的记忆留在原处。',
+      mergeProjectAfter: '之后两者算同一个项目：在任一文件夹里召回都会读到两边的记忆，旧条目会从列表消失（留在原处的记忆会归到目标项目下列出）。合并不能一键撤销，但仍可以把记忆逐条移回去。',
+      mergeProjectConfirm: '合并',
+      mergeProjectDone: '已合并到「{name}」：移动 {done} 条，{skipped} 条留在原处。',
+      mergeProjectError: '合并项目失败',
       pageLine: '第 {page} / {pages} 页 · 共 {count} 条',
       pageLineOpen: '第 {page} 页',
       pagePrev: '上一页',
@@ -3372,7 +3408,7 @@ window.__ModuleLoader__.load({
     }
 
     function TextField(props) {
-      const { label, hint, value, onChange, placeholder, type = 'text', autoComplete, className, id, attention } = props
+      const { label, hint, value, onChange, placeholder, type = 'text', autoComplete, className, id, attention, disabled, inputMode } = props
       return h(
         Field,
         { label, hint, className },
@@ -3383,6 +3419,8 @@ window.__ModuleLoader__.load({
           value: value ?? '',
           placeholder,
           autoComplete,
+          ...(disabled ? { disabled: true } : {}),
+          ...(inputMode ? { inputMode } : {}),
           onChange: (event) => onChange(event.target.value, event),
         }),
       )
@@ -3784,16 +3822,27 @@ window.__ModuleLoader__.load({
       return rows
     }
 
-    /** A project partition's name on the memory page (DSH's default workspace by its role, not its folder). */
+    /**
+     * A project partition's name on the memory page (DSH's default workspace
+     * by its role, not its folder). Two projects with the same name carry a
+     * short tag from their id (lib/gui-routes.js readTree): "app · 3f2a".
+     */
     function projectName(t, project) {
       if (project?.dshDefault) return t('dshDefaultWorkspace')
-      return project?.name || shortId(project?.id)
+      const name = project?.name || shortId(project?.id)
+      return project?.tag && project?.name ? `${name} · ${project.tag}` : name
+    }
+
+    /** The library tree's project holding `id`: its own id or one of its merged/alias ids. Pure. */
+    function findProject(tree, id) {
+      if (!id) return undefined
+      return (Array.isArray(tree?.projects) ? tree.projects : []).find((item) => item.id === id || (Array.isArray(item.aliases) && item.aliases.includes(id)))
     }
 
     // The partition chip of one memory on the memory page.
     function scopeLabel(t, memory, tree) {
       if (memory?.scope === 'project') {
-        const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
+        const project = findProject(tree, memory.projectId)
         return template(t('scopeProject'), { name: project ? projectName(t, project) : shortId(memory.projectId) })
       }
       if (memory?.scope === 'session') return template(t('scopeSession'), { id: memory.sessionTitle || shortId(memory.sessionId) })
@@ -6739,11 +6788,13 @@ window.__ModuleLoader__.load({
             baseUrl: current.embedder.baseUrl || '',
             model: current.embedder.model || '',
             dims: current.embedder.dims || '',
+            // The output dimension sent now (dsh_mem0 / profile, or a Mem0-format oss.json's own): shown, and cleared to go native.
+            outDims: current.embedder.provider === 'ollama' ? '' : state?.profileDims ? String(state.profileDims) : current.embedder.dims ? String(current.embedder.dims) : '',
             apiKeyRef: current.embedder.apiKeyRef || state?.refs?.embedder || '',
             // A local server with a stored key (API key verification on).
             keyTyped: Boolean(current.embedder.apiKeyRef),
           }
-        : { mode: 'cloud', provider: 'openai', baseUrl: cloud?.baseUrl ?? '', model: cloud?.model ?? '', dims: cloud?.dims ?? '', apiKeyRef: state?.refs?.embedder ?? '' }
+        : { mode: 'cloud', provider: 'openai', baseUrl: cloud?.baseUrl ?? '', model: cloud?.model ?? '', dims: cloud?.dims ?? '', outDims: state?.profileDims ? String(state.profileDims) : '', apiKeyRef: state?.refs?.embedder ?? '' }
       // DSH's current model unless a model of its own was saved before.
       const llm = {
         provider: current?.llm?.provider === 'dsh' || !current?.llm?.model ? 'dsh' : 'openai',
@@ -6765,6 +6816,17 @@ window.__ModuleLoader__.load({
     function wizardPayload(draft) {
       const embedder = { ...draft.embedder }
       delete embedder.mode
+      // The output dimension box: empty sends none (the model's own size, dsh_mem0.embedderDims cleared); a value is
+      // sent as `dimensions` and saved. A value that is not a whole number in range goes as typed: the route refuses it.
+      // Ollama takes no `dimensions` (its box is hidden): never carry a leftover value across.
+      const outDims = embedder.provider === 'ollama' ? '' : String(draft.embedder.outDims ?? '').trim()
+      delete embedder.outDims
+      if (outDims) {
+        embedder.dims = outDimsValue(outDims) ?? outDims
+        embedder.sendDims = true
+      } else {
+        delete embedder.sendDims
+      }
       // A local server needs no key: drop a leftover credential name.
       // A local OpenAI-compatible server may want one (API key verification
       // on): kept when typed now or stored for it before.
@@ -6775,6 +6837,14 @@ window.__ModuleLoader__.load({
         ? { provider: 'dsh', maxTokens: Number(draft.llm.maxTokens) || undefined }
         : { ...draft.llm, provider: 'openai', maxTokens: Number(draft.llm.maxTokens) || undefined }
       return { embedder, llm, storePath: draft.storePath, storeConfirmed: draft.storeConfirmed === true, useLiteralKey: draft.useLiteralKey }
+    }
+
+    /** The output dimension box's value as a number (1–65536), or null (empty or not a whole number in range). Pure. */
+    function outDimsValue(value) {
+      const text = String(value ?? '').trim()
+      if (!/^\d+$/.test(text)) return null
+      const n = Number(text)
+      return Number.isInteger(n) && n >= 1 && n <= 65536 ? n : null
     }
 
     /** `provider|origin` of a server (scheme, host and port, a default port left out), as lib/setup-routes.js serverOf compares them. */
@@ -7029,7 +7099,7 @@ window.__ModuleLoader__.load({
         && !String(draft.embedder?.model ?? '').trim()
         && !String(draft.embedder?.dims ?? '').trim()
       if (emptyLocalSwitch) return false
-      for (const field of ['mode', 'provider', 'baseUrl', 'model', 'dims', 'apiKeyRef']) {
+      for (const field of ['mode', 'provider', 'baseUrl', 'model', 'dims', 'outDims', 'apiKeyRef']) {
         if (String(draft.embedder?.[field] ?? '') !== String(baseline.embedder?.[field] ?? '')) return true
       }
       return false
@@ -7262,7 +7332,7 @@ window.__ModuleLoader__.load({
       if (!state?.current?.embedder?.model || !draft?.embedder || !baseline?.embedder) return false
       // "Other" empties the boxes: nothing typed yet is no new model.
       if (!String(draft.embedder.model ?? '').trim()) return false
-      return ['provider', 'baseUrl', 'model'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
+      return ['provider', 'baseUrl', 'model', 'outDims'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
     }
 
     /**
@@ -7406,7 +7476,7 @@ window.__ModuleLoader__.load({
      * (P7): none for Ollama, else the draft's or the wizard's own (`ownRef`, for a key typed now), never the one
      * the wizard held for the previous address. Pure.
      */
-    function dshDraftEmbedder(current, pending, ownRef = '') {
+    function dshDraftEmbedder(current, pending, ownRef = '', profileDims = null) {
       const local = pending.provider === 'ollama'
       return {
         ...current,
@@ -7415,6 +7485,7 @@ window.__ModuleLoader__.load({
         baseUrl: pending.baseUrl,
         model: pending.model,
         dims: '',
+        outDims: !local && profileDims ? String(profileDims) : '',
         apiKeyRef: local ? '' : pending.apiKeyRef || ownRef || '',
       }
     }
@@ -7596,7 +7667,18 @@ window.__ModuleLoader__.load({
         setResults((current) => ({ ...current, embedder: null, selftest: null, save: null, keyAttention: false, ...(keepDraftBanner ? {} : { dshDraft: null }) }))
       }
       const setEmbedder = (patch) => {
-        setDraft((current) => ({ ...current, embedder: { ...current.embedder, ...patch } }))
+        setDraft((current) => {
+          const next = { ...current.embedder, ...patch }
+          // A size chosen for one model is not carried to another (bge-m3's 1024 sent to gemini-embedding-2 would
+          // shorten its vectors) and Ollama takes none (its box is hidden): clear stale dims on Ollama, or start
+          // a new model at its own size (the profile's size stays when set).
+          if (next.mode === 'local' && next.provider === 'ollama') {
+            next.outDims = ''
+          } else if (!('outDims' in patch) && 'model' in patch && String(patch.model ?? '') !== String(current.embedder.model ?? '')) {
+            next.outDims = state?.profileDims ? String(state.profileDims) : ''
+          }
+          return { ...current, embedder: next }
+        })
         // An edit makes it the user's draft, no longer DSH's.
         clearEmbedderResults()
       }
@@ -7644,7 +7726,7 @@ window.__ModuleLoader__.load({
         const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
         if (!pending || !draftRef.current) return false
         dshDraftSeenRef.current = pending.at
-        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending, data?.refs?.embedder ?? state?.refs?.embedder ?? '') }
+        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending, data?.refs?.embedder ?? state?.refs?.embedder ?? '', data?.profileDims ?? state?.profileDims ?? null) }
         setDraft(next)
         setStep('embedder')
         const keysNow = { ...keysRef.current, embedder: '' }
@@ -8147,6 +8229,24 @@ window.__ModuleLoader__.load({
             : null,
           h(TextField, { key: 'model', label: models.embedder.length > 0 ? t('wzModelTyped') : t('wzModel'), value: e.model, onChange: (value) => setEmbedder({ model: value, dims: '' }) }),
         )
+        // OpenAI-compatible servers take `dimensions`; Ollama has none. Empty: the model's own size.
+        const showOutDims = e.mode === 'cloud' || e.provider !== 'ollama'
+        const outDimsInvalid = showOutDims && !state.profileDims && String(e.outDims ?? '').trim() !== '' && outDimsValue(e.outDims) === null
+        if (showOutDims) {
+          const pinned = state.profileDims
+          const typed = String(e.outDims ?? '').trim()
+          body.push(h(TextField, {
+            key: 'out-dims',
+            label: t('wzOutDims'),
+            value: pinned ? String(pinned) : e.outDims ?? '',
+            placeholder: results.embedder?.ok && results.embedder.dims && !typed ? String(results.embedder.dims) : '',
+            inputMode: 'numeric',
+            disabled: Boolean(pinned),
+            attention: outDimsInvalid,
+            hint: pinned ? template(t('wzOutDimsProfile'), { dims: pinned }) : outDimsInvalid ? t('wzOutDimsInvalid') : t('wzOutDimsHint'),
+            onChange: (value) => setEmbedder({ outDims: value, dims: '' }),
+          }))
+        }
         if (e.mode === 'cloud') body.push(...keyField('embedder', keys.embedder, (value) => setKeys((current) => ({ ...current, embedder: value }))))
         // A local server may have API key verification on (oMLX, LM Studio,
         // a proxy in front of Ollama): an optional key, stored like a cloud one.
@@ -8163,7 +8263,7 @@ window.__ModuleLoader__.load({
                 if (!result?.ok) record('embedder', result)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model, onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model || outDimsInvalid, onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
           ),
         )
         if (result) {
@@ -9480,7 +9580,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Connection fields of the chosen backend (key, env, URL, auth / local file and wizard). */
-    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, onOpenReembed, storePlaceholder, server }) {
+    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, storePlaceholder, server }) {
       if (draft.backend === 'server') {
         return h('div', { className: 'mem0-grid' }, h(ServerConnectionView, { t, draft, setField, apiKey, setApiKey, keyConfigured, server }))
       }
@@ -9513,9 +9613,10 @@ window.__ModuleLoader__.load({
         fields.push(
           h(SettingControl, { key: 'storePath', t, name: 'storePath', draft, setField, placeholder: storePlaceholder }),
           h('p', { key: 'ossConfigHint', className: 'mem0-hint mem0-grid-single' }, t('ossConfigHint')),
+          // A new model or size is saved and migrated in the wizard ("Save and migrate"); recomputing with the saved
+          // settings lives on the Maintenance tab, and a mismatch has its one-click rebuild on the top alert.
           h('div', { key: 'wizard', className: 'mem0-wz-row mem0-grid-single' },
             h('button', { type: 'button', className: 'mem0-secondary', onClick: onOpenWizard }, t('wzOpen')),
-            onOpenReembed ? h('button', { type: 'button', className: 'mem0-secondary', onClick: onOpenReembed }, t('reembedOpen')) : null,
           ),
         )
       }
@@ -9964,11 +10065,13 @@ window.__ModuleLoader__.load({
      */
     function batchOptions(rows) {
       const list = Array.isArray(rows) ? rows : []
-      if (list.length === 0) return { delete: false, pickProject: false, ownProject: false, global: false }
+      if (list.length === 0) return { delete: false, pickProject: false, fromProjects: false, ownProject: false, global: false }
       const allMissing = list.every((row) => row.sessionState === 'missing')
       const anyArchived = list.some((row) => row.sessionState === 'archived')
       const allLive = list.every((row) => row.scope === 'session' && !row.sessionState && row.projectId)
-      return { delete: true, pickProject: allMissing, global: allMissing, ownProject: !anyArchived && !allMissing && allLive }
+      // Project memories may move to another project (or to global, from the drawer).
+      const allProject = list.every((row) => row.scope === 'project' && row.projectId)
+      return { delete: true, pickProject: allMissing || allProject, fromProjects: allProject, global: allMissing, ownProject: !anyArchived && !allMissing && allLive }
     }
 
     /** A chosen row as the dialogs and the bar keep it: just what they show. Pure. */
@@ -10012,12 +10115,12 @@ window.__ModuleLoader__.load({
     /** The partition chip of a library row: global, a project, or "project › session title". Pure. */
     function memoryScopeTag(t, memory, tree) {
       if (memory?.scope === 'session') {
-        const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
+        const project = findProject(tree, memory.projectId)
         const name = sessionName(t, tree, memory.sessionId, memory.sessionTitle)
         return project ? `${projectName(t, project)} › ${name}` : memory.sessionTitle ? template(t('scopeSession'), { id: name }) : name
       }
       if (memory?.scope === 'project') {
-        const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
+        const project = findProject(tree, memory.projectId)
         return project ? projectName(t, project) : shortId(memory.projectId)
       }
       return t('scopeGlobal')
@@ -10336,7 +10439,7 @@ window.__ModuleLoader__.load({
 
     /** "Project › Session title" (or "Global › …") of the session picked in the navigation. Pure. */
     function sessionCrumb(t, tree, project, sessionId) {
-      const owner = (Array.isArray(tree?.projects) ? tree.projects : []).find((item) => item.id === project)
+      const owner = findProject(tree, project)
       return `${owner ? projectName(t, owner) : t('scopeGlobal')} › ${sessionName(t, tree, sessionId)}`
     }
 
@@ -10560,7 +10663,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'mem0-actionbar', role: 'toolbar' },
         h('b', null, template(t('selectedCount'), { count: rows.length })),
-        options.pickProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('project') }, t('batchMoveProject')) : null,
+        options.pickProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('project') }, t(options.fromProjects ? 'batchMoveOtherProject' : 'batchMoveProject')) : null,
         options.ownProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('own') }, t('batchMoveOwn')) : null,
         options.global ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('global') }, t('batchMoveGlobal')) : null,
         h('button', { type: 'button', className: 'mem0-icon-btn mem0-danger', disabled: !options.delete, onClick: () => actions.askBatch('delete') }, t('batchDelete')),
@@ -10588,7 +10691,10 @@ window.__ModuleLoader__.load({
       const projects = Array.isArray(tree?.projects) ? tree.projects : []
       const groups = batchGroups(rows)
       const preview = rows.slice(0, 5)
-      const title = nothing ? t('batchDeleteTitleNone') : del ? template(t('batchDeleteTitle'), { count: count - foreign }) : template(t(dialog.kind === 'project' ? 'batchMoveTitleProject' : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
+      // Project memories moving to another project: their own project is no choice.
+      const fromProjects = rows.length > 0 && rows.every((row) => row.scope === 'project')
+      const ownProjects = fromProjects ? [...new Set(rows.map((row) => findProject(tree, row.projectId)?.id ?? row.projectId))] : []
+      const title = nothing ? t('batchDeleteTitleNone') : del ? template(t('batchDeleteTitle'), { count: count - foreign }) : template(t(dialog.kind === 'project' ? (fromProjects ? 'batchMoveTitleOtherProject' : 'batchMoveTitleProject') : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
       const needProject = dialog.kind === 'project' && !dialog.projectId
       return h(
         'div',
@@ -10617,13 +10723,15 @@ window.__ModuleLoader__.load({
                   'select',
                   { className: 'mem0-select', value: dialog.projectId || '', onChange: (event) => onPickProject(event.target.value) },
                   h('option', { value: '' }, t('batchMovePickNone')),
-                  projects.map((project) => h('option', { key: project.id, value: project.id }, projectName(t, project))),
+                  projects
+                    .filter((project) => !fromProjects || !ownProjects.includes(project.id))
+                    .map((project) => h('option', { key: project.id, value: project.id }, projectName(t, project))),
                 ),
               )
             : null,
           nothing ? h('p', { className: 'mem0-section-hint', role: 'status' }, t('batchDeleteNothing')) : null,
           del && !nothing && foreign > 0 ? h('p', { className: 'mem0-section-hint' }, template(t('batchDeleteForeign'), { foreign, actual: count - foreign })) : null,
-          nothing ? null : del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t('batchMoveBody')),
+          nothing ? null : del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t(fromProjects && dialog.kind === 'project' ? 'batchMoveBodyProject' : 'batchMoveBody')),
           del && !nothing && archived ? h('p', { className: 'mem0-warn-text', role: 'alert' }, t('batchArchivedWarn')) : null,
           h(
             'div',
@@ -10634,6 +10742,52 @@ window.__ModuleLoader__.load({
               { type: 'button', className: nothing ? 'mem0-secondary' : del ? 'mem0-danger-btn' : 'mem0-primary', onClick: onConfirm, disabled: needProject || nothing, autoFocus: !needProject && !nothing },
               nothing ? t('batchDelete') : template(t(del ? 'batchDeleteConfirm' : 'batchMoveConfirm'), { count: del ? count - foreign : count }),
             ),
+          ),
+        ),
+      )
+    }
+
+    /**
+     * The confirmation of "merge into another project" (lib/gui-routes.js
+     * mergeProjects): the project it goes into, what moves and what stays.
+     */
+    function MergeProjectDialog({ t, dialog, tree, onCancel, onConfirm, onPick }) {
+      useEffect(() => {
+        if (!dialog || typeof document === 'undefined') return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') onCancel()
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [dialog])
+      if (!dialog) return null
+      const from = findProject(tree, dialog.from)
+      const choices = (Array.isArray(tree?.projects) ? tree.projects : []).filter((item) => item.id !== (from?.id ?? dialog.from))
+      return h(
+        'div',
+        { className: 'mem0-modal-bg', onClick: (event) => { if (event.target === event.currentTarget) onCancel() } },
+        h(
+          'div',
+          { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-merge-title' },
+          h('h3', { id: 'mem0-merge-title' }, template(t('mergeProjectTitle'), { name: from ? projectName(t, from) : shortId(dialog.from) })),
+          h(
+            'label',
+            { className: 'mem0-field-row' },
+            h('span', null, t('mergeProjectPick')),
+            h(
+              'select',
+              { className: 'mem0-select', value: dialog.into || '', onChange: (event) => onPick(event.target.value) },
+              h('option', { value: '' }, t('batchMovePickNone')),
+              choices.map((item) => h('option', { key: item.id, value: item.id }, projectName(t, item))),
+            ),
+          ),
+          h('p', { className: 'mem0-section-hint' }, t('mergeProjectBody')),
+          h('p', { className: 'mem0-section-hint' }, t('mergeProjectAfter')),
+          h(
+            'div',
+            { className: 'mem0-modal-actions' },
+            h('button', { type: 'button', className: 'mem0-secondary', onClick: onCancel }, t('deleteCancel')),
+            h('button', { type: 'button', className: 'mem0-primary', onClick: onConfirm, disabled: !dialog.into || dialog.pending === true }, t('mergeProjectConfirm')),
           ),
         ),
       )
@@ -10758,6 +10912,15 @@ window.__ModuleLoader__.load({
               { className: 'mem0-banner-line mem0-crumb', role: 'navigation' },
               h('span', null, sessionCrumb(t, tree, project, sessions)),
               h('button', { type: 'button', className: 'mem0-link', onClick: () => actions.pickNav(filter, project, true) }, t('crumbBack')),
+            )
+          : null,
+        // One project picked: the way to merge it into another (a renamed or moved folder).
+        batchable && filter === 'project' && project && !sessions && typeof actions.askMerge === 'function' && (Array.isArray(tree?.projects) ? tree.projects.length : 0) > 1
+          ? h(
+              'div',
+              { className: 'mem0-banner-line mem0-crumb', role: 'group' },
+              h('span', null, projectName(t, findProject(tree, project) ?? { id: project })),
+              h('button', { type: 'button', className: 'mem0-link', onClick: () => actions.askMerge(project) }, t('mergeProjectOpen')),
             )
           : null,
         picking && view.items.length > 0
@@ -10924,6 +11087,8 @@ window.__ModuleLoader__.load({
             ],
           }),
           dialog.pending ? h('p', { key: 'pending-note', className: 'mem0-section-hint' }, t('reembedPendingNote')) : null,
+          // Opened from Maintenance with nothing to migrate: say so, so a recompute is never mistaken for a migration.
+          pre.mismatch === false && !dialog.pending ? h('p', { key: 'no-mismatch', className: 'mem0-hint', role: 'note' }, t('reembedNoMismatch')) : null,
           h('p', { key: 'backup-note', className: 'mem0-section-hint' }, t('reembedBackupNote')),
         )
       } else if (phase === 'running') {
@@ -11057,7 +11222,7 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
-          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, onOpenReembed: backend.openReembed, storePlaceholder, server }),
+          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, storePlaceholder, server }),
           showTestActions
             ? h(
                 'div',
@@ -12345,7 +12510,7 @@ window.__ModuleLoader__.load({
                     ? h(
                         'button',
                         { type: 'button', className: isEmbedderMismatch(data) ? 'mem0-primary mem0-sm' : 'mem0-secondary mem0-sm', onClick: local.openReembed },
-                        isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedOpen'),
+                        isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedRecompute'),
                       )
                     : null,
                 h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => local.copyPath(path) }, local.copied ? t('pathCopied') : t('copyPath')),
@@ -12448,6 +12613,7 @@ window.__ModuleLoader__.load({
       const [selecting, setSelecting] = useState(false)
       const [selected, setSelected] = useState({})
       const [batchDialog, setBatchDialog] = useState(null)
+      const [mergeDialog, setMergeDialog] = useState(null)
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
       // The drawer as last drawn, for callbacks that finish later (is the same memory still open?).
@@ -12835,7 +13001,9 @@ window.__ModuleLoader__.load({
         const rows = Object.values(selected)
         if (rows.length === 0) return
         const own = [...new Set(rows.map((row) => row.projectId).filter(Boolean))]
-        setBatchDialog({ kind, rows, projectId: kind === 'project' && own.length === 1 ? own[0] : '' })
+        // Project memories go to another project: nothing is picked for them.
+        const fromProjects = rows.every((row) => row.scope === 'project')
+        setBatchDialog({ kind, rows, projectId: kind === 'project' && own.length === 1 && !fromProjects ? own[0] : '' })
       }
       const runBatch = async () => {
         const dialog = batchDialog
@@ -12857,8 +13025,32 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const runMerge = async () => {
+        const dialog = mergeDialog
+        if (!dialog?.into) return
+        setMergeDialog({ ...dialog, pending: true })
+        try {
+          const out = await fetchJson(MEMORIES_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'merge-project', from: dialog.from, into: dialog.into }) })
+          if (!out?.ok) throw new Error(out?.error || t('mergeProjectError'))
+          setMergeDialog(null)
+          const tree = await loadTree()
+          const target = findProject(tree, out.into) ?? findProject(memoryTree, out.into)
+          setLibraryFilter('project')
+          setLibraryProject(target?.id ?? out.into)
+          setLibrarySessions(false)
+          setLibraryPage(1)
+          void loadMemories(libraryRequest({ page: 1, key: libraryKey('project', target?.id ?? out.into, tree, false) }))
+          setLibraryNotice({ error: false, text: template(t('mergeProjectDone'), { name: target ? projectName(t, target) : shortId(out.into), done: out.moved?.length ?? 0, skipped: out.skipped?.length ?? 0 }) })
+          void refreshStatus({ translate: false })
+        } catch (error) {
+          setMergeDialog(null)
+          setLibraryNotice({ error: true, text: `${t('mergeProjectError')}: ${error.message}` })
+        }
+      }
+
       const libraryActions = {
         setQuery,
+        askMerge: (from) => setMergeDialog({ from, into: '' }),
         searchNow: () => {
           clearTimeout(searchTimer.current)
           setLibraryPage(1)
@@ -13797,7 +13989,6 @@ window.__ModuleLoader__.load({
             choose: (id) => void chooseBackend(id),
             switchPrompt,
             openWizard,
-            openReembed: () => void openReembed(),
             switchAnyway: () => {
               setSwitchPrompt(null)
               setField('backend', 'oss')
@@ -13949,6 +14140,7 @@ window.__ModuleLoader__.load({
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
         h(DeleteDialog, { t, dialog: deleteDialog, onCancel: () => answerDelete(false), onConfirm: () => answerDelete(true) }),
         h(BatchDialog, { t, dialog: batchDialog, tree: memoryTree, onCancel: () => setBatchDialog(null), onConfirm: () => void runBatch(), onPickProject: (projectId) => setBatchDialog((current) => (current ? { ...current, projectId } : current)) }),
+        h(MergeProjectDialog, { t, dialog: mergeDialog, tree: memoryTree, onCancel: () => setMergeDialog(null), onConfirm: () => void runMerge(), onPick: (into) => setMergeDialog((current) => (current ? { ...current, into } : current)) }),
         h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed({ pending: reembedDialog.pending === true }), onClose: closeReembed }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
         h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
@@ -14003,6 +14195,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
   },
 })

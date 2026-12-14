@@ -239,13 +239,13 @@ test('4d: with an unsaved new model the top button becomes "Save and migrate in 
     local: { openWizard() {}, openReembed() {}, wizardOpen: true, wizard: null, copyPath() {}, copied: false, ...local },
   }))
   const plain = tab({})
-  assert.ok(buttons(plain).some((node) => textOf(node) === 'reembedOpen'))
+  assert.ok(buttons(plain).some((node) => textOf(node) === 'reembedRecompute'))
   assert.ok(!/reembedGoWizard/.test(textOf(plain)))
   let went = 0
   const pending = tab({ pendingModel: { count: 128 }, goWizardMigrate: () => { went += 1 } })
   const go = buttons(pending).find((node) => textOf(node) === 'reembedGoWizard')
   assert.ok(go)
-  assert.ok(!buttons(pending).some((node) => textOf(node) === 'reembedOpen'), 'no recompute with the old model')
+  assert.ok(!buttons(pending).some((node) => textOf(node) === 'reembedRecompute'), 'no recompute with the old model')
   assert.match(textOf(pending), /reembedGoWizardHint/)
   go.props.onClick()
   assert.equal(went, 1)

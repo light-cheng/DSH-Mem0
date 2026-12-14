@@ -510,7 +510,7 @@ test('back on the settings page: a DSH draft loads once into the cloud page and 
   assert.equal(client.dshDraftToLoad({ pendingEmbedderSetup: pending }, null), null, 'the field of the re-embed dialog is not a draft')
   assert.equal(client.dshDraftToLoad({}, null), null)
   const current = { mode: 'cloud', provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: OLD_MODEL, dims: 1536, apiKeyRef: REF }
-  assert.deepEqual(plain(client.dshDraftEmbedder(current, pending)), { mode: 'cloud', provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: '', apiKeyRef: REF })
+  assert.deepEqual(plain(client.dshDraftEmbedder(current, pending)), { mode: 'cloud', provider: 'openai', baseUrl: `${GATEWAY}/v1`, model: MODEL, dims: '', outDims: '', apiKeyRef: REF })
   assert.equal(client.dshDraftEmbedder(current, { ...pending, provider: 'ollama' }).mode, 'local')
   assert.deepEqual(plain(client.dshDraftLine({ phase: 'testing' })), { phase: 'testing', key: 'wzDshDraftTesting' })
   assert.deepEqual(plain(client.dshDraftLine({ phase: 'ok' })), { phase: 'ok', key: 'wzDshDraftOk' })
