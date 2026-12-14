@@ -19,6 +19,48 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.3 — unreleased
+
+A patch release that fixes the embedding dimension a new model inherited from an older setup, keeps one entry for re-embedding, and lets you move and merge memories across projects. It also ships the copy and screenshot cleanup merged after 0.6.2 (#114).
+
+No breaking changes. The SQLite schema stays on version 2; project records gain an optional `mergedInto` field that 0.6.2 ignores.
+
+#### Upgrading from 0.6.2
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **A store rebuilt with a new cloud model at the old 1024 dimensions.** If an `oss.json` from an older setup had `embedding_dims: 1024` and you switched to a model such as `gemini-embedding-2` in 0.6.2, its vectors were written at 1024. 0.6.3 no longer sends that old size to the new model, so the top banner shows `EMBEDDER_MISMATCH`. Either rebuild with the banner's button (the model's own size), or set **Output dimensions** to 1024 in step 1 of the setup wizard and save.
+
+#### What changes for you
+
+**Embedding dimensions follow the model you chose**
+
+- A new embedding model no longer inherits `embedding_dims` from an older `oss.json` block written for another provider. The old size is kept only when the provider stays the same and nothing in the plugin settings names the embedder.
+- Step 1 of the setup wizard has an optional **Output dimensions** box: empty means the model's own size; a number (1 to 65536) is sent as `dimensions`. The wizard fills it with the size in force.
+
+**One way into re-embedding**
+
+- **Settings › Storage** no longer has a standing **Migrate / recompute vectors** button. A real mismatch still shows the one-click rebuild on the `EMBEDDER_MISMATCH` banner and the Diagnostics card.
+- **Maintenance** has **Recompute vectors**, which recomputes with the saved settings; when the store already matches them, its dialog says that nothing needs migrating.
+
+**Moving and merging memories across projects**
+
+- **Move to another project…**: selected project memories can be moved to another project in the library's select mode.
+- **Merge into another project…** on a picked project moves its project memories, and the memories of its sessions that can't be found or are archived, into the project you choose. The old entry leaves the navigation, recall finds its memories under the new project, and the summaries of both projects are refreshed.
+- The same folder recorded once as a repository root and once as a working directory now shows as one project, and its memories are recalled together. Two different projects with the same name carry a short tag (`app · 3f2a`).
+
+**Neutral decision-model copy, docs and screenshots (#114)**
+
+- The type model's labels, the setup assistant's prompts and the README say "local gateway decision model" instead of a product name; the type-model screenshots were retaken.
+
+#### Known limitations
+
+- **A merge can't be undone in one step.** Memories of a session that is still open, and memories written by other apps, stay in the old project; they are listed under the merged entry. Move them later with **Move to another project…**.
+- Moving and merging need the local store.
+
+#### Included PRs
+
+#114 neutral local decision-model gateway copy, docs and screenshots · this PR: embedder dimensions, one re-embed entry, cross-project move and merge
+
 ### v0.6.2 — 2026-12-14
 
 A patch release focused on memory types, custom categories, and cloud embedding setup. Memories now get a type (decision, preference, problem, lesson, fact / finding, custom categories, or none) from a type model you can choose, older memories are filed by an undoable backfill with optional Stage-2 Chat LLM review and clustering-based category suggestions, and you can set a type by hand. The setup wizard explains why a cloud embedding test failed and what to change, can save a new embedding model and re-embed in one step, and can hand the cloud setup to a DSH conversation that leaves a draft for you to save. Stored keys are held tighter to the address they were saved for.
@@ -611,6 +653,48 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.3 — 未发布
+
+小版本修复：新嵌入模型不再沿用旧配置的向量维度；重新计算向量只留一个入口；记忆可以跨项目移动和合并。0.6.2 之后合并的文案和截图清理（#114）也随这一版发布。
+
+无破坏性变更。SQLite schema 仍是版本 2；项目记录多了一个可选字段 `mergedInto`，0.6.2 会忽略它。
+
+#### 从 0.6.2 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **换了云端新模型、却按旧的 1024 维重建过的记忆库。** 如果旧配置留下的 `oss.json` 里有 `embedding_dims: 1024`，而你在 0.6.2 里换成了 `gemini-embedding-2` 这类模型，向量是按 1024 维写的。0.6.3 不再把这个旧维度发给新模型，所以顶部会出现 `EMBEDDER_MISMATCH` 提示。两种处理都行：用提示条上的按钮按模型自己的维度重建；或者在配置向导第 1 步把「输出维度」填成 1024 再保存。
+
+#### 有什么变化
+
+**嵌入维度跟着你选的模型走**
+
+- 新的嵌入模型不再继承旧 `oss.json` 里为别的服务商写下的 `embedding_dims`。只有服务商没变、插件设置里也没指定嵌入模型时，才沿用旧维度。
+- 配置向导第 1 步新增可选的「输出维度」：留空就是模型自己的维度；填数字（1 到 65536）会作为 `dimensions` 发出。向导会预先填上当前生效的维度。
+
+**重新计算向量只有一个入口**
+
+- 「设置 › 存储」里不再常驻「迁移 / 重新计算向量」按钮。真的不匹配时，`EMBEDDER_MISMATCH` 提示条和「诊断」卡片上仍有一键重建。
+- 「维护」页新增「重新计算向量」，按已保存的设置重算；记忆库已经和设置一致时，对话框会说明不需要迁移。
+
+**跨项目移动和合并记忆**
+
+- 「移到其他项目…」：在记忆库的选择模式里，可以把选中的项目记忆移到另一个项目。
+- 选中一个项目后，「合并到其他项目…」会把它的项目记忆，以及找不到或已归档会话的记忆，移到你选的项目。旧条目从导航里消失，召回会在新项目下找到这些记忆，两个项目的摘要都会刷新。
+- 同一个目录分别以仓库根目录和工作目录记下时，现在显示为一个项目，召回时也一起找。名字相同的两个不同项目会带一个短标记（`app · 3f2a`）。
+
+**决策模型文案、文档和截图去掉产品名（#114）**
+
+- 分类模型的选项、配置助手的提示词和 README 统一写成「本机网关决策模型」，不再出现产品名；分类模型相关截图已重拍。
+
+#### 已知限制
+
+- **合并不能一键撤销。** 仍在进行中的会话的记忆、其他应用写入的记忆会留在旧项目里，在合并后的条目下列出；之后可以用「移到其他项目…」再移。
+- 移动和合并需要本地记忆库。
+
+#### 包含的 PR
+
+#114 本机网关决策模型的中性文案、文档与截图 · 本 PR：嵌入维度、重新计算向量入口、跨项目移动与合并
 
 ### v0.6.2 — 2026-12-14
 
