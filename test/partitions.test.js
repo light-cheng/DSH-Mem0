@@ -762,6 +762,32 @@ test('summaries: a delete or an edit marks the partition summary stale (not inje
   assert.equal(maintenance.invalidateMemories(['unknown-id']), false)
 })
 
+test('summaries: memories moved between projects (a merge) mark both summaries stale; the emptied project loses its summary', async (t) => {
+  const OTHER = 'pfedcba9876543210'
+  const client = listStore([
+    memory('g1', 'Prefers concise answers'),
+    memory('p1', 'Uses pnpm in this repository', { scope: 'project', project_id: PROJECT }),
+    memory('o1', 'Old folder: tests run with vitest', { scope: 'project', project_id: OTHER }),
+  ], { projects: { [PROJECT]: { name: 'alpha' }, [OTHER]: { name: 'alpha-old' } } })
+  const llm = summaryLlm((records) => records.map((record) => `- ${record.text}`).join('\n'))
+  const maintenance = maintenanceFor(t, client, llm)
+  await maintenance.run('manual')
+  assert.match(maintenance.profileBlock({ projectId: OTHER }), /vitest/)
+  assert.equal(maintenance.profileBlock({ projectId: PROJECT }).includes('vitest'), false)
+  // The merge moves o1 into PROJECT: PROJECT's sources did not change, yet its summary must be rebuilt.
+  client.map.set('o1', { ...client.map.get('o1'), project_id: PROJECT })
+  assert.equal(maintenance.invalidateProjects([OTHER, PROJECT]), true)
+  assert.equal(maintenance.profileBlock({ projectId: PROJECT }).includes('pnpm'), false, 'stale: not injected')
+  assert.deepEqual(maintenance.status().projectProfiles.map((item) => item.stale), [true, true])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  while (maintenance.running) await maintenance.running.catch(() => {})
+  const rebuilt = maintenance.profileBlock({ projectId: PROJECT })
+  assert.match(rebuilt, /pnpm/)
+  assert.match(rebuilt, /vitest/, 'the moved memory is in the target summary')
+  assert.equal(maintenance.status().projectProfiles.some((item) => item.projectId === OTHER), false, 'the empty project has no summary left')
+  assert.equal(maintenance.invalidateProjects(['pnosuchproject000']), false)
+})
+
 test('summaries: without the model (off, unavailable or a bad answer) the script writes them', async (t) => {
   const rows = [memory('g1', 'Prefers concise answers'), memory('p1', 'Uses pnpm in this repository', { scope: 'project', project_id: PROJECT })]
   const off = maintenanceFor(t, listStore(rows), summaryLlm(() => '- never'), { modelHygiene: false })

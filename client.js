@@ -1335,6 +1335,18 @@ window.__ModuleLoader__.load({
       batchSkip_session_exists: 'its session still exists',
       batchSkip_not_session: 'not a session memory',
       batchSkip_not_project: 'not a project memory',
+      batchSkip_same_project: 'already in that project',
+      batchMoveOtherProject: 'Move to another project…',
+      batchMoveTitleOtherProject: 'Move {count} {count|memory|memories} to another project?',
+      batchMoveBodyProject: 'The text stays the same; the memories become project memories of the project you pick. Memories written by other apps are skipped.',
+      mergeProjectOpen: 'Merge into another project…',
+      mergeProjectTitle: 'Merge "{name}" into another project?',
+      mergeProjectPick: 'Merge into',
+      mergeProjectBody: 'For a project whose folder was renamed or moved, or the same project listed twice. Its project memories, and the memories of its sessions that ended or were archived, move to the project you pick. Memories of sessions still running and memories written by other apps stay where they are.',
+      mergeProjectAfter: 'From then on the two count as one project: recall in either folder reads both, and the old entry leaves the list once it is empty. The merge cannot be undone in one step; you can still move memories back.',
+      mergeProjectConfirm: 'Merge',
+      mergeProjectDone: 'Merged into "{name}": moved {done}, kept {skipped} in place.',
+      mergeProjectError: 'Could not merge the projects',
       pageLine: 'Page {page} of {pages} · {count} {count|memory|memories}',
       pageLineOpen: 'Page {page}',
       pagePrev: 'Previous',
@@ -2691,6 +2703,18 @@ window.__ModuleLoader__.load({
       batchSkip_session_exists: '会话还在',
       batchSkip_not_session: '不是会话记忆',
       batchSkip_not_project: '不是项目记忆',
+      batchSkip_same_project: '已经在这个项目里',
+      batchMoveOtherProject: '移到其他项目…',
+      batchMoveTitleOtherProject: '把 {count} 条记忆移到另一个项目？',
+      batchMoveBodyProject: '内容不变，这些记忆会变成所选项目的项目记忆；其他应用写入的会跳过。',
+      mergeProjectOpen: '合并到其他项目…',
+      mergeProjectTitle: '把「{name}」合并到另一个项目？',
+      mergeProjectPick: '合并到',
+      mergeProjectBody: '适用于文件夹改名或移动过的项目，或者同一个项目被记成了两个。它的项目记忆，以及已结束或已归档会话的记忆，会移到你选的项目；仍在进行的会话和其他应用写入的记忆留在原处。',
+      mergeProjectAfter: '之后两者算同一个项目：在任一文件夹里召回都会读到两边的记忆，旧条目清空后会从列表消失。合并不能一键撤销，但仍可以把记忆逐条移回去。',
+      mergeProjectConfirm: '合并',
+      mergeProjectDone: '已合并到「{name}」：移动 {done} 条，{skipped} 条留在原处。',
+      mergeProjectError: '合并项目失败',
       pageLine: '第 {page} / {pages} 页 · 共 {count} 条',
       pageLineOpen: '第 {page} 页',
       pagePrev: '上一页',
@@ -3798,16 +3822,27 @@ window.__ModuleLoader__.load({
       return rows
     }
 
-    /** A project partition's name on the memory page (DSH's default workspace by its role, not its folder). */
+    /**
+     * A project partition's name on the memory page (DSH's default workspace
+     * by its role, not its folder). Two projects with the same name carry a
+     * short tag from their id (lib/gui-routes.js readTree): "app · 3f2a".
+     */
     function projectName(t, project) {
       if (project?.dshDefault) return t('dshDefaultWorkspace')
-      return project?.name || shortId(project?.id)
+      const name = project?.name || shortId(project?.id)
+      return project?.tag && project?.name ? `${name} · ${project.tag}` : name
+    }
+
+    /** The library tree's project holding `id`: its own id or one of its merged/alias ids. Pure. */
+    function findProject(tree, id) {
+      if (!id) return undefined
+      return (Array.isArray(tree?.projects) ? tree.projects : []).find((item) => item.id === id || (Array.isArray(item.aliases) && item.aliases.includes(id)))
     }
 
     // The partition chip of one memory on the memory page.
     function scopeLabel(t, memory, tree) {
       if (memory?.scope === 'project') {
-        const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
+        const project = findProject(tree, memory.projectId)
         return template(t('scopeProject'), { name: project ? projectName(t, project) : shortId(memory.projectId) })
       }
       if (memory?.scope === 'session') return template(t('scopeSession'), { id: memory.sessionTitle || shortId(memory.sessionId) })
@@ -10022,11 +10057,13 @@ window.__ModuleLoader__.load({
      */
     function batchOptions(rows) {
       const list = Array.isArray(rows) ? rows : []
-      if (list.length === 0) return { delete: false, pickProject: false, ownProject: false, global: false }
+      if (list.length === 0) return { delete: false, pickProject: false, fromProjects: false, ownProject: false, global: false }
       const allMissing = list.every((row) => row.sessionState === 'missing')
       const anyArchived = list.some((row) => row.sessionState === 'archived')
       const allLive = list.every((row) => row.scope === 'session' && !row.sessionState && row.projectId)
-      return { delete: true, pickProject: allMissing, global: allMissing, ownProject: !anyArchived && !allMissing && allLive }
+      // Project memories may move to another project (or to global, from the drawer).
+      const allProject = list.every((row) => row.scope === 'project' && row.projectId)
+      return { delete: true, pickProject: allMissing || allProject, fromProjects: allProject, global: allMissing, ownProject: !anyArchived && !allMissing && allLive }
     }
 
     /** A chosen row as the dialogs and the bar keep it: just what they show. Pure. */
@@ -10070,12 +10107,12 @@ window.__ModuleLoader__.load({
     /** The partition chip of a library row: global, a project, or "project › session title". Pure. */
     function memoryScopeTag(t, memory, tree) {
       if (memory?.scope === 'session') {
-        const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
+        const project = findProject(tree, memory.projectId)
         const name = sessionName(t, tree, memory.sessionId, memory.sessionTitle)
         return project ? `${projectName(t, project)} › ${name}` : memory.sessionTitle ? template(t('scopeSession'), { id: name }) : name
       }
       if (memory?.scope === 'project') {
-        const project = (tree?.projects ?? []).find((item) => item.id === memory.projectId)
+        const project = findProject(tree, memory.projectId)
         return project ? projectName(t, project) : shortId(memory.projectId)
       }
       return t('scopeGlobal')
@@ -10394,7 +10431,7 @@ window.__ModuleLoader__.load({
 
     /** "Project › Session title" (or "Global › …") of the session picked in the navigation. Pure. */
     function sessionCrumb(t, tree, project, sessionId) {
-      const owner = (Array.isArray(tree?.projects) ? tree.projects : []).find((item) => item.id === project)
+      const owner = findProject(tree, project)
       return `${owner ? projectName(t, owner) : t('scopeGlobal')} › ${sessionName(t, tree, sessionId)}`
     }
 
@@ -10618,7 +10655,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'mem0-actionbar', role: 'toolbar' },
         h('b', null, template(t('selectedCount'), { count: rows.length })),
-        options.pickProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('project') }, t('batchMoveProject')) : null,
+        options.pickProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('project') }, t(options.fromProjects ? 'batchMoveOtherProject' : 'batchMoveProject')) : null,
         options.ownProject ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('own') }, t('batchMoveOwn')) : null,
         options.global ? h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => actions.askBatch('global') }, t('batchMoveGlobal')) : null,
         h('button', { type: 'button', className: 'mem0-icon-btn mem0-danger', disabled: !options.delete, onClick: () => actions.askBatch('delete') }, t('batchDelete')),
@@ -10646,7 +10683,10 @@ window.__ModuleLoader__.load({
       const projects = Array.isArray(tree?.projects) ? tree.projects : []
       const groups = batchGroups(rows)
       const preview = rows.slice(0, 5)
-      const title = nothing ? t('batchDeleteTitleNone') : del ? template(t('batchDeleteTitle'), { count: count - foreign }) : template(t(dialog.kind === 'project' ? 'batchMoveTitleProject' : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
+      // Project memories moving to another project: their own project is no choice.
+      const fromProjects = rows.length > 0 && rows.every((row) => row.scope === 'project')
+      const ownProjects = fromProjects ? [...new Set(rows.map((row) => findProject(tree, row.projectId)?.id ?? row.projectId))] : []
+      const title = nothing ? t('batchDeleteTitleNone') : del ? template(t('batchDeleteTitle'), { count: count - foreign }) : template(t(dialog.kind === 'project' ? (fromProjects ? 'batchMoveTitleOtherProject' : 'batchMoveTitleProject') : dialog.kind === 'own' ? 'batchMoveTitleOwn' : 'batchMoveTitleGlobal'), { count })
       const needProject = dialog.kind === 'project' && !dialog.projectId
       return h(
         'div',
@@ -10675,13 +10715,15 @@ window.__ModuleLoader__.load({
                   'select',
                   { className: 'mem0-select', value: dialog.projectId || '', onChange: (event) => onPickProject(event.target.value) },
                   h('option', { value: '' }, t('batchMovePickNone')),
-                  projects.map((project) => h('option', { key: project.id, value: project.id }, projectName(t, project))),
+                  projects
+                    .filter((project) => !fromProjects || !ownProjects.includes(project.id))
+                    .map((project) => h('option', { key: project.id, value: project.id }, projectName(t, project))),
                 ),
               )
             : null,
           nothing ? h('p', { className: 'mem0-section-hint', role: 'status' }, t('batchDeleteNothing')) : null,
           del && !nothing && foreign > 0 ? h('p', { className: 'mem0-section-hint' }, template(t('batchDeleteForeign'), { foreign, actual: count - foreign })) : null,
-          nothing ? null : del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t('batchMoveBody')),
+          nothing ? null : del ? h('p', { className: 'mem0-section-hint' }, t('batchIrreversible')) : h('p', { className: 'mem0-section-hint' }, t(fromProjects && dialog.kind === 'project' ? 'batchMoveBodyProject' : 'batchMoveBody')),
           del && !nothing && archived ? h('p', { className: 'mem0-warn-text', role: 'alert' }, t('batchArchivedWarn')) : null,
           h(
             'div',
@@ -10692,6 +10734,52 @@ window.__ModuleLoader__.load({
               { type: 'button', className: nothing ? 'mem0-secondary' : del ? 'mem0-danger-btn' : 'mem0-primary', onClick: onConfirm, disabled: needProject || nothing, autoFocus: !needProject && !nothing },
               nothing ? t('batchDelete') : template(t(del ? 'batchDeleteConfirm' : 'batchMoveConfirm'), { count: del ? count - foreign : count }),
             ),
+          ),
+        ),
+      )
+    }
+
+    /**
+     * The confirmation of "merge into another project" (lib/gui-routes.js
+     * mergeProjects): the project it goes into, what moves and what stays.
+     */
+    function MergeProjectDialog({ t, dialog, tree, onCancel, onConfirm, onPick }) {
+      useEffect(() => {
+        if (!dialog || typeof document === 'undefined') return undefined
+        const onKey = (event) => {
+          if (event.key === 'Escape') onCancel()
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }, [dialog])
+      if (!dialog) return null
+      const from = findProject(tree, dialog.from)
+      const choices = (Array.isArray(tree?.projects) ? tree.projects : []).filter((item) => item.id !== (from?.id ?? dialog.from))
+      return h(
+        'div',
+        { className: 'mem0-modal-bg', onClick: (event) => { if (event.target === event.currentTarget) onCancel() } },
+        h(
+          'div',
+          { className: 'mem0-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'mem0-merge-title' },
+          h('h3', { id: 'mem0-merge-title' }, template(t('mergeProjectTitle'), { name: from ? projectName(t, from) : shortId(dialog.from) })),
+          h(
+            'label',
+            { className: 'mem0-field-row' },
+            h('span', null, t('mergeProjectPick')),
+            h(
+              'select',
+              { className: 'mem0-select', value: dialog.into || '', onChange: (event) => onPick(event.target.value) },
+              h('option', { value: '' }, t('batchMovePickNone')),
+              choices.map((item) => h('option', { key: item.id, value: item.id }, projectName(t, item))),
+            ),
+          ),
+          h('p', { className: 'mem0-section-hint' }, t('mergeProjectBody')),
+          h('p', { className: 'mem0-section-hint' }, t('mergeProjectAfter')),
+          h(
+            'div',
+            { className: 'mem0-modal-actions' },
+            h('button', { type: 'button', className: 'mem0-secondary', onClick: onCancel }, t('deleteCancel')),
+            h('button', { type: 'button', className: 'mem0-primary', onClick: onConfirm, disabled: !dialog.into || dialog.pending === true }, t('mergeProjectConfirm')),
           ),
         ),
       )
@@ -10816,6 +10904,15 @@ window.__ModuleLoader__.load({
               { className: 'mem0-banner-line mem0-crumb', role: 'navigation' },
               h('span', null, sessionCrumb(t, tree, project, sessions)),
               h('button', { type: 'button', className: 'mem0-link', onClick: () => actions.pickNav(filter, project, true) }, t('crumbBack')),
+            )
+          : null,
+        // One project picked: the way to merge it into another (a renamed or moved folder).
+        batchable && filter === 'project' && project && !sessions && typeof actions.askMerge === 'function' && (Array.isArray(tree?.projects) ? tree.projects.length : 0) > 1
+          ? h(
+              'div',
+              { className: 'mem0-banner-line mem0-crumb', role: 'group' },
+              h('span', null, projectName(t, findProject(tree, project) ?? { id: project })),
+              h('button', { type: 'button', className: 'mem0-link', onClick: () => actions.askMerge(project) }, t('mergeProjectOpen')),
             )
           : null,
         picking && view.items.length > 0
@@ -12508,6 +12605,7 @@ window.__ModuleLoader__.load({
       const [selecting, setSelecting] = useState(false)
       const [selected, setSelected] = useState({})
       const [batchDialog, setBatchDialog] = useState(null)
+      const [mergeDialog, setMergeDialog] = useState(null)
       // The open details drawer: { id, phase, data, message }.
       const [drawer, setDrawer] = useState(null)
       // The drawer as last drawn, for callbacks that finish later (is the same memory still open?).
@@ -12895,7 +12993,9 @@ window.__ModuleLoader__.load({
         const rows = Object.values(selected)
         if (rows.length === 0) return
         const own = [...new Set(rows.map((row) => row.projectId).filter(Boolean))]
-        setBatchDialog({ kind, rows, projectId: kind === 'project' && own.length === 1 ? own[0] : '' })
+        // Project memories go to another project: nothing is picked for them.
+        const fromProjects = rows.every((row) => row.scope === 'project')
+        setBatchDialog({ kind, rows, projectId: kind === 'project' && own.length === 1 && !fromProjects ? own[0] : '' })
       }
       const runBatch = async () => {
         const dialog = batchDialog
@@ -12917,8 +13017,32 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const runMerge = async () => {
+        const dialog = mergeDialog
+        if (!dialog?.into) return
+        setMergeDialog({ ...dialog, pending: true })
+        try {
+          const out = await fetchJson(MEMORIES_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'merge-project', from: dialog.from, into: dialog.into }) })
+          if (!out?.ok) throw new Error(out?.error || t('mergeProjectError'))
+          setMergeDialog(null)
+          const tree = await loadTree()
+          const target = findProject(tree, out.into) ?? findProject(memoryTree, out.into)
+          setLibraryFilter('project')
+          setLibraryProject(target?.id ?? out.into)
+          setLibrarySessions(false)
+          setLibraryPage(1)
+          void loadMemories(libraryRequest({ page: 1, key: libraryKey('project', target?.id ?? out.into, tree, false) }))
+          setLibraryNotice({ error: false, text: template(t('mergeProjectDone'), { name: target ? projectName(t, target) : shortId(out.into), done: out.moved?.length ?? 0, skipped: out.skipped?.length ?? 0 }) })
+          void refreshStatus({ translate: false })
+        } catch (error) {
+          setMergeDialog(null)
+          setLibraryNotice({ error: true, text: `${t('mergeProjectError')}: ${error.message}` })
+        }
+      }
+
       const libraryActions = {
         setQuery,
+        askMerge: (from) => setMergeDialog({ from, into: '' }),
         searchNow: () => {
           clearTimeout(searchTimer.current)
           setLibraryPage(1)
@@ -14008,6 +14132,7 @@ window.__ModuleLoader__.load({
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
         h(DeleteDialog, { t, dialog: deleteDialog, onCancel: () => answerDelete(false), onConfirm: () => answerDelete(true) }),
         h(BatchDialog, { t, dialog: batchDialog, tree: memoryTree, onCancel: () => setBatchDialog(null), onConfirm: () => void runBatch(), onPickProject: (projectId) => setBatchDialog((current) => (current ? { ...current, projectId } : current)) }),
+        h(MergeProjectDialog, { t, dialog: mergeDialog, tree: memoryTree, onCancel: () => setMergeDialog(null), onConfirm: () => void runMerge(), onPick: (into) => setMergeDialog((current) => (current ? { ...current, into } : current)) }),
         h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed({ pending: reembedDialog.pending === true }), onClose: closeReembed }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
         h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
@@ -14062,6 +14187,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
   },
 })

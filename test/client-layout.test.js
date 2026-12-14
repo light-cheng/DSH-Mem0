@@ -741,13 +741,14 @@ test('library card: the "sessions not found" line shows only when known, can be 
 
 test('batch: what a selection allows follows the sessions\' state', () => {
   const row = (extra) => ({ id: 'x', scope: 'session', sessionId: 's', projectId: 'p', sessionState: '', ...extra })
-  assert.deepEqual(plain(client.batchOptions([])), { delete: false, pickProject: false, ownProject: false, global: false })
-  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'missing' }), row({ sessionState: 'missing', projectId: null })])), { delete: true, pickProject: true, ownProject: false, global: true })
-  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'archived' })])), { delete: true, pickProject: false, ownProject: false, global: false }, 'archived: delete only')
-  assert.deepEqual(plain(client.batchOptions([row(), row({ sessionId: 't' })])), { delete: true, pickProject: false, ownProject: true, global: false })
+  assert.deepEqual(plain(client.batchOptions([])), { delete: false, pickProject: false, fromProjects: false, ownProject: false, global: false })
+  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'missing' }), row({ sessionState: 'missing', projectId: null })])), { delete: true, pickProject: true, fromProjects: false, ownProject: false, global: true })
+  assert.deepEqual(plain(client.batchOptions([row({ sessionState: 'archived' })])), { delete: true, pickProject: false, fromProjects: false, ownProject: false, global: false }, 'archived: delete only')
+  assert.deepEqual(plain(client.batchOptions([row(), row({ sessionId: 't' })])), { delete: true, pickProject: false, fromProjects: false, ownProject: true, global: false })
   assert.equal(client.batchOptions([row(), row({ projectId: null })]).ownProject, false, 'one without a project: no move back')
   assert.equal(client.batchOptions([row(), row({ sessionState: 'missing' })]).pickProject, false, 'mixed: delete only')
   assert.equal(client.batchOptions([{ id: 'g', scope: 'global' }]).ownProject, false)
+  assert.deepEqual(plain(client.batchOptions([{ id: 'm', scope: 'project', projectId: 'p' }])), { delete: true, pickProject: true, fromProjects: true, ownProject: false, global: false }, 'project memories: move to another project')
 })
 
 test('batch: rows group by session, others share one group', () => {
