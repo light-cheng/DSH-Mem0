@@ -37,16 +37,16 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 
 - **Type model** (Settings), default **Auto**: a decision model if one is found (DSH-Slate's custom decision endpoint, a Magpie decision model listed by a local gateway, or a model DSH has registered), then Mem0's extraction model, then DSH's current model, then keyword rules that file only unmistakable cases. You can also pick a model (a **Decision models** group comes first, with a "Magpie decision model (type a name)" entry), or set a custom OpenAI-compatible endpoint. A model you chose that cannot be used stops classification instead of sending memory text to a model you did not choose.
 - **Every new memory gets a type.** Extraction must give one of the five kinds or `none`. New kind **Fact / finding** for durable findings, conclusions and current-state notes. `mem0_add` takes the same kinds.
-- **Backfill you can undo.** **Classify now** and **Classify during the check** file memories with no type, in batches of 20, with progress and cancel; a store copy (`.bak-kind-*`, newest 3 kept) comes first, and **Undo this run** puts back every row not changed since. **Re-check "None"…** asks again only about memories a model filed as none. Runs are scoped to the configured user id.
-- **Set a type by hand** in the memory details; it is marked *Set by you* and is never overwritten by a run, the check or a merge. The library filter tells *Uncategorized* (never classified) from *None* (judged none).
+- **Backfill you can undo.** **Classify now** and **Classify during the check** file memories with no type, in batches of 20, with progress and cancel; a store copy (`.bak-kind-*`, newest 3 kept) comes first, and **Undo this run** puts back every row not changed since. **Re-classify "None"** asks again only about memories a model filed as none. Runs are scoped to the configured user id.
+- **Set a type by hand** in the memory details; it is marked *Manual* and is never overwritten by a run, the check or a merge. The library filter tells *Uncategorized* (never classified) from *None* (judged none).
 - **Keys stay with their address.** The type-model key is saved together with the address shown and is sent only there, never across a redirect; keys are taken out of error messages and logs by value.
 - Dates on the settings page follow the plugin's language, not the system's.
 
-**Custom memory categories, clustering suggestions & Stage-2 LLM review (#110, #111)**
+**Custom memory categories, clustering suggestions & Stage-2 LLM review (#110, #111, #112)**
 
-- **Custom memory categories.** Create, rename, and delete custom categories with a 30-day undoable delete window. There is no hard cap (a non-blocking reminder appears above 12 categories). Custom categories sync dynamically across the memory library filter and the manual type dropdown in memory details, and their display names are injected into the extraction prompt while keeping the upstream Mem0 system prompt byte-for-byte unchanged.
-- **Vector clustering + Chat LLM category suggestions.** Clusters uncategorized memories (`none` and low-confidence `uncertain` candidates) and uses a Chat LLM to propose new categories — including automatic background suggestions during hygiene checks — with **Create & assign**, **Rename first…**, **No**, **Don't suggest again**, and `same_as` handling.
-- **Stage-2 Chat LLM review for remaining uncategorized memories.** Clearly shows the `uncertain` count and provides a one-click, undoable Stage-2 precision review for remaining uncategorized memories.
+- **Custom memory categories.** Displayed as compact dashed chips inline alongside the 5 built-in types (click a chip to expand rename/delete), with a 30-day undoable delete window and no hard cap (a non-blocking reminder appears above 12 categories). Custom categories sync dynamically across the memory library filter and the manual type dropdown in memory details, and their display names are injected into the extraction prompt while keeping the upstream Mem0 system prompt byte-for-byte unchanged.
+- **Vector clustering + Chat LLM category suggestions.** **Check for new categories** clusters uncategorized memories (`none` and low-confidence `uncertain` candidates) and uses a Chat LLM to propose genuinely new categories only (skipping items already covered by existing categories instead of showing an assign-to-existing card) — including automatic background suggestions during hygiene checks — with **Create & assign**, **Rename first…**, **No**, and **Don't suggest again**.
+- **Stage-2 Chat LLM review for remaining uncategorized memories.** Clearly shows the `uncertain` count and provides a one-click, undoable **Review with chat model** precision pass for remaining uncategorized memories, with adaptive halving batch retries on `MAX_TOKENS` truncation and an `8192`-token single-item floor.
 - **Recycle bin badge sync.** Fixed the top-right "N recoverable" badge count in the hygiene recycle bin not syncing after restoring an entry.
 
 **Cloud embedding setup: hints, clearer errors, save and migrate (#104)**
@@ -75,7 +75,7 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 
 #### Included PRs
 
-#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync
+#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync · #112 compact dashed custom category chips & copy polish, adaptive `MAX_TOKENS` batch splitting with `8192` single-item floor, and new-categories-only suggestions
 
 ### v0.6.1 — 2026-12-12
 
@@ -623,16 +623,16 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 - **分类模型**（设置），默认「自动」：先找决策模型（DSH-Slate 的自定义决策端点、本机网关列出的 Magpie 决策模型、DSH 登记的模型），再用 Mem0 的抽取模型，再用 DSH 当前模型，最后用只认明确情况的关键词规则。也可以自己选模型（最上面是「决策模型」一组，含「Magpie 决策模型（手动输入名称）」），或填自定义 OpenAI 兼容端点。自己选的模型用不了时，分类会停下，不会把记忆正文发给你没选的模型。
 - **每条新记忆都有类型。** 抽取必须给出五种类型之一或 `none`。新增类型「事实 / 结论」，用于长期有效的发现、结论和现状说明。`mem0_add` 支持同样的类型。
-- **可撤销的补分类。** 「立即补分类」和「巡检时顺便补分类」只处理没有类型的记忆，每批 20 条，有进度、可取消；开始前先复制记忆库（`.bak-kind-*`，保留最新 3 份），「撤销这次运行」会恢复之后没再改过的每一行。「重判「无」…」只重新判断被模型判为「无」的记忆。运行按配置的 user id 区分。
-- **手动设类型。** 在记忆详情里设的类型标为「你设的」，补分类、巡检和合并都不会覆盖。记忆库筛选区分「未分类」（从没分过）和「无」（判为无）。
+- **可撤销的补分类。** 「立即补分类」和「巡检时顺便补分类」只处理没有类型的记忆，每批 20 条，有进度、可取消；开始前先复制记忆库（`.bak-kind-*`，保留最新 3 份），「撤销这次运行」会恢复之后没再改过的每一行。「重新分类「无类型」」只重新判断被模型判为「无」的记忆。运行按配置的 user id 区分。
+- **手动设类型。** 在记忆详情里设的类型标为「手动」，补分类、巡检和合并都不会覆盖。记忆库筛选区分「未分类」（从没分过）和「无」（判为无）。
 - **key 跟着地址走。** 分类模型的 key 和显示的地址一起保存，只发往那个地址，不跟随重定向；错误信息和日志里按值去掉 key。
 - 设置页上的日期跟随插件界面语言，不再跟随系统。
 
-**自定义记忆类别、聚类新分类建议与二阶段复核（#110、#111）**
+**自定义记忆类别、聚类新分类建议与二阶段复核（#110、#111、#112）**
 
-- **自定义记忆类别。** 支持新建、改名以及 30 天可撤回删除自定义类别；不设硬上限，超过 12 个时仅给出非阻塞提醒。记忆库筛选与记忆详情的手动类型下拉框会动态同步自定义类别，记忆抽取 prompt 也会注入自定义显示名，同时保持上游 Mem0 系统提示词逐字节不变。
-- **向量聚类 + Chat LLM 新分类建议。** 候选池覆盖 `none` 与低置信度未归类记忆，结合向量聚类与 Chat LLM 提出新分类建议（支持巡检后台自动建议），提供「新建并归入」「先改名…」「不要」「不要再提这一类」及 `same_as` 处理。
-- **二阶段 Chat LLM 复核剩余未归类记忆。** 明确显示 `uncertain` 条数，并提供一键可撤回的二阶段精判。
+- **自定义记忆类别。** 采用紧凑虚线胶囊与内置 5 类并排一行，点选即可展开改名或删除，支持 30 天可撤回删除；不设硬上限，超过 12 个时仅给出非阻塞提醒。记忆库筛选与记忆详情的手动类型下拉框会动态同步自定义类别，记忆抽取 prompt 也会注入自定义显示名，同时保持上游 Mem0 系统提示词逐字节不变。
+- **向量聚类 + Chat LLM 新分类建议。** 「检查并推荐新分类」候选池覆盖 `none` 与低置信度未归类记忆，结合向量聚类与 Chat LLM 仅推荐全新类别（遇已有类别直接跳过，不弹出归入已有类别卡；支持巡检后台自动建议），提供「新建并归入」「先改名…」「不要」「不要再提这一类」。
+- **二阶段 Chat LLM 复核剩余未归类记忆。** 明确显示 `uncertain` 条数，并提供一键可撤回的「用对话模型复核未分类」精判；遇到 `MAX_TOKENS` 截断时自适应对半拆批重试，并为单条请求提供 `8192` token 保底。
 - **巡检回收站角标同步修复。** 修复巡检回收站恢复条目后，右上角「N 条可恢复」角标计数未同步的问题。
 
 **云端嵌入配置：地址提示、更清楚的报错、保存并迁移（#104）**
@@ -661,7 +661,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 #### 包含的 PR
 
-#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN · #110 自定义记忆类别、向量聚类新分类建议与二阶段 LLM 复核后端 · #111 自定义记忆类别界面、二阶段 LLM 复核、新分类建议与巡检回收站角标同步
+#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN · #110 自定义记忆类别、向量聚类新分类建议与二阶段 LLM 复核后端 · #111 自定义记忆类别界面、二阶段 LLM 复核、新分类建议与巡检回收站角标同步 · #112 紧凑虚线自定义类别胶囊与文案统一、`MAX_TOKENS` 截断自适应对半拆批重试与单条 `8192` 保底、以及仅推荐全新类别
 
 ### v0.6.1 — 2026-12-12
 
