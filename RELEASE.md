@@ -19,7 +19,7 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
-### v0.6.2 — 2026-12-13
+### v0.6.2 — 2026-12-14
 
 A patch release focused on memory types, custom categories, and cloud embedding setup. Memories now get a type (decision, preference, problem, lesson, fact / finding, custom categories, or none) from a type model you can choose, older memories are filed by an undoable backfill with optional Stage-2 Chat LLM review and clustering-based category suggestions, and you can set a type by hand. The setup wizard explains why a cloud embedding test failed and what to change, can save a new embedding model and re-embed in one step, and can hand the cloud setup to a DSH conversation that leaves a draft for you to save. Stored keys are held tighter to the address they were saved for.
 
@@ -68,11 +68,6 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 - Two 404s no longer suggest adding `/v1`; the address changes only when the retry reached the endpoint; Qdrant counts as running only when Qdrant itself answers.
 - Windows: a settings file lock that is still being deleted is waited for instead of failing with EPERM.
 
-#### Known limitations
-
-- **Memory types need the local store.** The self-hosted server has no types.
-- **Auto never uses a typed Magpie decision model name**; a typed name is used only when picked by hand.
-
 **Category maintenance reliability (#113)**
 
 - Automatic category naming follows the model patrol switch. Manual naming and backfill keep their own controls.
@@ -80,9 +75,14 @@ No breaking changes. The SQLite schema stays on version 2: the new column and ta
 - A backfill checks the current category registry before writing a model answer, so an in-flight result cannot reassign a deleted category.
 - An HTTP 400 rejecting `max_tokens` is reported as a configuration error after one request. Model responses that actually hit their output limit still trigger adaptive batch splitting.
 
+#### Known limitations
+
+- **Memory types need the local store.** The self-hosted server has no types.
+- **Auto never uses a typed Magpie decision model name**; a typed name is used only when picked by hand.
+
 #### Included PRs
 
-#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync · #112 compact dashed custom category chips & copy polish, adaptive `MAX_TOKENS` batch splitting with `8192` single-item floor, and new-categories-only suggestions
+#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync · #112 compact dashed custom category chips & copy polish, adaptive `MAX_TOKENS` batch splitting with `8192` single-item floor, and new-categories-only suggestions · #113 category maintenance reliability: patrol-gated auto naming, transactional delete scope & 30-day undo retention, live registry check on backfill, and fail-fast HTTP 400 `max_tokens` handling
 
 ### v0.6.1 — 2026-12-12
 
@@ -612,7 +612,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
 
-### v0.6.2 — 2026-12-13
+### v0.6.2 — 2026-12-14
 
 小版本更新，重点是记忆类型、自定义类别与云端嵌入配置。记忆现在会被归类（决策、偏好、问题、经验、事实 / 结论、自定义类别，或「无」），分类用的模型可以自己选；旧记忆由可撤销的补分类补上类型，并支持二阶段 Chat LLM 复核与聚类新分类建议，也可以手动设类型。配置向导会说明云端嵌入测试为什么失败、该改哪里，能一步完成「保存新嵌入模型并重算向量」，还能把云端配置交给 DSH 会话处理，会话只留下草稿，由你来保存。已保存的 key 更严格地只发往它所属的地址。
 
@@ -661,11 +661,6 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - 两次都是 404 时不再建议加 `/v1`；只有重试真正连到端点时才改地址；只有 Qdrant 本身应答才算在运行。
 - Windows：设置文件锁正处于删除中时会等待，不再报 EPERM 失败。
 
-#### 已知限制
-
-- **记忆类型需要本地记忆库。** 自建 Server 没有类型。
-- **「自动」不会使用手动输入的 Magpie 决策模型名**；手输的名称只在手动选中时使用。
-
 **分类维护可靠性（#113）**
 
 - 自动类别命名遵守模型巡检开关，手动命名与补分类继续使用各自的控制项。
@@ -673,9 +668,14 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - 补分类在写入模型结果前复查当前类别表，提前发出的请求即使稍后返回，也无法写回已删除的类别。
 - 网关返回 HTTP 400 并拒绝 `max_tokens` 参数时，单次请求后报告配置错误。模型回答确实达到输出上限时，仍支持自适应拆批。
 
+#### 已知限制
+
+- **记忆类型需要本地记忆库。** 自建 Server 没有类型。
+- **「自动」不会使用手动输入的 Magpie 决策模型名**；手输的名称只在手动选中时使用。
+
 #### 包含的 PR
 
-#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN · #110 自定义记忆类别、向量聚类新分类建议与二阶段 LLM 复核后端 · #111 自定义记忆类别界面、二阶段 LLM 复核、新分类建议与巡检回收站角标同步 · #112 紧凑虚线自定义类别胶囊与文案统一、`MAX_TOKENS` 截断自适应对半拆批重试与单条 `8192` 保底、以及仅推荐全新类别
+#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN · #110 自定义记忆类别、向量聚类新分类建议与二阶段 LLM 复核后端 · #111 自定义记忆类别界面、二阶段 LLM 复核、新分类建议与巡检回收站角标同步 · #112 紧凑虚线自定义类别胶囊与文案统一、`MAX_TOKENS` 截断自适应对半拆批重试与单条 `8192` 保底、以及仅推荐全新类别 · #113 分类维护可靠性：自动类别命名遵守巡检开关、事务内跨用户删除校验与独立 30 天撤销保留、补分类写入前复查类别表、以及 HTTP 400 拒绝 `max_tokens` 快速报配置错误
 
 ### v0.6.1 — 2026-12-12
 
