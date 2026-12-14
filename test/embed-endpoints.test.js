@@ -81,7 +81,7 @@ test('failure kinds: key protocol by its text, auth, 404 without /v1, timeout, o
 test('advice: one line and the buttons per kind, in Chinese and English', () => {
   const protocol = embedFailureAdvice({ reason: 'http', status: 400, detail: PROTOCOL_DETAIL }, { baseUrl: `${GATEWAY}/v1`, model: 'google/models/gemini-embedding-2', locale: 'zh' })
   assert.equal(protocol.kind, 'key_protocol')
-  assert.equal(protocol.text, '网关拒绝转发嵌入请求，常见原因是这把 key 限定了协议；Magpie 请到供应商设置里把 key 协议改成「任意」。')
+  assert.equal(protocol.text, '网关拒绝转发嵌入请求，常见原因是这把 key 限定了协议；请到本机网关的供应商设置里把 key 协议改成「任意」。')
   assert.deepEqual(protocol.primary, { action: 'retest', label: '重测' })
   assert.deepEqual(protocol.secondary, { action: 'use_official', label: '改填官方地址', url: 'https://generativelanguage.googleapis.com/v1beta/openai', model: 'gemini-embedding-2' })
   const en = embedFailureAdvice({ reason: 'http', status: 400, detail: PROTOCOL_DETAIL }, { baseUrl: `${GATEWAY}/v1`, model: 'google/models/gemini-embedding-2', locale: 'en' })
