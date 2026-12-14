@@ -24,11 +24,18 @@ function tempStore(t, { now } = {}) {
   assert.ok(dir.startsWith(os.tmpdir()))
   const filePath = path.join(dir, 'memory.sqlite')
   const store = new SqliteStore({ filePath, now }).open()
+  const peers = []
+  const openPeer = () => {
+    const peer = new SqliteStore({ filePath, now }).open()
+    peers.push(peer)
+    return peer
+  }
   t.after(() => {
+    for (const peer of peers) peer.close()
     store.close()
     fs.rmSync(dir, { recursive: true, force: true })
   })
-  return { store, dir, filePath }
+  return { store, dir, openPeer }
 }
 
 function makeRuntime(store, { userId = USER_A, agentId = 'dsh', fetchImpl } = {}) {
@@ -76,7 +83,7 @@ function insertSynthetic(store, items) {
 }
 
 test('HIGH-1: scoped deletion refuses foreign and unowned references without changing any rows', async (t) => {
-  const { store, dir, filePath } = tempStore(t)
+  const { store, dir, openPeer } = tempStore(t)
   const cat = store.createKindCategory({ name: 'CrossAgent', description: 'spans multiple agents' })
   insertSynthetic(store, [
     { id: 'a1', userId: USER_A, agentId: 'dsh', kind: cat.id, kindSource: 'model' },
@@ -105,8 +112,7 @@ test('HIGH-1: scoped deletion refuses foreign and unowned references without cha
   }
 
   store.db.prepare("UPDATE memories SET user_id = ? WHERE id = 'b1'").run(USER_A)
-  const peer = new SqliteStore({ filePath }).open()
-  t.after(() => peer.close())
+  const peer = openPeer()
   const backup = store.backupSnapshot.bind(store)
   store.backupSnapshot = (options) => {
     const saved = backup(options)
@@ -505,10 +511,9 @@ test('MEDIUM-8 & LOW-11: kindCandidatePool caps at limit newest-first; kindCoreC
 
 test('category deletion survives ordinary run pruning and stale classifier writes', async (t) => {
   let clock = new Date('2026-06-01T00:00:00Z')
-  const { store, filePath } = tempStore(t, { now: () => clock })
+  const { store, openPeer } = tempStore(t, { now: () => clock })
   const runtime = makeRuntime(store)
-  const peer = new SqliteStore({ filePath, now: () => clock }).open()
-  t.after(() => peer.close())
+  const peer = openPeer()
   const cat = store.createKindCategory({ name: 'Notes', description: 'synthetic notes' })
   insertSynthetic(store, [{ id: 'tagged', kind: cat.id, kindSource: 'manual' }, { id: 'waiting' }])
   const modelStarted = Promise.withResolvers()
