@@ -19,6 +19,71 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.2 — 2026-12-14
+
+A patch release focused on memory types, custom categories, and cloud embedding setup. Memories now get a type (decision, preference, problem, lesson, fact / finding, custom categories, or none) from a type model you can choose, older memories are filed by an undoable backfill with optional Stage-2 Chat LLM review and clustering-based category suggestions, and you can set a type by hand. The setup wizard explains why a cloud embedding test failed and what to change, can save a new embedding model and re-embed in one step, and can hand the cloud setup to a DSH conversation that leaves a draft for you to save. Stored keys are held tighter to the address they were saved for.
+
+No breaking changes. The SQLite schema stays on version 2: the new column and tables are additive, and 0.6.1 can still open the file.
+
+#### Upgrading from 0.6.1
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Local OSS store:** on first open it adds a `kind_source` column to `memories` and five additive tables (`kind_backfill_runs`, `kind_backfill_log`, `kind_backfill_reverts`, `kind_categories`, `kind_suggestions`). Memories, partitions and settings stay as they are.
+3. **Older memories get a type over time.** **Classify during the check** is on by default: real memory checks (never a preview) file memories that have no type. **Maintenance › Memory types › Classify now** does it at once. Each run copies the store first and can be undone; only the type changes, never the text, vector, id or time.
+
+#### What changes for you
+
+**Memory types: type model, required kind, undoable backfill (#106)**
+
+- **Type model** (Settings), default **Auto**: a decision model if one is found (DSH-Slate's custom decision endpoint, a Magpie decision model listed by a local gateway, or a model DSH has registered), then Mem0's extraction model, then DSH's current model, then keyword rules that file only unmistakable cases. You can also pick a model (a **Decision models** group comes first, with a "Magpie decision model (type a name)" entry), or set a custom OpenAI-compatible endpoint. A model you chose that cannot be used stops classification instead of sending memory text to a model you did not choose.
+- **Every new memory gets a type.** Extraction must give one of the five kinds or `none`. New kind **Fact / finding** for durable findings, conclusions and current-state notes. `mem0_add` takes the same kinds.
+- **Backfill you can undo.** **Classify now** and **Classify during the check** file memories with no type, in batches of 20, with progress and cancel; a store copy (`.bak-kind-*`, newest 3 kept) comes first, and **Undo this run** puts back every row not changed since. **Re-classify "None"** asks again only about memories a model filed as none. Runs are scoped to the configured user id.
+- **Set a type by hand** in the memory details; it is marked *Manual* and is never overwritten by a run, the check or a merge. The library filter tells *Uncategorized* (never classified) from *None* (judged none).
+- **Keys stay with their address.** The type-model key is saved together with the address shown and is sent only there, never across a redirect; keys are taken out of error messages and logs by value.
+- Dates on the settings page follow the plugin's language, not the system's.
+
+**Custom memory categories, clustering suggestions & Stage-2 LLM review (#110, #111, #112)**
+
+- **Custom memory categories.** Displayed as compact dashed chips inline alongside the 5 built-in types (click a chip to expand rename/delete), with a 30-day undoable delete window and no hard cap (a non-blocking reminder appears above 12 categories). Custom categories sync dynamically across the memory library filter and the manual type dropdown in memory details, and their display names are injected into the extraction prompt while keeping the upstream Mem0 system prompt byte-for-byte unchanged.
+- **Vector clustering + Chat LLM category suggestions.** **Check for new categories** clusters uncategorized memories (`none` and low-confidence `uncertain` candidates) and uses a Chat LLM to propose genuinely new categories only (skipping items already covered by existing categories instead of showing an assign-to-existing card) — including automatic background suggestions during hygiene checks — with **Create & assign**, **Rename first…**, **No**, and **Don't suggest again**.
+- **Stage-2 Chat LLM review for remaining uncategorized memories.** Clearly shows the `uncertain` count and provides a one-click, undoable **Review with chat model** precision pass for remaining uncategorized memories, with adaptive halving batch retries on `MAX_TOKENS` truncation and an `8192`-token single-item floor.
+- **Recycle bin badge sync.** Fixed the top-right "N recoverable" badge count in the hygiene recycle bin not syncing after restoring an entry.
+
+**Cloud embedding setup: hints, clearer errors, save and migrate (#104)**
+
+- The address box says to stop at `/v1`, and a pasted `…/embeddings` is cut back. A test that gets 404 retries once with `/v1` and fills it in when that works.
+- A failed test shows one line for what went wrong (missing `/v1`, key refused, gateway key limited to another protocol, timeout, other) and one button; for a gateway 400 it offers **Use the official address**. Presets for OpenAI, Google AI Studio (`gemini-embedding-2`, `gemini-embedding-001`), SiliconFlow and DashScope.
+- When only the embedding model changed, **Save and migrate N memories** goes to step 4: old → new model with dims, self-test, then save, back up and re-embed with progress. The Qdrant step now says *import* and moves under **Maintenance › Local setup and migration** after an import.
+- Choosing **Other** under *Suggested service* no longer snaps back to a preset.
+
+**Let DSH set up or troubleshoot cloud embedding (#105)**
+
+- On the **Cloud API** tab, **Let DSH set it up** and, on every failed test, **Let DSH find out why** open a DSH conversation carrying the address, the model and the last error (never the key). It asks up to four short questions, tests with the new `mem0_test_embedder` tool (nothing saved), and leaves a **draft**. Back on the settings page the wizard loads and tests the draft; nothing changes until you press **Save and migrate**.
+- `mem0_apply_setup` no longer clears the saved credential name when the embedder changes on the same service.
+
+**Credential scope, endpoint probing and wizard state (#107, #109)**
+
+- An embedding test reads a saved key only for its own credential name at the same scheme, host and port (matched via `URL.origin` with IDN normalization in the wizard); cloud embedding assistant test targets are limited to the saved service, an official preset, a recognised local service, or a loopback address confirmed on the page. Prompts and prompt error summaries keep only the address's origin and standard path, with IPv6 URL paths and credentials redacted.
+- A DSH draft is kept apart from a re-embed that is waiting for confirmation; loading a draft clears a key typed in the page.
+- Two 404s no longer suggest adding `/v1`; the address changes only when the retry reached the endpoint; Qdrant counts as running only when Qdrant itself answers.
+- Windows: a settings file lock that is still being deleted is waited for instead of failing with EPERM.
+
+**Category maintenance reliability (#113)**
+
+- Automatic category naming follows the model patrol switch. Manual naming and backfill keep their own controls.
+- Category deletion checks references inside the write transaction and refuses to delete a category used outside the current user’s scope. The maintenance history keeps category deletions available to undo for 30 days, independently of ordinary classification run history.
+- A backfill checks the current category registry before writing a model answer, so an in-flight result cannot reassign a deleted category.
+- An HTTP 400 rejecting `max_tokens` is reported as a configuration error after one request. Model responses that actually hit their output limit still trigger adaptive batch splitting.
+
+#### Known limitations
+
+- **Memory types need the local store.** The self-hosted server has no types.
+- **Auto never uses a typed Magpie decision model name**; a typed name is used only when picked by hand.
+
+#### Included PRs
+
+#104 embedding endpoint hints, failure classes, `/v1` retry and save-and-migrate · #105 Let DSH set up and troubleshoot cloud embedding, `mem0_test_embedder` · #106 type model, required kind, `fact`, undoable backfill and re-check, manual types · #107 credential scope, endpoint probing and wizard-state fixes for #104/#105, Windows lock EPERM · #109 loopback-only page origin for assistant test targets, IPv6 URL path/credential redaction in prompt errors, and `URL.origin`/IDN alignment for wizard key reuse · #110 custom memory categories, vector clustering suggestions, and Stage-2 LLM review backend · #111 custom memory categories UI, Stage-2 LLM review, category suggestions, and hygiene recycle bin count sync · #112 compact dashed custom category chips & copy polish, adaptive `MAX_TOKENS` batch splitting with `8192` single-item floor, and new-categories-only suggestions · #113 category maintenance reliability: patrol-gated auto naming, transactional delete scope & 30-day undo retention, live registry check on backfill, and fail-fast HTTP 400 `max_tokens` handling
+
 ### v0.6.1 — 2026-12-12
 
 A patch release focused on data safety, recall reliability, security hardening, and cross-plugin forward compatibility. Memories removed or merged by hygiene checks are now kept in a 30-day local recycle bin with one-click restore on the Maintenance tab, stored server keys are no longer sent to unfamiliar probe addresses, very long memories no longer stall system-prompt assembly, SQLite FTS5 deletions use a fast rowid map, `backend: auto` keeps existing local OSS setups local when `MEM0_API_KEY` is only in the environment, and the shared `family.js` contract keeps linking with newer compatible Strata and Slate versions.
@@ -546,6 +611,71 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.2 — 2026-12-14
+
+小版本更新，重点是记忆类型、自定义类别与云端嵌入配置。记忆现在会被归类（决策、偏好、问题、经验、事实 / 结论、自定义类别，或「无」），分类用的模型可以自己选；旧记忆由可撤销的补分类补上类型，并支持二阶段 Chat LLM 复核与聚类新分类建议，也可以手动设类型。配置向导会说明云端嵌入测试为什么失败、该改哪里，能一步完成「保存新嵌入模型并重算向量」，还能把云端配置交给 DSH 会话处理，会话只留下草稿，由你来保存。已保存的 key 更严格地只发往它所属的地址。
+
+无破坏性变更。SQLite schema 仍是版本 2：新增的列和表都是追加的，0.6.1 仍能打开这个文件。
+
+#### 从 0.6.1 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **本地 OSS 记忆库：** 首次打开时给 `memories` 加一列 `kind_source`，并新建五张追加表（`kind_backfill_runs`、`kind_backfill_log`、`kind_backfill_reverts`、`kind_categories`、`kind_suggestions`）。记忆、分区和设置都不变。
+3. **旧记忆会陆续补上类型。** 「巡检时顺便补分类」默认打开：正式巡检（预览不算）会给没有类型的记忆补上类型；「维护 › 记忆类型 › 立即补分类」可以马上做。每次运行前先复制一份记忆库，可以撤销；只改类型，不改正文、向量、id 和时间。
+
+#### 有什么变化
+
+**记忆类型：分类模型、必填类型、可撤销的补分类（#106）**
+
+- **分类模型**（设置），默认「自动」：先找决策模型（DSH-Slate 的自定义决策端点、本机网关列出的 Magpie 决策模型、DSH 登记的模型），再用 Mem0 的抽取模型，再用 DSH 当前模型，最后用只认明确情况的关键词规则。也可以自己选模型（最上面是「决策模型」一组，含「Magpie 决策模型（手动输入名称）」），或填自定义 OpenAI 兼容端点。自己选的模型用不了时，分类会停下，不会把记忆正文发给你没选的模型。
+- **每条新记忆都有类型。** 抽取必须给出五种类型之一或 `none`。新增类型「事实 / 结论」，用于长期有效的发现、结论和现状说明。`mem0_add` 支持同样的类型。
+- **可撤销的补分类。** 「立即补分类」和「巡检时顺便补分类」只处理没有类型的记忆，每批 20 条，有进度、可取消；开始前先复制记忆库（`.bak-kind-*`，保留最新 3 份），「撤销这次运行」会恢复之后没再改过的每一行。「重新分类「无类型」」只重新判断被模型判为「无」的记忆。运行按配置的 user id 区分。
+- **手动设类型。** 在记忆详情里设的类型标为「手动」，补分类、巡检和合并都不会覆盖。记忆库筛选区分「未分类」（从没分过）和「无」（判为无）。
+- **key 跟着地址走。** 分类模型的 key 和显示的地址一起保存，只发往那个地址，不跟随重定向；错误信息和日志里按值去掉 key。
+- 设置页上的日期跟随插件界面语言，不再跟随系统。
+
+**自定义记忆类别、聚类新分类建议与二阶段复核（#110、#111、#112）**
+
+- **自定义记忆类别。** 采用紧凑虚线胶囊与内置 5 类并排一行，点选即可展开改名或删除，支持 30 天可撤回删除；不设硬上限，超过 12 个时仅给出非阻塞提醒。记忆库筛选与记忆详情的手动类型下拉框会动态同步自定义类别，记忆抽取 prompt 也会注入自定义显示名，同时保持上游 Mem0 系统提示词逐字节不变。
+- **向量聚类 + Chat LLM 新分类建议。** 「检查并推荐新分类」候选池覆盖 `none` 与低置信度未归类记忆，结合向量聚类与 Chat LLM 仅推荐全新类别（遇已有类别直接跳过，不弹出归入已有类别卡；支持巡检后台自动建议），提供「新建并归入」「先改名…」「不要」「不要再提这一类」。
+- **二阶段 Chat LLM 复核剩余未归类记忆。** 明确显示 `uncertain` 条数，并提供一键可撤回的「用对话模型复核未分类」精判；遇到 `MAX_TOKENS` 截断时自适应对半拆批重试，并为单条请求提供 `8192` token 保底。
+- **巡检回收站角标同步修复。** 修复巡检回收站恢复条目后，右上角「N 条可恢复」角标计数未同步的问题。
+
+**云端嵌入配置：地址提示、更清楚的报错、保存并迁移（#104）**
+
+- 地址框提示「写到 /v1 为止」，粘贴的 `…/embeddings` 会被截掉。测试遇到 404 时自动带 `/v1` 重试一次，成功就填进去。
+- 测试失败时用一行说明原因（缺 `/v1`、key 被拒、网关 key 限定了其他协议、超时、其他）并给一个按钮；网关 400 时提供「改用官方地址」。内置 OpenAI、Google AI Studio（`gemini-embedding-2`、`gemini-embedding-001`）、硅基流动、DashScope 预设。
+- 只换了嵌入模型时，「保存并迁移 N 条记忆」直接跳到第 4 步：显示旧模型 → 新模型和维度，先自检，再保存、备份、重算向量并显示进度。Qdrant 一步改称「导入」，导入后收进「维护 › 本地配置与迁移」。
+- 「推荐服务」里选「其他」不会再跳回预设。
+
+**让 DSH 帮你配置或排查云端嵌入（#105）**
+
+- 「云端 API」页签上，「让 DSH 帮我配置」以及每次测试失败时出现的「让 DSH 查原因」会开一个 DSH 会话，带上地址、模型和最近一次报错（不带 key）。会话最多问四个小问题，用新工具 `mem0_test_embedder` 测试（不保存任何东西），最后留下一份**草稿**。回到设置页，向导会载入草稿并再测一次；在你点「保存并迁移」之前什么都不会变。
+- 同一服务上换嵌入模型时，`mem0_apply_setup` 不再清掉已保存的凭据名。
+
+**凭据范围、端点探测与向导安全加固（#107、#109）**
+
+- 嵌入测试只在协议、主机、端口都一致时读取该凭据名下保存的 key（前端向导沿用 key 时的域名对比对齐 `URL.origin` 与 IDN 规范化）；云端嵌入助手测试目标收紧为仅限已保存的服务、官方预设、识别到的本机服务或页面确认的本机回环地址。提示词与报错仅保留地址来源和标准路径，并补齐 IPv6 URL 路径与凭据脱敏。
+- DSH 草稿和等待确认的重算向量分开存放；载入草稿会清掉页面上手输的 key。
+- 两次都是 404 时不再建议加 `/v1`；只有重试真正连到端点时才改地址；只有 Qdrant 本身应答才算在运行。
+- Windows：设置文件锁正处于删除中时会等待，不再报 EPERM 失败。
+
+**分类维护可靠性（#113）**
+
+- 自动类别命名遵守模型巡检开关，手动命名与补分类继续使用各自的控制项。
+- 删除类别时在写事务中检查引用。类别在当前用户范围之外仍被引用时，界面会拒绝删除。维护页可从历史记录撤销 30 天内的类别删除，普通分类运行记录的上限不会缩短恢复期限。
+- 补分类在写入模型结果前复查当前类别表，提前发出的请求即使稍后返回，也无法写回已删除的类别。
+- 网关返回 HTTP 400 并拒绝 `max_tokens` 参数时，单次请求后报告配置错误。模型回答确实达到输出上限时，仍支持自适应拆批。
+
+#### 已知限制
+
+- **记忆类型需要本地记忆库。** 自建 Server 没有类型。
+- **「自动」不会使用手动输入的 Magpie 决策模型名**；手输的名称只在手动选中时使用。
+
+#### 包含的 PR
+
+#104 嵌入端点提示、失败分类、`/v1` 重试与保存并迁移 · #105 让 DSH 配置和排查云端嵌入、`mem0_test_embedder` · #106 分类模型、必填类型、`fact`、可撤销补分类与重判、手动类型 · #107 #104/#105 的凭据范围、端点探测与向导状态修复，Windows 文件锁 EPERM · #109 云端嵌入助手测试目标收紧为本机回环、提示词报错 IPv6 URL 路径与凭据脱敏、前端向导沿用 key 对齐 `URL.origin`/IDN · #110 自定义记忆类别、向量聚类新分类建议与二阶段 LLM 复核后端 · #111 自定义记忆类别界面、二阶段 LLM 复核、新分类建议与巡检回收站角标同步 · #112 紧凑虚线自定义类别胶囊与文案统一、`MAX_TOKENS` 截断自适应对半拆批重试与单条 `8192` 保底、以及仅推荐全新类别 · #113 分类维护可靠性：自动类别命名遵守巡检开关、事务内跨用户删除校验与独立 30 天撤销保留、补分类写入前复查类别表、以及 HTTP 400 拒绝 `max_tokens` 快速报配置错误
 
 ### v0.6.1 — 2026-12-12
 
