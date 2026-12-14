@@ -1343,7 +1343,7 @@ window.__ModuleLoader__.load({
       mergeProjectTitle: 'Merge "{name}" into another project?',
       mergeProjectPick: 'Merge into',
       mergeProjectBody: 'For a project whose folder was renamed or moved, or the same project listed twice. Its project memories, and the memories of its sessions that ended or were archived, move to the project you pick. Memories of sessions still running and memories written by other apps stay where they are.',
-      mergeProjectAfter: 'From then on the two count as one project: recall in either folder reads both, and the old entry leaves the list once it is empty. The merge cannot be undone in one step; you can still move memories back.',
+      mergeProjectAfter: 'From then on the two count as one project: recall in either folder reads both, and the old entry leaves the list (any memories kept in place stay listed under the target project). The merge cannot be undone in one step; you can still move memories back.',
       mergeProjectConfirm: 'Merge',
       mergeProjectDone: 'Merged into "{name}": moved {done}, kept {skipped} in place.',
       mergeProjectError: 'Could not merge the projects',
@@ -2711,7 +2711,7 @@ window.__ModuleLoader__.load({
       mergeProjectTitle: '把「{name}」合并到另一个项目？',
       mergeProjectPick: '合并到',
       mergeProjectBody: '适用于文件夹改名或移动过的项目，或者同一个项目被记成了两个。它的项目记忆，以及已结束或已归档会话的记忆，会移到你选的项目；仍在进行的会话和其他应用写入的记忆留在原处。',
-      mergeProjectAfter: '之后两者算同一个项目：在任一文件夹里召回都会读到两边的记忆，旧条目清空后会从列表消失。合并不能一键撤销，但仍可以把记忆逐条移回去。',
+      mergeProjectAfter: '之后两者算同一个项目：在任一文件夹里召回都会读到两边的记忆，旧条目会从列表消失（留在原处的记忆会归到目标项目下列出）。合并不能一键撤销，但仍可以把记忆逐条移回去。',
       mergeProjectConfirm: '合并',
       mergeProjectDone: '已合并到「{name}」：移动 {done} 条，{skipped} 条留在原处。',
       mergeProjectError: '合并项目失败',
@@ -6789,7 +6789,7 @@ window.__ModuleLoader__.load({
             model: current.embedder.model || '',
             dims: current.embedder.dims || '',
             // The output dimension sent now (dsh_mem0 / profile, or a Mem0-format oss.json's own): shown, and cleared to go native.
-            outDims: state?.profileDims ? String(state.profileDims) : current.embedder.dims ? String(current.embedder.dims) : '',
+            outDims: current.embedder.provider === 'ollama' ? '' : state?.profileDims ? String(state.profileDims) : current.embedder.dims ? String(current.embedder.dims) : '',
             apiKeyRef: current.embedder.apiKeyRef || state?.refs?.embedder || '',
             // A local server with a stored key (API key verification on).
             keyTyped: Boolean(current.embedder.apiKeyRef),
@@ -6818,7 +6818,8 @@ window.__ModuleLoader__.load({
       delete embedder.mode
       // The output dimension box: empty sends none (the model's own size, dsh_mem0.embedderDims cleared); a value is
       // sent as `dimensions` and saved. A value that is not a whole number in range goes as typed: the route refuses it.
-      const outDims = String(draft.embedder.outDims ?? '').trim()
+      // Ollama takes no `dimensions` (its box is hidden): never carry a leftover value across.
+      const outDims = embedder.provider === 'ollama' ? '' : String(draft.embedder.outDims ?? '').trim()
       delete embedder.outDims
       if (outDims) {
         embedder.dims = outDimsValue(outDims) ?? outDims
@@ -7475,7 +7476,7 @@ window.__ModuleLoader__.load({
      * (P7): none for Ollama, else the draft's or the wizard's own (`ownRef`, for a key typed now), never the one
      * the wizard held for the previous address. Pure.
      */
-    function dshDraftEmbedder(current, pending, ownRef = '') {
+    function dshDraftEmbedder(current, pending, ownRef = '', profileDims = null) {
       const local = pending.provider === 'ollama'
       return {
         ...current,
@@ -7484,6 +7485,7 @@ window.__ModuleLoader__.load({
         baseUrl: pending.baseUrl,
         model: pending.model,
         dims: '',
+        outDims: !local && profileDims ? String(profileDims) : '',
         apiKeyRef: local ? '' : pending.apiKeyRef || ownRef || '',
       }
     }
@@ -7668,8 +7670,13 @@ window.__ModuleLoader__.load({
         setDraft((current) => {
           const next = { ...current.embedder, ...patch }
           // A size chosen for one model is not carried to another (bge-m3's 1024 sent to gemini-embedding-2 would
-          // shorten its vectors): another model starts at its own size. The profile's size stays, it wins anyway.
-          if (!('outDims' in patch) && 'model' in patch && String(patch.model ?? '') !== String(current.embedder.model ?? '')) next.outDims = state?.profileDims ? String(state.profileDims) : ''
+          // shorten its vectors) and Ollama takes none (its box is hidden): clear stale dims on Ollama, or start
+          // a new model at its own size (the profile's size stays when set).
+          if (next.mode === 'local' && next.provider === 'ollama') {
+            next.outDims = ''
+          } else if (!('outDims' in patch) && 'model' in patch && String(patch.model ?? '') !== String(current.embedder.model ?? '')) {
+            next.outDims = state?.profileDims ? String(state.profileDims) : ''
+          }
           return { ...current, embedder: next }
         })
         // An edit makes it the user's draft, no longer DSH's.
@@ -7719,7 +7726,7 @@ window.__ModuleLoader__.load({
         const pending = dshDraftToLoad(data, dshDraftSeenRef.current)
         if (!pending || !draftRef.current) return false
         dshDraftSeenRef.current = pending.at
-        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending, data?.refs?.embedder ?? state?.refs?.embedder ?? '') }
+        const next = { ...draftRef.current, embedder: dshDraftEmbedder(draftRef.current.embedder, pending, data?.refs?.embedder ?? state?.refs?.embedder ?? '', data?.profileDims ?? state?.profileDims ?? null) }
         setDraft(next)
         setStep('embedder')
         const keysNow = { ...keysRef.current, embedder: '' }
@@ -8223,10 +8230,11 @@ window.__ModuleLoader__.load({
           h(TextField, { key: 'model', label: models.embedder.length > 0 ? t('wzModelTyped') : t('wzModel'), value: e.model, onChange: (value) => setEmbedder({ model: value, dims: '' }) }),
         )
         // OpenAI-compatible servers take `dimensions`; Ollama has none. Empty: the model's own size.
-        if (e.mode === 'cloud' || e.provider !== 'ollama') {
+        const showOutDims = e.mode === 'cloud' || e.provider !== 'ollama'
+        const outDimsInvalid = showOutDims && !state.profileDims && String(e.outDims ?? '').trim() !== '' && outDimsValue(e.outDims) === null
+        if (showOutDims) {
           const pinned = state.profileDims
           const typed = String(e.outDims ?? '').trim()
-          const invalid = !pinned && typed !== '' && outDimsValue(typed) === null
           body.push(h(TextField, {
             key: 'out-dims',
             label: t('wzOutDims'),
@@ -8234,8 +8242,8 @@ window.__ModuleLoader__.load({
             placeholder: results.embedder?.ok && results.embedder.dims && !typed ? String(results.embedder.dims) : '',
             inputMode: 'numeric',
             disabled: Boolean(pinned),
-            attention: invalid,
-            hint: pinned ? template(t('wzOutDimsProfile'), { dims: pinned }) : invalid ? t('wzOutDimsInvalid') : t('wzOutDimsHint'),
+            attention: outDimsInvalid,
+            hint: pinned ? template(t('wzOutDimsProfile'), { dims: pinned }) : outDimsInvalid ? t('wzOutDimsInvalid') : t('wzOutDimsHint'),
             onChange: (value) => setEmbedder({ outDims: value, dims: '' }),
           }))
         }
@@ -8255,7 +8263,7 @@ window.__ModuleLoader__.load({
                 if (!result?.ok) record('embedder', result)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model || (!state.profileDims && String(e.outDims ?? '').trim() !== '' && outDimsValue(e.outDims) === null), onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model || outDimsInvalid, onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
           ),
         )
         if (result) {

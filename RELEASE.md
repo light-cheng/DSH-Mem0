@@ -59,7 +59,7 @@ No breaking changes. The SQLite schema stays on version 2; project records gain 
 
 #### Included PRs
 
-#114 neutral local decision-model gateway copy, docs and screenshots · this PR: embedder dimensions, one re-embed entry, cross-project move and merge
+#114 neutral local decision-model gateway copy, docs and screenshots · #115 embedder dimensions, one re-embed entry, cross-project move and merge
 
 ### v0.6.2 — 2026-12-14
 
@@ -694,7 +694,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 #### 包含的 PR
 
-#114 本机网关决策模型的中性文案、文档与截图 · 本 PR：嵌入维度、重新计算向量入口、跨项目移动与合并
+#114 本机网关决策模型的中性文案、文档与截图 · #115 嵌入维度、重新计算向量入口、跨项目移动与合并
 
 ### v0.6.2 — 2026-12-14
 

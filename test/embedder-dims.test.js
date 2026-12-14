@@ -252,3 +252,54 @@ test('the new words exist in both languages', () => {
     assert.ok(api.zh[key], `zh ${key}`)
   }
 })
+
+test('dshDraftEmbedder drops stale outDims from the previous model and keeps profileDims only for cloud/openai', () => {
+  const { api } = loadClient()
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const current = { mode: 'cloud', provider: 'openai', baseUrl: 'https://old.example.test/v1', model: 'bge-m3', dims: 1024, outDims: '1024', apiKeyRef: 'OLD_REF' }
+  const cloudDraft = plain(api.dshDraftEmbedder(current, { provider: 'openai', baseUrl: GATEWAY, model: NEW_MODEL, apiKeyRef: 'DSH_MEM0_EMBEDDER_KEY' }))
+  assert.equal(cloudDraft.outDims, '')
+  assert.equal(cloudDraft.dims, '')
+  const pinnedDraft = plain(api.dshDraftEmbedder(current, { provider: 'openai', baseUrl: GATEWAY, model: NEW_MODEL }, 'OWN_REF', 1536))
+  assert.equal(pinnedDraft.outDims, '1536')
+  const ollamaDraft = plain(api.dshDraftEmbedder(current, { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3' }, 'OWN_REF', 1536))
+  assert.equal(ollamaDraft.outDims, '')
+  assert.equal(ollamaDraft.mode, 'local')
+})
+
+test('wizardPayload and emptyWizardDraft never carry or send outDims for Ollama', () => {
+  const { api } = loadClient()
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  for (const outDims of ['1024', 'abc']) {
+    const sent = plain(api.wizardPayload({ embedder: { mode: 'local', provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', dims: 1024, outDims }, llm: { provider: 'dsh' }, storePath: '' })).embedder
+    assert.equal(sent.sendDims, undefined)
+    assert.equal('outDims' in sent, false)
+    assert.equal(sent.dims, 1024)
+  }
+  const ollamaCurrent = { embedder: { provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', dims: 1024 }, llm: { provider: 'dsh' } }
+  assert.equal(api.emptyWizardDraft({ current: ollamaCurrent, profileDims: 512 }).embedder.outDims, '')
+})
+
+test('switching local server type from OpenAI-compatible to Ollama clears outDims and re-enables Test', async () => {
+  const ui = mountWizard({
+    current: { embedder: { provider: 'openai', baseUrl: 'http://127.0.0.1:1234/v1', model: 'bge-m3', dims: 1024 }, llm: { provider: 'dsh' }, storePath: '' },
+  })
+  await settle(ui.root)
+  assert.ok(ui.dimsBox(), 'local OpenAI-compatible exposes outDims')
+  ui.input(ui.dimsBox()).props.onChange({ target: { value: 'abc' } })
+  ui.root.flush()
+  assert.equal(ui.testButton().props.disabled, true)
+
+  const providerLabel = findAll(ui.root.tree(), (node) => node.type === 'label' && textOf(node).startsWith('wzProvider'))[0]
+  const providerSelect = findAll(providerLabel, (node) => node.type === 'select')[0]
+  providerSelect.props.onChange({ target: { value: 'ollama' } })
+  ui.root.flush()
+  assert.equal(ui.dimsBox(), undefined, 'outDims hides on Ollama')
+  assert.equal(ui.testButton().props.disabled, false, 'hidden invalid outDims must not keep Test disabled')
+  ui.testButton().props.onClick()
+  await settle(ui.root)
+  const sent = server.requests.map((request) => JSON.parse(request.init?.body ?? '{}')).find((body) => body.action === 'testEmbedder')
+  assert.equal(sent.draft.embedder.provider, 'ollama')
+  assert.equal(sent.draft.embedder.sendDims, undefined)
+  assert.equal(sent.draft.embedder.dims, '')
+})
