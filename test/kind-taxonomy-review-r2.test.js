@@ -75,8 +75,8 @@ function insertSynthetic(store, items) {
   })))
 }
 
-test('HIGH-1: userId-consistent counts and store-wide deleteKindCategory leaves zero dangling rows across agents/users', async (t) => {
-  const { store } = tempStore(t)
+test('HIGH-1: scoped deletion refuses foreign and unowned references without changing any rows', async (t) => {
+  const { store, dir, filePath } = tempStore(t)
   const cat = store.createKindCategory({ name: 'CrossAgent', description: 'spans multiple agents' })
   insertSynthetic(store, [
     { id: 'a1', userId: USER_A, agentId: 'dsh', kind: cat.id, kindSource: 'model' },
@@ -93,51 +93,32 @@ test('HIGH-1: userId-consistent counts and store-wide deleteKindCategory leaves 
   assert.equal(state.categories.custom[0].manualCount, 1)
   assert.equal(state.categories.core.find((c) => c.id === 'fact').count, 1, 'core count includes other-agent memories of USER_A')
 
-  // Deleting the store-wide category clears ALL memories referencing it (including empty agent_id, other agents, and USER_B)
-  const del = await handleKindAction(null, runtime, { action: 'deleteCategory', id: cat.id })
-  assert.equal(del.status, 200)
-  assert.equal(del.body.ok, true)
-  assert.equal(del.body.affected, 4)
-  for (const id of ['a1', 'a2', 'a3', 'b1']) {
-    assert.equal(store.get(id).kind, undefined, `${id} must not remain dangling`)
-    assert.equal(store.get(id).kind_source, undefined)
+  for (const owner of [USER_B, null]) {
+    store.db.prepare("UPDATE memories SET user_id = ? WHERE id = 'b1'").run(owner)
+    const del = await handleKindAction(null, runtime, { action: 'deleteCategory', id: cat.id })
+    assert.equal(del.status, 409)
+    assert.deepEqual(del.body, { ok: false, reason: 'category-in-use', error: 'This category cannot be deleted in the current scope.' })
+    assert.ok(store.kindRegistry().has(cat.id))
+    assert.equal(store.kindRuns(5).length, 0)
+    assert.deepEqual(listBackups(dir), [])
+    for (const id of ['a1', 'a2', 'a3', 'b1']) assert.equal(store.get(id).kind, cat.id)
   }
 
-  // Reverting the store-wide deletion restores ALL cleared memories across agents and users (preserving manual source)
-  const rev = await handleKindAction(null, runtime, { action: 'revert', runId: del.body.runId })
-  assert.equal(rev.status, 200)
-  assert.equal(rev.body.ok, true)
-  assert.equal(rev.body.reverted, 4)
-  assert.equal(rev.body.categoryRestored, true)
-  assert.equal(store.get('a1').kind, cat.id)
-  assert.equal(store.get('a1').kind_source, 'model')
-  assert.equal(store.get('a2').kind, cat.id)
-  assert.equal(store.get('a2').kind_source, 'manual')
-  assert.equal(store.get('a3').kind, cat.id)
-  assert.equal(store.get('a3').kind_source, 'model')
-  assert.equal(store.get('b1').kind, cat.id)
-  assert.equal(store.get('b1').kind_source, 'model')
+  store.db.prepare("UPDATE memories SET user_id = ? WHERE id = 'b1'").run(USER_A)
+  const peer = new SqliteStore({ filePath }).open()
+  t.after(() => peer.close())
+  const backup = store.backupSnapshot.bind(store)
+  store.backupSnapshot = (options) => {
+    const saved = backup(options)
+    peer.db.prepare("UPDATE memories SET user_id = ? WHERE id = 'b1'").run(USER_B)
+    return saved
+  }
+  const raced = await handleKindAction(null, runtime, { action: 'deleteCategory', id: cat.id })
+  assert.equal(raced.status, 409)
+  assert.ok(store.kindRegistry().has(cat.id))
+  assert.equal(store.kindRuns(5).length, 0)
+  for (const id of ['a1', 'a2', 'a3', 'b1']) assert.equal(store.get(id).kind, cat.id)
 
-  // Also cover user_id IS NULL memories on store-wide category delete + revert
-  const nullCat = store.createKindCategory({ name: 'NullUserCat', description: 'includes null user_id rows' })
-  insertSynthetic(store, [
-    { id: 'n1', userId: null, agentId: undefined, kind: nullCat.id, kindSource: 'manual' },
-  ])
-  assert.equal(store.get('n1').user_id, undefined)
-  const delNull = await handleKindAction(null, runtime, { action: 'deleteCategory', id: nullCat.id })
-  assert.equal(delNull.status, 200)
-  assert.equal(delNull.body.ok, true)
-  assert.equal(delNull.body.affected, 1)
-  assert.equal(store.get('n1').kind, undefined)
-  assert.equal(store.get('n1').kind_source, undefined)
-
-  const revNull = await handleKindAction(null, runtime, { action: 'revert', runId: delNull.body.runId })
-  assert.equal(revNull.status, 200)
-  assert.equal(revNull.body.ok, true)
-  assert.equal(revNull.body.reverted, 1)
-  assert.equal(revNull.body.categoryRestored, true)
-  assert.equal(store.get('n1').kind, nullCat.id)
-  assert.equal(store.get('n1').kind_source, 'manual')
 })
 
 test('HIGH-2: revertKindRun name conflict aborts transaction and returns ok:false reason:name-conflict; categoryGone returns ok:false reason:category-gone', async (t) => {
@@ -177,12 +158,13 @@ test('HIGH-2: revertKindRun name conflict aborts transaction and returns ok:fals
   // Delete again, prune after 31 days -> categoryGone returns ok: false, reason: 'category-gone'
   const del2 = await handleKindAction(null, runtime, { action: 'deleteCategory', id: cat.id })
   clock = new Date('2026-07-02T00:00:00Z')
-  assert.equal(store.pruneDeletedKindCategories({ maxAgeDays: 30 }), 1)
+  assert.deepEqual((await kindState(runtime)).deletionHistory, [])
   const revGone = await handleKindAction(null, runtime, { action: 'revert', runId: del2.body.runId })
   assert.equal(revGone.status, 409)
   assert.equal(revGone.body.ok, false)
   assert.equal(revGone.body.reason, 'category-gone')
   assert.equal(revGone.body.categoryGone, true)
+  assert.equal(store.pruneDeletedKindCategories({ maxAgeDays: 30 }), 1)
 })
 
 test('HIGH-3: reverting suggestion run keeps created category active when other memories still use it', (t) => {
@@ -485,12 +467,22 @@ test('LOW-10 & MEDIUM-8: patrol triggers on >= 10 new candidates since lastAt ev
     getCtx: () => null,
   })
 
+  const off = await maintenance.run({ reason: 'patrol' })
+  assert.ok(!off.kindSuggestions)
+  assert.equal(fetchCalls, 0)
+  assert.equal(poolCalls, 0)
+  maintenance.config.modelHygiene = true
   const run = await maintenance.run({ reason: 'patrol' })
   assert.ok(run.kindSuggestions, 'patrol should trigger kindSuggestions after pool shrank when >= 10 new candidates arrived')
   assert.equal(run.kindSuggestions.count, 1)
   assert.equal(poolCalls, 1, 'kindCandidatePool should be called only once (no double-fetch)')
   assert.equal(fetchCalls, 1)
   assert.equal(store.listKindSuggestions({ userId: USER_A, state: 'pending' }).length, 1)
+  const manualRuntime = makeRuntime(store, { fetchImpl: maintenance.kindSuggestContext.getFetchImpl() })
+  manualRuntime.config.modelHygiene = false
+  const manual = await handleKindAction(null, manualRuntime, { action: 'suggestCategories' })
+  assert.equal(manual.body.ok, true)
+  assert.equal(fetchCalls, 2, 'manual naming still calls the selected model')
   maintenance.dispose()
 })
 
@@ -509,4 +501,51 @@ test('MEDIUM-8 & LOW-11: kindCandidatePool caps at limit newest-first; kindCoreC
   const coreCounts = store.kindCoreCounts({ userId: USER_A })
   assert.deepEqual(coreCounts.decision, { count: 2, manualCount: 1 })
   assert.deepEqual(coreCounts.fact, { count: 0, manualCount: 0 })
+})
+
+test('category deletion survives ordinary run pruning and stale classifier writes', async (t) => {
+  let clock = new Date('2026-06-01T00:00:00Z')
+  const { store, filePath } = tempStore(t, { now: () => clock })
+  const runtime = makeRuntime(store)
+  const peer = new SqliteStore({ filePath, now: () => clock }).open()
+  t.after(() => peer.close())
+  const cat = store.createKindCategory({ name: 'Notes', description: 'synthetic notes' })
+  insertSynthetic(store, [{ id: 'tagged', kind: cat.id, kindSource: 'manual' }, { id: 'waiting' }])
+  const modelStarted = Promise.withResolvers()
+  const modelResult = Promise.withResolvers()
+  const peerRuntime = makeRuntime(peer)
+  peerRuntime.kindBackfill = new KindBackfill({
+    getStore: () => peer,
+    getUserId: () => USER_A,
+    getClassifier: async ({ registry }) => ({
+      info: { source: 'model', label: 'Mock' },
+      classify: () => {
+        modelStarted.resolve(registry)
+        return modelResult.promise
+      },
+    }),
+    logger: quiet,
+  })
+  const started = await handleKindAction(null, peerRuntime, { action: 'start' })
+  assert.equal(started.body.ok, true)
+  assert.ok((await modelStarted.promise).has(cat.id))
+  const del = await handleKindAction(null, runtime, { action: 'deleteCategory', id: cat.id })
+  assert.equal(del.status, 200)
+  modelResult.resolve({ results: [{ kind: cat.id }] })
+  const run = await peerRuntime.kindBackfill.wait()
+  assert.equal(run.state, 'done')
+  assert.equal(run.changed, 0)
+  assert.equal(store.get('waiting').kind, undefined)
+  clock = new Date('2026-06-30T23:59:59Z')
+  for (let i = 0; i < 25; i++) {
+    const runId = String(i)
+    store.startKindRun({ runId, userId: USER_A })
+    store.finishKindRun(runId, { state: 'done' })
+  }
+  const state = await kindState(runtime)
+  assert.deepEqual(state.deletionHistory.map((item) => item.runId), [del.body.runId])
+  const undo = await handleKindAction(null, runtime, { action: 'revert', runId: del.body.runId })
+  assert.equal(undo.body.categoryRestored, true)
+  assert.equal(store.get('tagged').kind, cat.id)
+  assert.equal(store.get('tagged').kind_source, 'manual')
 })

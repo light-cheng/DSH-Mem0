@@ -1202,6 +1202,8 @@ window.__ModuleLoader__.load({
       kbCatDeleteConfirm: 'Delete "{name}"? {count} {count|memory|memories} will return to Unclassified ({manual} set by you). You can undo this within 30 days.',
       kbCatDeleteConfirmEmpty: 'Delete "{name}"? No memories use it right now. You can undo this within 30 days.',
       kbCatDeleteGo: 'Delete category',
+      kbDeletionHistory: 'Category deletions in the last 30 days',
+      kbCatInUse: 'This category cannot be deleted in the current scope.',
       kbCatDeleting: 'Deleting…',
       kbCatCreated: 'Added category "{name}".',
       kbCatUpdated: 'Updated category "{name}".',
@@ -2550,6 +2552,8 @@ window.__ModuleLoader__.load({
       kbCatDeleteConfirm: '删除「{name}」？该类别下的 {count} 条记忆会回到「未分类」（其中 {manual} 条是你手动标的）。可以在 30 天内撤回。',
       kbCatDeleteConfirmEmpty: '删除「{name}」？目前没有记忆使用该类别。可以在 30 天内撤回。',
       kbCatDeleteGo: '确认删除',
+      kbDeletionHistory: '最近 30 天的类别删除记录',
+      kbCatInUse: '当前范围内无法删除此类别。',
       kbCatDeleting: '正在删除…',
       kbCatCreated: '已添加类别「{name}」。',
       kbCatUpdated: '已更新类别「{name}」。',
@@ -11455,6 +11459,7 @@ window.__ModuleLoader__.load({
     function categoryErrorText(t, error) {
       const reason = error?.reason || error?.payload?.reason || ''
       const map = {
+        'category-in-use': 'kbCatInUse',
         'name-empty': 'kbCatErrNameEmpty',
         'name-too-long': 'kbCatErrNameTooLong',
         'name-control': 'kbCatErrNameControl',
@@ -11767,7 +11772,7 @@ window.__ModuleLoader__.load({
       }
       const unclassified = stats?.unclassified ?? 0
       const recheckable = stats?.recheckable ?? 0
-      const canRevertLast = Boolean(last && !last.revertedAt && (last.changed > 0 || last.trigger === 'delete-category'))
+      const canRevertLast = Boolean(last && !last.revertedAt && (last.trigger === 'delete-category' ? !last.undoUnavailable : last.changed > 0))
       const outcomeText = (run) => {
         // Nothing filed: no undo to offer, and the line does not promise one (L5b).
         if (run.stale) return run.changed > 0 ? template(t('kbStale'), { changed: run.changed }) : t('kbStaleNone')
@@ -12034,6 +12039,15 @@ window.__ModuleLoader__.load({
               canRevertLast
                 ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-revert-btn', disabled: busy !== '', onClick: () => void revert(last.runId) }, busy === 'revert' ? t('kbReverting') : t('kbRevert')))
                 : null,
+            )
+          : null,
+        data?.deletionHistory?.length
+          ? h('details', { className: 'mem0-kind-section', 'data-testid': 'kind-deletion-history' },
+              h('summary', null, t('kbDeletionHistory')),
+              data.deletionHistory.map((run) => h('div', { key: run.runId },
+                h('span', null, `${run.label} · ${activityTime(run.startedAt)}`),
+                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': 'kind-history-revert-btn', disabled: Boolean(running) || busy !== '', onClick: () => void revert(run.runId) }, t('kbRevert')),
+              )),
             )
           : null,
         !running && earlyFailure ? h('p', { className: 'mem0-error', 'data-testid': 'kind-early-failure' }, template(t('kbFailed'), { error: earlyFailure.error || '', changed: 0 })) : null,

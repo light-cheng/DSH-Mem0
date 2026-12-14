@@ -453,16 +453,26 @@ test('gui-routes: /gui/memories and /gui/memories?detail include active kindCate
 test('ConfigPage: clears stale deleted libraryFacets.kind and refreshes open MemoryDrawer on onKindsChanged', async () => {
   let activeCustom = [{ id: 'c_del001', name: 'Paper notes', description: 'Notes from papers', count: 1, manualCount: 0 }]
   let memoryKind = 'c_del001'
+  let blocked = true
+  let deletionHistory = []
   let runs = []
   resetServer(async (url, init) => {
     if (url.includes('/gui/kind')) {
       if (init?.method === 'POST') {
         const body = init?.body ? JSON.parse(init.body) : {}
         if (body.action === 'deleteCategory') {
+          if (blocked) return httpError(409, { ok: false, reason: 'category-in-use' })
           activeCustom = []
           memoryKind = null
           runs = [{ runId: 'r-del', trigger: 'delete-category', state: 'done', startedAt: '2026-06-01T10:00:00Z', total: 1, changed: 1, uncertain: 0 }]
+          deletionHistory = [{ ...runs[0], label: 'Paper notes' }]
+          runs = [{ runId: 'newer', trigger: 'manual', state: 'done', total: 1, changed: 0 }]
           return { ok: true, deleted: { id: 'c_del001', name: 'Paper notes' }, affected: 1 }
+        }
+        if (body.action === 'revert') {
+          assert.equal(body.runId, 'r-del')
+          deletionHistory = []
+          return { ok: true, reverted: 1, categoryRestored: true }
         }
         return { ok: true }
       }
@@ -472,6 +482,7 @@ test('ConfigPage: clears stale deleted libraryFacets.kind and refreshes open Mem
         stats: { total: 1, unclassified: memoryKind ? 0 : 1, none: 0, classified: memoryKind ? 1 : 0, manual: 0, recheckable: 0 },
         running: null,
         runs,
+        deletionHistory,
         categories: {
           core: [{ id: 'fact', label: { en: 'Fact / Finding', zh: '事实 / 结论' }, description: 'fact', count: 0, manualCount: 0 }],
           custom: activeCustom,
@@ -543,6 +554,14 @@ test('ConfigPage: clears stale deleted libraryFacets.kind and refreshes open Mem
   assert.ok(confirmDelBtn, 'confirm delete button exists')
   confirmDelBtn.props.onClick()
   await settle(root)
+  assert.ok(textOf(root.tree()).includes('kbCatInUse'))
+  blocked = false
+  byTestId(root.tree(), 'kind-delete-confirm-btn')[0].props.onClick()
+  await settle(root)
+  assert.ok(textOf(byTestId(root.tree(), 'kind-deletion-history')[0]).includes('Paper notes'))
+  byTestId(root.tree(), 'kind-history-revert-btn')[0].props.onClick()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'kind-deletion-history').length, 0)
 
   // Verify onKindsChanged refreshed the open MemoryDrawer (new detail=m1 request)
   const detailCallsAfter = server.requests.filter((r) => r.url.includes('detail=m1')).length

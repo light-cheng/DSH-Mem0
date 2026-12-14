@@ -277,3 +277,26 @@ test('createKindClassifier: single-item MAX_TOKENS retries at 8192 and degrades 
   assert.deepEqual(seenSingleBudgets, [KIND_CHAT_MAX_TOKENS, KIND_SINGLE_RETRY_MAX_TOKENS])
   assert.deepEqual(res2.results, [null])
 })
+
+test('HTTP 400 rejecting max_tokens reports the configuration error after one call', async (t) => {
+  const { store } = tempStore(t)
+  seedMemories(store, [{ id: 'one', text: 'first' }, { id: 'two', text: 'second' }])
+  let calls = 0
+  const classifier = await createKindClassifier({
+    config: {}, forceChatLlm: true,
+    extraction: { provider: 'openai', baseUrl: 'https://example.invalid/v1', model: 'mock' },
+    fetchImpl: async () => {
+      calls++
+      return new Response(JSON.stringify({ error: { message: 'Unsupported parameter: max_tokens' } }), { status: 400 })
+    },
+  })
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => classifier, getUserId: () => USER, logger: quiet })
+  const runtime = { config: { userId: USER }, client: { kindStore: () => store }, kindBackfill: backfill }
+  const started = await handleKindAction(null, runtime, { action: 'start' })
+  const result = await backfill.wait()
+  assert.equal(result.state, 'failed')
+  assert.match(result.error, /Unsupported parameter: max_tokens/i)
+  assert.equal(store.kindRun(started.body.runId).uncertain, 0)
+  assert.equal(store.kindStats({ userId: USER }).unclassified, 2)
+  assert.equal(calls, 1)
+})
