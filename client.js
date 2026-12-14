@@ -642,9 +642,9 @@ window.__ModuleLoader__.load({
       wzReembedBackup: "Snapshot backup saved at: {path}",
       bannerEmbedderMismatch: "The memory file holds vectors from another embedding model ({from}), while the current configuration uses {to}. Rebuild vectors to restore search and capture.",
       bannerEmbedderMismatchGeneric: "The memory file holds vectors from another embedding model. Rebuild vectors with the current configuration to restore search and capture.",
-      reembedOpen: "Migrate / recompute vectors",
+      reembedRecompute: "Recompute vectors",
       reembedOneClick: "Rebuild vectors with current config (auto-backup)",
-      reembedTitle: "Migrate / recompute vectors",
+      reembedTitle: "Recompute vectors",
       reembedChecking: "Probing current embedder and inspecting memory database…",
       reembedSummaryModels: "Embedding model & dimensions",
       reembedSummaryUnknown: "Unrecorded / none",
@@ -653,6 +653,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "Estimated batches",
       reembedSummaryBatchesValue: "{batches} batch(es) ({batchSize} memories per batch)",
       reembedSummaryStore: "Memory database",
+      reembedNoMismatch: "The memory store already matches the configured model and dimensions: nothing needs migrating. Recompute only if you suspect the vectors are wrong.",
       reembedBackupNote: "A consistent snapshot backup (memory.sqlite.bak-<timestamp>) will be created automatically before writing vectors. The 3 newest snapshots are kept. Memory text and metadata will not be modified.",
       reembedConfirm: "Start rebuilding vectors",
       reembedCancel: "Cancel",
@@ -1997,9 +1998,9 @@ window.__ModuleLoader__.load({
       wzReembedBackup: "快照备份已保存至：{path}",
       bannerEmbedderMismatch: "记忆数据库中的向量来自另一个 embedding 模型（{from}），当前配置为 {to}。重建向量即可恢复召回与写入。",
       bannerEmbedderMismatchGeneric: "记忆数据库中的向量来自另一个 embedding 模型。按当前配置重建向量即可恢复召回与写入。",
-      reembedOpen: "迁移 / 重新计算向量",
+      reembedRecompute: "重新计算向量",
       reembedOneClick: "按当前配置重建向量（自动先备份）",
-      reembedTitle: "迁移 / 重新计算向量",
+      reembedTitle: "重新计算向量",
       reembedChecking: "正在探测当前 embedding 模型并读取记忆库信息…",
       reembedSummaryModels: "向量模型与维度",
       reembedSummaryUnknown: "未记录 / 无",
@@ -2008,6 +2009,7 @@ window.__ModuleLoader__.load({
       reembedSummaryBatches: "预计请求批次数",
       reembedSummaryBatchesValue: "约 {batches} 批（每批 {batchSize} 条）",
       reembedSummaryStore: "记忆数据库",
+      reembedNoMismatch: "当前记忆库已与配置的模型和维度一致，无需迁移，仅在怀疑向量异常时重算。",
       reembedBackupNote: "写回向量前会自动创建一致性快照备份（memory.sqlite.bak-<时间戳>），只保留最新的 3 份。不会修改记忆正文与元数据。",
       reembedConfirm: "开始重建向量",
       reembedCancel: "取消",
@@ -9535,7 +9537,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Connection fields of the chosen backend (key, env, URL, auth / local file and wizard). */
-    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, onOpenReembed, storePlaceholder, server }) {
+    function ConnectionFields({ t, draft, setField, apiKey, setApiKey, keyConfigured, onOpenWizard, storePlaceholder, server }) {
       if (draft.backend === 'server') {
         return h('div', { className: 'mem0-grid' }, h(ServerConnectionView, { t, draft, setField, apiKey, setApiKey, keyConfigured, server }))
       }
@@ -9568,9 +9570,10 @@ window.__ModuleLoader__.load({
         fields.push(
           h(SettingControl, { key: 'storePath', t, name: 'storePath', draft, setField, placeholder: storePlaceholder }),
           h('p', { key: 'ossConfigHint', className: 'mem0-hint mem0-grid-single' }, t('ossConfigHint')),
+          // A new model or size is saved and migrated in the wizard ("Save and migrate"); recomputing with the saved
+          // settings lives on the Maintenance tab, and a mismatch has its one-click rebuild on the top alert.
           h('div', { key: 'wizard', className: 'mem0-wz-row mem0-grid-single' },
             h('button', { type: 'button', className: 'mem0-secondary', onClick: onOpenWizard }, t('wzOpen')),
-            onOpenReembed ? h('button', { type: 'button', className: 'mem0-secondary', onClick: onOpenReembed }, t('reembedOpen')) : null,
           ),
         )
       }
@@ -10979,6 +10982,8 @@ window.__ModuleLoader__.load({
             ],
           }),
           dialog.pending ? h('p', { key: 'pending-note', className: 'mem0-section-hint' }, t('reembedPendingNote')) : null,
+          // Opened from Maintenance with nothing to migrate: say so, so a recompute is never mistaken for a migration.
+          pre.mismatch === false && !dialog.pending ? h('p', { key: 'no-mismatch', className: 'mem0-hint', role: 'note' }, t('reembedNoMismatch')) : null,
           h('p', { key: 'backup-note', className: 'mem0-section-hint' }, t('reembedBackupNote')),
         )
       } else if (phase === 'running') {
@@ -11112,7 +11117,7 @@ window.__ModuleLoader__.load({
                 ),
               )
             : null,
-          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, onOpenReembed: backend.openReembed, storePlaceholder, server }),
+          h(ConnectionFields, { t, draft, setField, apiKey: connection.apiKey, setApiKey: connection.setApiKey, keyConfigured: connection.keyConfigured, onOpenWizard: backend.openWizard, storePlaceholder, server }),
           showTestActions
             ? h(
                 'div',
@@ -12400,7 +12405,7 @@ window.__ModuleLoader__.load({
                     ? h(
                         'button',
                         { type: 'button', className: isEmbedderMismatch(data) ? 'mem0-primary mem0-sm' : 'mem0-secondary mem0-sm', onClick: local.openReembed },
-                        isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedOpen'),
+                        isEmbedderMismatch(data) ? t('reembedOneClick') : t('reembedRecompute'),
                       )
                     : null,
                 h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => local.copyPath(path) }, local.copied ? t('pathCopied') : t('copyPath')),
@@ -13852,7 +13857,6 @@ window.__ModuleLoader__.load({
             choose: (id) => void chooseBackend(id),
             switchPrompt,
             openWizard,
-            openReembed: () => void openReembed(),
             switchAnyway: () => {
               setSwitchPrompt(null)
               setField('backend', 'oss')
@@ -14058,6 +14062,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
   },
 })
