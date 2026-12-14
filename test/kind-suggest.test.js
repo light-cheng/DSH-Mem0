@@ -166,18 +166,16 @@ test('suggestKindCategories: Chat LLM naming, coherent=false dropped, dismissed 
 
   const res = await suggestKindCategories({ store, userId: USER, lang: 'zh', minPool: 5, callChat: fakeChat })
   assert.equal(res.ok, true)
-  assert.equal(res.suggestions.length, 2)
+  assert.equal(res.suggestions.length, 1, 'same_as cluster is skipped and never emitted as a suggestion card')
+  assert.equal(res.skippedExisting, 1)
   assert.ok(promptsSeen[0].system.includes('Simplified Chinese'))
 
-  const newSug = res.suggestions.find((s) => !s.sameAs)
-  const sameSug = res.suggestions.find((s) => s.sameAs === 'fact')
+  const newSug = res.suggestions[0]
   assert.ok(newSug)
+  assert.equal(newSug.sameAs, null)
   assert.equal(newSug.name, '论文笔记')
   assert.equal(newSug.eligibleCount, 6)
   assert.equal(newSug.samples.length, 3)
-  assert.ok(sameSug)
-  assert.equal(sameSug.sameAs, 'fact')
-  assert.equal(sameSug.eligibleCount, 5)
 
   // Mark one member manual before accepting -> accept must skip it
   store.setKindManual('p0', 'none')
@@ -197,17 +195,90 @@ test('suggestKindCategories: Chat LLM naming, coherent=false dropped, dismissed 
   assert.equal(store.listKindCategories({ userId: USER }).length, 0)
   assert.equal(store.get('p1').kind, undefined)
   assert.equal(store.get('p1').kind_source, undefined)
+})
 
-  // Accept sameAs suggestion -> assigns to 'fact' without creating a category; revert does not delete 'fact'
-  const accSame = store.acceptKindSuggestion(sameSug.id, { userId: USER })
-  assert.equal(accSame.createdCategory, null)
-  assert.equal(accSame.kind, 'fact')
-  assert.equal(accSame.assigned, 5)
-  const revSame = store.revertKindRun(accSame.runId, { userId: USER })
-  assert.equal(revSame.reverted, 5)
-  assert.equal(revSame.categoryDeleted, undefined)
-  assert.equal(store.get('q0').kind, undefined)
-  assert.equal(store.get('q0').kind_source, 'extract')
+test('suggestKindCategories: skips same_as without starving later new clusters, no vectorSameAs override, and kindState filters legacy same_as rows', async (t) => {
+  const { store } = tempStore(t)
+  // Seed an existing 'fact' memory right at [1, 0, 0, 0] to prove vectorSameAs no longer overrides Chat LLM
+  insertItems(store, [
+    { id: 'f0', text: 'Existing fact', vector: [1, 0, 0, 0], kind: 'fact', kindSource: 'model' },
+    // 4 distinct clusters in 4 orthogonal directions (sizes 8, 7, 6, 5)
+    ...Array.from({ length: 8 }, (_, i) => ({ id: 'c1_' + i, text: `Existing-like A ${i}`, vector: [0, 1, i * 0.01, 0], kind: null, kindSource: null })),
+    ...Array.from({ length: 7 }, (_, i) => ({ id: 'c2_' + i, text: `Existing-like B ${i}`, vector: [0, 0, 1, i * 0.01], kind: null, kindSource: null })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: 'c3_' + i, text: `Cooking recipe ${i}`, vector: [1, i * 0.01, 0, 0], kind: null, kindSource: null })),
+    ...Array.from({ length: 5 }, (_, i) => ({ id: 'c4_' + i, text: `Workout log ${i}`, vector: [0, 0, i * 0.01, 1], kind: null, kindSource: null })),
+  ])
+
+  let calls = 0
+  const fakeChat = async () => {
+    calls += 1
+    if (calls === 1) return JSON.stringify({ coherent: true, name: 'Fact', description: 'facts', same_as: 'fact' })
+    if (calls === 2) return JSON.stringify({ coherent: true, name: 'Decision', description: 'decisions', same_as: 'decision' })
+    if (calls === 3) return JSON.stringify({ coherent: true, name: 'Recipes', description: 'cooking recipes and ingredients', same_as: null })
+    return JSON.stringify({ coherent: true, name: 'Workouts', description: 'exercise routines and gym logs', same_as: null })
+  }
+
+  const res = await suggestKindCategories({ store, userId: USER, lang: 'en', minPool: 5, callChat: fakeChat })
+  assert.equal(res.ok, true)
+  assert.equal(calls, 4)
+  assert.equal(res.skippedExisting, 2)
+  assert.equal(res.suggestions.length, 2, 'later new clusters were not starved by leading same_as clusters')
+  assert.deepEqual(res.suggestions.map((s) => s.name).sort(), ['Recipes', 'Workouts'])
+  assert.ok(res.suggestions.every((s) => !s.sameAs), 'Recipes was NOT overridden by vectorSameAs despite sharing centroid with fact')
+
+  // Legacy same_as row persisted in SQLite is filtered out by kindState
+  store.saveKindSuggestions([
+    { name: 'Legacy SameAs', description: 'old', sameAs: 'fact', memberIds: ['c1_0', 'c1_1'], centroid: [0, 1, 0, 0] },
+    { name: 'Recipes', description: 'cooking recipes', sameAs: null, memberIds: ['c3_0', 'c3_1'], centroid: [1, 0, 0, 0] },
+  ], { replacePending: true, userId: USER })
+  const { kindState } = await import('../lib/kind-routes.js')
+  const backfill = new KindBackfill({ getStore: () => store, getClassifier: async () => ({ info: { source: 'rules', label: '' }, classify: async () => ({ results: [] }) }), getUserId: () => USER, logger: quiet })
+  const runtime = {
+    config: { userId: USER, agentId: 'dsh' },
+    client: { kindStore: () => store, settings: () => ({}) },
+    kindBackfill: backfill,
+    probeMagpie: async () => ({ state: 'none' }),
+  }
+  const state = await kindState(runtime)
+  assert.equal(state.ok, true)
+  assert.equal(state.suggestions.length, 1)
+  assert.equal(state.suggestions[0].name, 'Recipes')
+})
+
+test('createChatLlmCaller: uses 2048 maxTokens by default and retries once at 4096 on MAX_TOKENS while scrubbing apiKey', async () => {
+  const { createChatLlmCaller, SUGGEST_CHAT_MAX_TOKENS, SUGGEST_CHAT_RETRY_MAX_TOKENS } = await import('../lib/kind-suggest.js')
+  const seenBudgets = []
+  const secretKey = 'sk-suggest-secret-key-99999'
+  const caller = createChatLlmCaller({
+    extraction: { provider: 'openai', baseUrl: 'https://example.invalid/v1', model: 'chat-m', apiKey: secretKey },
+    chat: async (endpoint, _messages, opts) => {
+      seenBudgets.push(opts.maxTokens)
+      assert.equal(endpoint.maxTokens, opts.maxTokens)
+      if (seenBudgets.length === 1) {
+        return { content: '{"coherent":true', stats: { finishReason: 'length', promptTokens: 40, completionTokens: 2048 } }
+      }
+      return { content: JSON.stringify({ coherent: true, name: 'Travel', description: 'trip notes', same_as: null }), stats: { finishReason: 'stop', promptTokens: 40, completionTokens: 60 } }
+    },
+  })
+  const out = await caller.call('sys', 'prompt')
+  assert.deepEqual(seenBudgets, [SUGGEST_CHAT_MAX_TOKENS, SUGGEST_CHAT_RETRY_MAX_TOKENS])
+  assert.equal(SUGGEST_CHAT_MAX_TOKENS, 2048)
+  assert.equal(SUGGEST_CHAT_RETRY_MAX_TOKENS, 4096)
+  assert.ok(out.text.includes('Travel'))
+
+  // When both attempts fail with a secret in the error, apiKey is scrubbed
+  const failingCaller = createChatLlmCaller({
+    extraction: { provider: 'openai', baseUrl: 'https://example.invalid/v1', model: 'chat-m', apiKey: secretKey },
+    chat: async () => {
+      const err = new Error(`upstream MAX_TOKENS rejected ${secretKey}`)
+      err.code = 'MAX_TOKENS'
+      throw err
+    },
+  })
+  await assert.rejects(
+    () => failingCaller.call('sys', 'prompt'),
+    (err) => !String(err.message).includes(secretKey) && String(err.message).includes('[redacted]'),
+  )
 })
 
 test('dismissKindSuggestion: permanent dismissal blocks re-suggesting similar centroid or same name', async (t) => {

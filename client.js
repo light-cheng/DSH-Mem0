@@ -1154,12 +1154,12 @@ window.__ModuleLoader__.load({
       kbAllDone: 'Every memory has a type.',
       kbModel: 'Model: {name}',
       kbStart: 'Classify now',
-      kbRecheck: 'Re-check "None"…',
+      kbRecheck: 'Re-classify "None"',
       kbRecheckHint: '{count} memories were filed as "None" by a model or the check (never the ones you set). They are asked again with the current type wording. A memory that is still "None", or that the model is unsure about, stays as it is. Only the type changes; a copy is made first and you can undo the run.',
-      kbRecheckGo: 'Re-check {count}',
+      kbRecheckGo: 'Re-classify {count}',
       kbRecheckKeep: 'Not now',
       kbRecheckNothing: 'No memory is filed as "None" by a model.',
-      kbTriggerRecheck: 're-check',
+      kbTriggerRecheck: 're-classify',
       kbCancel: 'Cancel',
       kbCancelling: 'Cancelling…',
       kbProgress: '{done} / {total} checked · {changed} filed',
@@ -1218,9 +1218,9 @@ window.__ModuleLoader__.load({
       kbCatErrConflict: 'A category with that name already exists (or matches a built-in name).',
       kbCatErrGone: 'That target category no longer exists. Dismiss this suggestion or check again.',
       kbCatFailed: 'Category update failed',
-      kbLlmReview: 'Review unclassified with LLM…',
-      kbLlmReviewUsing: 'Stage-2 Chat LLM: {label}',
-      kbLlmReviewUnavailable: 'LLM review unavailable: configure an extraction model or DSH default chat model.',
+      kbLlmReview: 'Review with chat model',
+      kbLlmReviewUsing: 'Review chat model: {label}',
+      kbLlmReviewUnavailable: 'Chat-model review unavailable: configure an extraction model or DSH default chat model.',
       kbRevertNameConflict: 'Cannot undo: an active category named "{name}" already exists. Rename or delete it first.',
       kbRevertCategoryGone: 'Cannot undo: the deleted category passed the 30-day retention window and can no longer be restored.',
       kbRevertCategoryKeptInUse: 'The category stays active because other memories still use it.',
@@ -1230,6 +1230,7 @@ window.__ModuleLoader__.load({
       kbSuggestChecking: 'Checking…',
       kbSuggestTooFew: 'Not enough candidate memories yet ({pool} available; need at least {min}).',
       kbSuggestNoneFound: 'Checked {pool} candidate memories; no cohesive new category cluster was found.',
+      kbSuggestCoveredByExisting: 'Checked {pool} candidate memories; no new category is needed — existing categories already cover them. Use "Classify now" or "Review with chat model" above.',
       kbSuggestNoLlm: 'Cannot suggest categories: no Chat LLM is configured (set an extraction model or DSH default chat model).',
       kbSuggestFailed: 'Could not check category suggestions',
       kbSuggestCount: '{count} {count|memory|memories} matched',
@@ -2501,12 +2502,12 @@ window.__ModuleLoader__.load({
       kbAllDone: '每条记忆都有类型了。',
       kbModel: '使用：{name}',
       kbStart: '立即补分类',
-      kbRecheck: '重判「无」…',
+      kbRecheck: '重新分类「无类型」',
       kbRecheckHint: '有 {count} 条被模型或巡检判为「无」（不含你手动标的）。会用现在的类型说明再判一次；仍是「无」、或模型没把握的，保持原样。只改类型，运行前先备份，可以撤回。',
-      kbRecheckGo: '重判 {count} 条',
+      kbRecheckGo: '重新分类 {count} 条',
       kbRecheckKeep: '先不',
       kbRecheckNothing: '没有被模型判为「无」的记忆。',
-      kbTriggerRecheck: '重判',
+      kbTriggerRecheck: '重新分类',
       kbCancel: '取消',
       kbCancelling: '正在取消…',
       kbProgress: '已看 {done} / {total} 条 · 已归类 {changed} 条',
@@ -2565,9 +2566,9 @@ window.__ModuleLoader__.load({
       kbCatErrConflict: '该名称与已有类别或核心类别重名。',
       kbCatErrGone: '该目标类别已不存在，请忽略此建议或重新检查。',
       kbCatFailed: '类别操作失败',
-      kbLlmReview: '用 LLM 复核未分类…',
-      kbLlmReviewUsing: '二阶段对话模型：{label}',
-      kbLlmReviewUnavailable: '暂不可用 LLM 复核：需先配置抽取模型或 DSH 默认对话模型。',
+      kbLlmReview: '用对话模型复核未分类',
+      kbLlmReviewUsing: '复核用对话模型：{label}',
+      kbLlmReviewUnavailable: '暂不可用对话模型复核：需先配置抽取模型或 DSH 默认对话模型。',
       kbRevertNameConflict: '无法撤回：已存在同名的启用类别「{name}」，请先改名或删除后再试。',
       kbRevertCategoryGone: '无法撤回：该已删除类别已超过 30 天保留期并被永久清理，无法恢复。',
       kbRevertCategoryKeptInUse: '因仍有记忆使用该类别，类别保持启用。',
@@ -2577,6 +2578,7 @@ window.__ModuleLoader__.load({
       kbSuggestChecking: '正在检查…',
       kbSuggestTooFew: '候选记忆不足 {min} 条（当前 {pool} 条），暂不生成新分类建议。',
       kbSuggestNoneFound: '已检查 {pool} 条候选记忆，暂未发现高内聚的新分类簇。',
+      kbSuggestCoveredByExisting: '已检查 {pool} 条候选记忆，未发现需要新建的类别——已有类别已可覆盖这些记忆，请使用上方「立即补分类」或「用对话模型复核未分类」。',
       kbSuggestNoLlm: '无法生成建议：未配置可用的对话模型（需配置抽取模型或 DSH 默认对话模型）。',
       kbSuggestFailed: '检查新分类建议失败',
       kbSuggestCount: '命中 {count} 条',
@@ -3006,11 +3008,17 @@ window.__ModuleLoader__.load({
       .mem0-kind-section{margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2);display:flex;flex-direction:column;gap:8px}
       .mem0-kind-section-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
       .mem0-kind-subtitle{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary)}
-      .mem0-kind-core-chips{display:flex;flex-wrap:wrap;gap:6px}
+      .mem0-kind-core-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
       .mem0-kind-core-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
       .mem0-kind-core-chip b{font-weight:600;color:var(--dsw-alias-label-primary)}
-      .mem0-kind-cat-list{display:flex;flex-direction:column;gap:6px}
-      .mem0-kind-cat-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2)}
+      .mem0-kind-custom-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;font-family:inherit;line-height:inherit;background:var(--dsw-alias-bg-layer-2);border:1px dashed var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-secondary);cursor:pointer}
+      .mem0-kind-custom-chip b{font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-kind-custom-chip:hover,.mem0-kind-custom-chip.is-selected{border-style:solid;border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary)}
+      .mem0-kind-custom-chip:disabled{opacity:.6;cursor:default}
+      .mem0-kind-add-chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-family:inherit;line-height:inherit;background:transparent;border:1px dashed var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);cursor:pointer}
+      .mem0-kind-add-chip:hover,.mem0-kind-add-chip.is-open{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary)}
+      .mem0-kind-add-chip:disabled{opacity:.6;cursor:default}
+      .mem0-kind-cat-detail{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2)}
       .mem0-kind-cat-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
       .mem0-kind-cat-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
       .mem0-kind-cat-name{font-size:13px;font-weight:600;color:var(--dsw-alias-label-primary)}
@@ -11497,6 +11505,7 @@ window.__ModuleLoader__.load({
       const [confirmRecheck, setConfirmRecheck] = useState(false)
       const [addingCat, setAddingCat] = useState(false)
       const [addDraft, setAddDraft] = useState({ name: '', description: '' })
+      const [selectedCatId, setSelectedCatId] = useState(null)
       const [editingCat, setEditingCat] = useState(null)
       const [deletingCat, setDeletingCat] = useState(null)
       const [catMessage, setCatMessage] = useState(null)
@@ -11512,6 +11521,7 @@ window.__ModuleLoader__.load({
       const categories = data?.categories ?? null
       const coreCategories = Array.isArray(categories?.core) ? categories.core : []
       const customCategories = Array.isArray(categories?.custom) ? categories.custom : []
+      const selectedCat = selectedCatId ? (customCategories.find((item) => item.id === selectedCatId) ?? null) : null
       const suggestions = Array.isArray(data?.suggestions) ? data.suggestions : []
       // The confirmation is about the count shown when it opened: a run starting or nothing left to re-judge closes it.
       useEffect(() => {
@@ -11675,6 +11685,7 @@ window.__ModuleLoader__.load({
           const outcome = await post({ action: 'deleteCategory', id: cat.id })
           if (!outcome?.ok) throw Object.assign(new Error(outcome?.error || ''), { reason: outcome?.reason })
           setDeletingCat(null)
+          setSelectedCatId(null)
           setCatMessage({ error: false, text: template(t('kbCatDeleted'), { name: cat.name, count: outcome.affected ?? 0 }) })
           await kind.reload()
           onKindsChanged?.()
@@ -11699,7 +11710,11 @@ window.__ModuleLoader__.load({
           if (outcome.skipped && outcome.reason === 'too-few') {
             setSuggestMessage({ error: false, text: template(t('kbSuggestTooFew'), { pool: outcome.poolSize ?? 0, min: outcome.minPool ?? 5 }) })
           } else if (!Array.isArray(outcome.suggestions) || outcome.suggestions.length === 0) {
-            setSuggestMessage({ error: false, text: template(t('kbSuggestNoneFound'), { pool: outcome.poolSize ?? 0 }) })
+            if ((outcome.skippedExisting ?? 0) > 0) {
+              setSuggestMessage({ error: false, text: template(t('kbSuggestCoveredByExisting'), { pool: outcome.poolSize ?? 0, skipped: outcome.skippedExisting }) })
+            } else {
+              setSuggestMessage({ error: false, text: template(t('kbSuggestNoneFound'), { pool: outcome.poolSize ?? 0 }) })
+            }
           }
           await kind.reload()
         } catch (error) {
@@ -11782,15 +11797,53 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'mem0-kind-section-head' },
                 h('span', { className: 'mem0-kind-subtitle' }, t('kbCategoriesTitle')),
+              ),
+              h(
+                'div',
+                { className: 'mem0-kind-core-chips', 'data-testid': 'kind-core-categories' },
+                coreCategories.map((cat) =>
+                  h(
+                    'span',
+                    { key: cat.id, className: 'mem0-kind-core-chip', title: cat.description || undefined },
+                    h('b', null, kindLabel(t, cat.id)),
+                    h('span', null, String(cat.count ?? 0)),
+                  ),
+                ),
+                customCategories.map((cat) => {
+                  const isSelected = selectedCat?.id === cat.id
+                  return h(
+                    'button',
+                    {
+                      key: cat.id,
+                      type: 'button',
+                      className: `mem0-kind-custom-chip${isSelected ? ' is-selected' : ''}`,
+                      'data-testid': `kind-custom-chip-${cat.id}`,
+                      title: cat.description || undefined,
+                      'aria-expanded': isSelected,
+                      disabled: busy !== '',
+                      onClick: () => {
+                        setSelectedCatId(isSelected ? null : cat.id)
+                        setEditingCat(null)
+                        setDeletingCat(null)
+                        setAddingCat(false)
+                        setCatMessage(null)
+                      },
+                    },
+                    h('b', null, cat.name),
+                    h('span', null, String(cat.count ?? 0)),
+                  )
+                }),
                 h(
                   'button',
                   {
                     type: 'button',
-                    className: 'mem0-secondary mem0-sm',
+                    className: `mem0-kind-add-chip${addingCat ? ' is-open' : ''}`,
                     'data-testid': 'kind-add-cat-btn',
+                    'aria-expanded': addingCat,
                     disabled: busy !== '',
                     onClick: () => {
                       setAddingCat((open) => !open)
+                      setSelectedCatId(null)
                       setEditingCat(null)
                       setDeletingCat(null)
                       setCatMessage(null)
@@ -11799,20 +11852,6 @@ window.__ModuleLoader__.load({
                   t('kbAddCategory'),
                 ),
               ),
-              coreCategories.length > 0
-                ? h(
-                    'div',
-                    { className: 'mem0-kind-core-chips', 'data-testid': 'kind-core-categories' },
-                    coreCategories.map((cat) =>
-                      h(
-                        'span',
-                        { key: cat.id, className: 'mem0-kind-core-chip', title: cat.description || undefined },
-                        h('b', null, kindLabel(t, cat.id)),
-                        h('span', null, String(cat.count ?? 0)),
-                      ),
-                    ),
-                  )
-                : null,
               categories.overWarnThreshold
                 ? h(
                     'div',
@@ -11855,87 +11894,80 @@ window.__ModuleLoader__.load({
                       h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => { setAddingCat(false); setCatMessage(null) } }, t('kbCatCancel')),
                     ),
                   )
-                : null,
-              customCategories.length > 0
-                ? h(
-                    'div',
-                    { className: 'mem0-kind-cat-list', 'data-testid': 'kind-custom-categories' },
-                    customCategories.map((cat) =>
-                      editingCat?.id === cat.id
-                        ? h(
+                : selectedCat
+                  ? editingCat?.id === selectedCat.id
+                    ? h(
+                        'div',
+                        { className: 'mem0-kind-form', 'data-testid': 'kind-edit-cat-form' },
+                        h(
+                          'div',
+                          { className: 'mem0-kind-form-grid' },
+                          h('input', {
+                            className: 'mem0-input',
+                            type: 'text',
+                            maxLength: 20,
+                            'aria-label': t('kbCatName'),
+                            'data-testid': 'kind-edit-name-input',
+                            value: editingCat.name,
+                            onChange: (event) => setEditingCat((cur) => ({ ...cur, name: event.target.value })),
+                          }),
+                          h('input', {
+                            className: 'mem0-input',
+                            type: 'text',
+                            maxLength: 80,
+                            'aria-label': t('kbCatDesc'),
+                            'data-testid': 'kind-edit-desc-input',
+                            value: editingCat.description,
+                            onChange: (event) => setEditingCat((cur) => ({ ...cur, description: event.target.value })),
+                          }),
+                        ),
+                        h(
+                          'div',
+                          { className: 'mem0-actions' },
+                          h('button', { type: 'button', className: 'mem0-primary mem0-sm', 'data-testid': 'kind-edit-save-btn', disabled: busy !== '', onClick: () => void updateCategory() }, busy === 'update-cat' ? t('kbCatSaving') : t('kbCatSave')),
+                          h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setEditingCat(null) }, t('kbCatCancel')),
+                        ),
+                      )
+                    : deletingCat?.id === selectedCat.id
+                      ? h(
+                          'div',
+                          { className: 'mem0-kind-form', 'data-testid': 'kind-delete-cat-confirm' },
+                          h(
+                            'p',
+                            { className: 'mem0-hint' },
+                            (selectedCat.count ?? 0) > 0
+                              ? template(t('kbCatDeleteConfirm'), { name: selectedCat.name, count: selectedCat.count ?? 0, manual: selectedCat.manualCount ?? 0 })
+                              : template(t('kbCatDeleteConfirmEmpty'), { name: selectedCat.name }),
+                          ),
+                          h(
                             'div',
-                            { key: cat.id, className: 'mem0-kind-form', 'data-testid': 'kind-edit-cat-form' },
+                            { className: 'mem0-actions' },
+                            h('button', { type: 'button', className: 'mem0-danger-btn mem0-sm', 'data-testid': 'kind-delete-confirm-btn', disabled: busy !== '' || Boolean(running), onClick: () => void deleteCategory(selectedCat) }, busy === 'delete-cat' ? t('kbCatDeleting') : t('kbCatDeleteGo')),
+                            h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setDeletingCat(null) }, t('kbCatCancel')),
+                          ),
+                        )
+                      : h(
+                          'div',
+                          { className: 'mem0-kind-cat-detail', 'data-testid': 'kind-cat-detail' },
+                          h(
+                            'div',
+                            { className: 'mem0-kind-cat-main' },
                             h(
                               'div',
-                              { className: 'mem0-kind-form-grid' },
-                              h('input', {
-                                className: 'mem0-input',
-                                type: 'text',
-                                maxLength: 20,
-                                'aria-label': t('kbCatName'),
-                                'data-testid': 'kind-edit-name-input',
-                                value: editingCat.name,
-                                onChange: (event) => setEditingCat((cur) => ({ ...cur, name: event.target.value })),
-                              }),
-                              h('input', {
-                                className: 'mem0-input',
-                                type: 'text',
-                                maxLength: 80,
-                                'aria-label': t('kbCatDesc'),
-                                'data-testid': 'kind-edit-desc-input',
-                                value: editingCat.description,
-                                onChange: (event) => setEditingCat((cur) => ({ ...cur, description: event.target.value })),
-                              }),
+                              { className: 'mem0-kind-cat-head' },
+                              h('span', { className: 'mem0-kind-cat-name' }, selectedCat.name),
+                              h('span', { className: 'mem0-tag' }, template(t('kbCatCount'), { count: selectedCat.count ?? 0 })),
                             ),
-                            h(
-                              'div',
-                              { className: 'mem0-actions' },
-                              h('button', { type: 'button', className: 'mem0-primary mem0-sm', 'data-testid': 'kind-edit-save-btn', disabled: busy !== '', onClick: () => void updateCategory() }, busy === 'update-cat' ? t('kbCatSaving') : t('kbCatSave')),
-                              h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setEditingCat(null) }, t('kbCatCancel')),
-                            ),
-                          )
-                        : deletingCat?.id === cat.id
-                          ? h(
-                              'div',
-                              { key: cat.id, className: 'mem0-kind-form', 'data-testid': 'kind-delete-cat-confirm' },
-                              h(
-                                'p',
-                                { className: 'mem0-hint' },
-                                (cat.count ?? 0) > 0
-                                  ? template(t('kbCatDeleteConfirm'), { name: cat.name, count: cat.count ?? 0, manual: cat.manualCount ?? 0 })
-                                  : template(t('kbCatDeleteConfirmEmpty'), { name: cat.name }),
-                              ),
-                              h(
-                                'div',
-                                { className: 'mem0-actions' },
-                                h('button', { type: 'button', className: 'mem0-danger-btn mem0-sm', 'data-testid': 'kind-delete-confirm-btn', disabled: busy !== '' || Boolean(running), onClick: () => void deleteCategory(cat) }, busy === 'delete-cat' ? t('kbCatDeleting') : t('kbCatDeleteGo')),
-                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', onClick: () => setDeletingCat(null) }, t('kbCatCancel')),
-                              ),
-                            )
-                          : h(
-                              'div',
-                              { key: cat.id, className: 'mem0-kind-cat-row', 'data-testid': `kind-cat-row-${cat.id}` },
-                              h(
-                                'div',
-                                { className: 'mem0-kind-cat-main' },
-                                h(
-                                  'div',
-                                  { className: 'mem0-kind-cat-head' },
-                                  h('span', { className: 'mem0-kind-cat-name' }, cat.name),
-                                  h('span', { className: 'mem0-tag' }, template(t('kbCatCount'), { count: cat.count ?? 0 })),
-                                ),
-                                cat.description ? h('span', { className: 'mem0-kind-cat-desc' }, cat.description) : null,
-                              ),
-                              h(
-                                'div',
-                                { className: 'mem0-kind-cat-actions' },
-                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-cat-rename-${cat.id}`, disabled: busy !== '', onClick: () => { setEditingCat({ id: cat.id, name: cat.name, description: cat.description || '' }); setDeletingCat(null); setAddingCat(false); setCatMessage(null) } }, t('kbCatRename')),
-                                h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-cat-delete-${cat.id}`, disabled: busy !== '' || Boolean(running), onClick: () => { setDeletingCat(cat); setEditingCat(null); setAddingCat(false); setCatMessage(null) } }, t('kbCatDelete')),
-                              ),
-                            ),
-                    ),
-                  )
-                : h('p', { className: 'mem0-hint' }, t('kbCatEmpty')),
+                            selectedCat.description ? h('span', { className: 'mem0-kind-cat-desc' }, selectedCat.description) : null,
+                          ),
+                          h(
+                            'div',
+                            { className: 'mem0-kind-cat-actions' },
+                            h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-cat-rename-${selectedCat.id}`, disabled: busy !== '', onClick: () => { setEditingCat({ id: selectedCat.id, name: selectedCat.name, description: selectedCat.description || '' }); setDeletingCat(null); setAddingCat(false); setCatMessage(null) } }, t('kbCatRename')),
+                            h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-testid': `kind-cat-delete-${selectedCat.id}`, disabled: busy !== '' || Boolean(running), onClick: () => { setDeletingCat(selectedCat); setEditingCat(null); setAddingCat(false); setCatMessage(null) } }, t('kbCatDelete')),
+                          ),
+                        )
+                  : null,
               catMessage ? h('p', { className: catMessage.error ? 'mem0-error' : 'mem0-hint', role: 'status', 'data-testid': 'kind-cat-message' }, catMessage.text) : null,
             )
           : null,

@@ -526,9 +526,15 @@ test('ConfigPage: clears stale deleted libraryFacets.kind and refreshes open Mem
   const detailCallsBefore = server.requests.filter((r) => r.url.includes('detail=m1')).length
   assert.equal(detailCallsBefore, 1, 'drawer opened and fetched detail once')
 
-  // Switch to Maintenance tab and delete c_del001 -> triggers onKindsChanged
+  // Switch to Maintenance tab, click custom chip c_del001 to expand detail bar, then delete -> triggers onKindsChanged
   tab('tabMaintenance').props.onClick()
   await settle(root)
+  const customChip = byTestId(root.tree(), 'kind-custom-chip-c_del001')[0]
+  assert.ok(customChip, 'custom category compact chip exists')
+  assert.equal(customChip.props['aria-expanded'], false)
+  customChip.props.onClick()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'kind-custom-chip-c_del001')[0].props['aria-expanded'], true)
   const delBtn = findAll(root.tree(), (n) => n.type === 'button' && textOf(n) === 'kbCatDelete')[0]
   assert.ok(delBtn, 'delete category button exists')
   delBtn.props.onClick()
@@ -552,4 +558,95 @@ test('ConfigPage: clears stale deleted libraryFacets.kind and refreshes open Mem
   const kindSelectAfter = findAll(root.tree(), (n) => n.type === 'select' && n.props?.['aria-label'] === 'drawerType')[0]
   assert.equal(kindSelectAfter.props.value, '', 'stale deleted custom category filter was reset')
   assert.ok(textOf(root.tree()).includes('Transformer attention note'), 'unfiltered memory list is visible')
+})
+
+test('KindBackfillCard: compact custom category chips toggle detail bar (rename/delete), skippedExisting hint, and natural EN/ZH labels', async () => {
+  const { api } = loadClient()
+  // Verify exact natural EN & ZH wording
+  assert.equal(api.zh.kbRecheck, '重新分类「无类型」')
+  assert.equal(api.en.kbRecheck, 'Re-classify "None"')
+  assert.equal(api.zh.kbRecheckGo, '重新分类 {count} 条')
+  assert.equal(api.en.kbRecheckGo, 'Re-classify {count}')
+  assert.equal(api.zh.kbTriggerRecheck, '重新分类')
+  assert.equal(api.en.kbTriggerRecheck, 're-classify')
+  assert.equal(api.zh.kbLlmReview, '用对话模型复核未分类')
+  assert.equal(api.en.kbLlmReview, 'Review with chat model')
+  assert.equal(api.zh.kbLlmReviewUsing, '复核用对话模型：{label}')
+  assert.equal(api.en.kbLlmReviewUsing, 'Review chat model: {label}')
+  assert.equal(api.zh.kbLlmReviewUnavailable, '暂不可用对话模型复核：需先配置抽取模型或 DSH 默认对话模型。')
+  assert.equal(api.en.kbLlmReviewUnavailable, 'Chat-model review unavailable: configure an extraction model or DSH default chat model.')
+
+  const statePayload = {
+    ok: true,
+    supported: true,
+    info: { source: 'magpie-decision', label: 'decision-1' },
+    stats: { total: 20, unclassified: 5, none: 4, classified: 11, manual: 1, recheckable: 4 },
+    running: null,
+    runs: [],
+    categories: {
+      core: [
+        { id: 'decision', label: { en: 'Decision', zh: '决策' }, description: 'choice', count: 3, manualCount: 0 },
+        { id: 'preference', label: { en: 'Preference', zh: '偏好' }, description: 'pref', count: 2, manualCount: 0 },
+        { id: 'problem', label: { en: 'Problem', zh: '问题' }, description: 'prob', count: 2, manualCount: 0 },
+        { id: 'lesson', label: { en: 'Lesson', zh: '经验' }, description: 'less', count: 1, manualCount: 0 },
+        { id: 'fact', label: { en: 'Fact / Finding', zh: '事实 / 结论' }, description: 'fact', count: 3, manualCount: 0 },
+      ],
+      custom: [
+        { id: 'c_p01', name: '论文笔记', description: '读过的论文核心要点', count: 4, manualCount: 1 },
+      ],
+      warnThreshold: 12,
+      overWarnThreshold: false,
+    },
+    suggestions: [],
+    canLlmReview: true,
+    llmReviewLabel: 'deepseek-chat',
+    llmReviewSource: 'extraction',
+  }
+
+  resetServer(async (_url, init) => {
+    if (init?.method === 'POST') {
+      const body = init?.body ? JSON.parse(init.body) : {}
+      if (body.action === 'suggestCategories') {
+        return { ok: true, poolSize: 12, clusters: 2, skippedExisting: 2, suggestions: [] }
+      }
+      return { ok: true }
+    }
+    return statePayload
+  })
+
+  const t = makeT(api.zh)
+  const root = createRoot(() => h(api.KindBackfillCard, { t }))
+  root.flush()
+  await settle(root)
+
+  // Compact custom chip is inside kind-core-categories alongside core 5 + add-cat-btn
+  const chipsRow = byTestId(root.tree(), 'kind-core-categories')[0]
+  assert.ok(chipsRow)
+  assert.equal(byTestId(chipsRow, 'kind-custom-chip-c_p01').length, 1)
+  assert.equal(byTestId(chipsRow, 'kind-add-cat-btn').length, 1)
+  assert.equal(byTestId(root.tree(), 'kind-cat-detail').length, 0, 'detail bar is collapsed initially')
+
+  // Click custom chip -> opens detail bar with description, rename, delete
+  byTestId(root.tree(), 'kind-custom-chip-c_p01')[0].props.onClick()
+  await settle(root)
+  const detail = byTestId(root.tree(), 'kind-cat-detail')[0]
+  assert.ok(detail)
+  assert.ok(textOf(detail).includes('读过的论文核心要点'))
+
+  // Click rename -> inline edit form appears in the same slot
+  byTestId(root.tree(), 'kind-cat-rename-c_p01')[0].props.onClick()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'kind-edit-cat-form').length, 1)
+
+  // Click custom chip again -> collapses detail/form
+  byTestId(root.tree(), 'kind-custom-chip-c_p01')[0].props.onClick()
+  await settle(root)
+  assert.equal(byTestId(root.tree(), 'kind-cat-detail').length, 0)
+  assert.equal(byTestId(root.tree(), 'kind-edit-cat-form').length, 0)
+
+  // Click suggestCategories when skippedExisting > 0 -> shows existing-categories-covered hint
+  byTestId(root.tree(), 'kind-suggest-btn')[0].props.onClick()
+  await settle(root)
+  const sugMsg = textOf(byTestId(root.tree(), 'kind-suggest-message')[0])
+  assert.ok(sugMsg.includes('已有类别已可覆盖'))
 })
