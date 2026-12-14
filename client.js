@@ -443,6 +443,11 @@ window.__ModuleLoader__.load({
       qdrantAgainHint: "Importing again brings back memories deleted since.",
       qdrantAgain: "Import from Qdrant again",
       wzDimsDiffer: "The server returned {actual} dimensions, not {expected}.",
+      wzOutDims: "Output dimensions (optional)",
+      wzOutDimsHint: "Leave empty for the model's own size (no dimensions sent). A number from 1 to 65536 asks a model that can shorten its vectors (text-embedding-3, gemini-embedding) for that size.",
+      wzOutDimsInvalid: "Enter a whole number from 1 to 65536, or leave it empty.",
+      wzOutDimsProfile: "The DSH profile sets the output dimensions to {dims}; change it there. Tests and recomputing use {dims}.",
+      wzErr_DIMS_INVALID: "Output dimensions must be a whole number from 1 to 65536, or empty",
       wzStoreMismatch: "The memory file holds {memories} {memories|memory|memories} embedded with {model} ({dims} dimensions). Switch back to that model, or keep this one: saving then recomputes {memories|its vector|their vectors}.",
       wzReembedOnSave: "Saving recomputes the {memories|vector|vectors} of {memories} {memories|memory|memories} first (the text is not changed; one embedder call per 32 memories). Until then everything keeps running as it is; the self-test uses a temporary file.",
       wzReembedDone: "Vectors recomputed: {count}.",
@@ -1793,6 +1798,11 @@ window.__ModuleLoader__.load({
       qdrantAgainHint: "再次导入会把之后删掉的记忆加回来。",
       qdrantAgain: "再次从 Qdrant 导入",
       wzDimsDiffer: "服务返回 {actual} 维，不是 {expected} 维。",
+      wzOutDims: "输出维度（可选）",
+      wzOutDimsHint: "留空即用模型原生维度（不传 dimensions）。填 1–65536 的整数时，会让支持截断的模型（text-embedding-3、gemini-embedding 等）按这个维度输出。",
+      wzOutDimsInvalid: "请填 1–65536 的整数，或者留空。",
+      wzOutDimsProfile: "DSH profile 把输出维度固定成了 {dims}，要改请到 profile 里改。测试和重算都按 {dims} 维。",
+      wzErr_DIMS_INVALID: "输出维度必须是 1–65536 的整数，或者留空",
       wzStoreMismatch: "记忆文件里有 {memories} 条记忆，向量来自 {model}（{dims} 维）。可以换回那个模型；或者继续用现在这个，保存时会重新计算这些向量。",
       wzReembedOnSave: "保存时会先重新计算 {memories} 条记忆的向量（正文不变，每 32 条调用一次 embedding）。在这之前一切照常运行；自测用的是临时文件。",
       wzReembedDone: "已重新计算 {count} 条向量。",
@@ -3372,7 +3382,7 @@ window.__ModuleLoader__.load({
     }
 
     function TextField(props) {
-      const { label, hint, value, onChange, placeholder, type = 'text', autoComplete, className, id, attention } = props
+      const { label, hint, value, onChange, placeholder, type = 'text', autoComplete, className, id, attention, disabled, inputMode } = props
       return h(
         Field,
         { label, hint, className },
@@ -3383,6 +3393,8 @@ window.__ModuleLoader__.load({
           value: value ?? '',
           placeholder,
           autoComplete,
+          ...(disabled ? { disabled: true } : {}),
+          ...(inputMode ? { inputMode } : {}),
           onChange: (event) => onChange(event.target.value, event),
         }),
       )
@@ -6739,11 +6751,13 @@ window.__ModuleLoader__.load({
             baseUrl: current.embedder.baseUrl || '',
             model: current.embedder.model || '',
             dims: current.embedder.dims || '',
+            // The output dimension sent now (dsh_mem0 / profile, or a Mem0-format oss.json's own): shown, and cleared to go native.
+            outDims: state?.profileDims ? String(state.profileDims) : current.embedder.dims ? String(current.embedder.dims) : '',
             apiKeyRef: current.embedder.apiKeyRef || state?.refs?.embedder || '',
             // A local server with a stored key (API key verification on).
             keyTyped: Boolean(current.embedder.apiKeyRef),
           }
-        : { mode: 'cloud', provider: 'openai', baseUrl: cloud?.baseUrl ?? '', model: cloud?.model ?? '', dims: cloud?.dims ?? '', apiKeyRef: state?.refs?.embedder ?? '' }
+        : { mode: 'cloud', provider: 'openai', baseUrl: cloud?.baseUrl ?? '', model: cloud?.model ?? '', dims: cloud?.dims ?? '', outDims: state?.profileDims ? String(state.profileDims) : '', apiKeyRef: state?.refs?.embedder ?? '' }
       // DSH's current model unless a model of its own was saved before.
       const llm = {
         provider: current?.llm?.provider === 'dsh' || !current?.llm?.model ? 'dsh' : 'openai',
@@ -6765,6 +6779,16 @@ window.__ModuleLoader__.load({
     function wizardPayload(draft) {
       const embedder = { ...draft.embedder }
       delete embedder.mode
+      // The output dimension box: empty sends none (the model's own size, dsh_mem0.embedderDims cleared); a value is
+      // sent as `dimensions` and saved. A value that is not a whole number in range goes as typed: the route refuses it.
+      const outDims = String(draft.embedder.outDims ?? '').trim()
+      delete embedder.outDims
+      if (outDims) {
+        embedder.dims = outDimsValue(outDims) ?? outDims
+        embedder.sendDims = true
+      } else {
+        delete embedder.sendDims
+      }
       // A local server needs no key: drop a leftover credential name.
       // A local OpenAI-compatible server may want one (API key verification
       // on): kept when typed now or stored for it before.
@@ -6775,6 +6799,14 @@ window.__ModuleLoader__.load({
         ? { provider: 'dsh', maxTokens: Number(draft.llm.maxTokens) || undefined }
         : { ...draft.llm, provider: 'openai', maxTokens: Number(draft.llm.maxTokens) || undefined }
       return { embedder, llm, storePath: draft.storePath, storeConfirmed: draft.storeConfirmed === true, useLiteralKey: draft.useLiteralKey }
+    }
+
+    /** The output dimension box's value as a number (1–65536), or null (empty or not a whole number in range). Pure. */
+    function outDimsValue(value) {
+      const text = String(value ?? '').trim()
+      if (!/^\d+$/.test(text)) return null
+      const n = Number(text)
+      return Number.isInteger(n) && n >= 1 && n <= 65536 ? n : null
     }
 
     /** `provider|origin` of a server (scheme, host and port, a default port left out), as lib/setup-routes.js serverOf compares them. */
@@ -7029,7 +7061,7 @@ window.__ModuleLoader__.load({
         && !String(draft.embedder?.model ?? '').trim()
         && !String(draft.embedder?.dims ?? '').trim()
       if (emptyLocalSwitch) return false
-      for (const field of ['mode', 'provider', 'baseUrl', 'model', 'dims', 'apiKeyRef']) {
+      for (const field of ['mode', 'provider', 'baseUrl', 'model', 'dims', 'outDims', 'apiKeyRef']) {
         if (String(draft.embedder?.[field] ?? '') !== String(baseline.embedder?.[field] ?? '')) return true
       }
       return false
@@ -7262,7 +7294,7 @@ window.__ModuleLoader__.load({
       if (!state?.current?.embedder?.model || !draft?.embedder || !baseline?.embedder) return false
       // "Other" empties the boxes: nothing typed yet is no new model.
       if (!String(draft.embedder.model ?? '').trim()) return false
-      return ['provider', 'baseUrl', 'model'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
+      return ['provider', 'baseUrl', 'model', 'outDims'].some((field) => String(draft.embedder[field] ?? '').trim() !== String(baseline.embedder[field] ?? '').trim())
     }
 
     /**
@@ -7596,7 +7628,13 @@ window.__ModuleLoader__.load({
         setResults((current) => ({ ...current, embedder: null, selftest: null, save: null, keyAttention: false, ...(keepDraftBanner ? {} : { dshDraft: null }) }))
       }
       const setEmbedder = (patch) => {
-        setDraft((current) => ({ ...current, embedder: { ...current.embedder, ...patch } }))
+        setDraft((current) => {
+          const next = { ...current.embedder, ...patch }
+          // A size chosen for one model is not carried to another (bge-m3's 1024 sent to gemini-embedding-2 would
+          // shorten its vectors): another model starts at its own size. The profile's size stays, it wins anyway.
+          if (!('outDims' in patch) && 'model' in patch && String(patch.model ?? '') !== String(current.embedder.model ?? '')) next.outDims = state?.profileDims ? String(state.profileDims) : ''
+          return { ...current, embedder: next }
+        })
         // An edit makes it the user's draft, no longer DSH's.
         clearEmbedderResults()
       }
@@ -8147,6 +8185,23 @@ window.__ModuleLoader__.load({
             : null,
           h(TextField, { key: 'model', label: models.embedder.length > 0 ? t('wzModelTyped') : t('wzModel'), value: e.model, onChange: (value) => setEmbedder({ model: value, dims: '' }) }),
         )
+        // OpenAI-compatible servers take `dimensions`; Ollama has none. Empty: the model's own size.
+        if (e.mode === 'cloud' || e.provider !== 'ollama') {
+          const pinned = state.profileDims
+          const typed = String(e.outDims ?? '').trim()
+          const invalid = !pinned && typed !== '' && outDimsValue(typed) === null
+          body.push(h(TextField, {
+            key: 'out-dims',
+            label: t('wzOutDims'),
+            value: pinned ? String(pinned) : e.outDims ?? '',
+            placeholder: results.embedder?.ok && results.embedder.dims && !typed ? String(results.embedder.dims) : '',
+            inputMode: 'numeric',
+            disabled: Boolean(pinned),
+            attention: invalid,
+            hint: pinned ? template(t('wzOutDimsProfile'), { dims: pinned }) : invalid ? t('wzOutDimsInvalid') : t('wzOutDimsHint'),
+            onChange: (value) => setEmbedder({ outDims: value, dims: '' }),
+          }))
+        }
         if (e.mode === 'cloud') body.push(...keyField('embedder', keys.embedder, (value) => setKeys((current) => ({ ...current, embedder: value }))))
         // A local server may have API key verification on (oMLX, LM Studio,
         // a proxy in front of Ollama): an optional key, stored like a cloud one.
@@ -8163,7 +8218,7 @@ window.__ModuleLoader__.load({
                 if (!result?.ok) record('embedder', result)
               },
             }, t('wzListModels')),
-            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model, onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
+            h('button', { type: 'button', className: 'mem0-primary', disabled: busy === 'testEmbedder' || !e.baseUrl || !e.model || (!state.profileDims && String(e.outDims ?? '').trim() !== '' && outDimsValue(e.outDims) === null), onClick: () => void testEmbedderNow() }, busy === 'testEmbedder' ? t('wzTesting') : t('wzTest')),
           ),
         )
         if (result) {
@@ -14003,6 +14058,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
   },
 })
