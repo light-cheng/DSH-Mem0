@@ -250,7 +250,7 @@ export async function apply(ctx, rawConfig) {
   }
 
   // The "Works with" card and the diagnosis fields (lib/family-status.js).
-  runtime.family = () => mem0Family(ctx, { mem0Context: () => runtime.mem0Context })
+  runtime.family = () => mem0Family(ctx, { mem0Context: () => runtime.mem0Context, mem0Sync: () => runtime.mem0Sync })
   registerGuiRoutes(ctx, () => runtime)
   registerDiagnoseRoutes(ctx, () => runtime)
   // The diagnosis checklists as a skill, offered to diagnosis sessions

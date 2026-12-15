@@ -6,7 +6,8 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { apply } from '../index.js'
 import { resolveConfig } from '../lib/config.js'
-import { slateContextFor } from '../lib/family-status.js'
+import { mem0Family, slateContextFor } from '../lib/family-status.js'
+import { GUI_STATUS_PATH } from '../lib/gui-routes.js'
 import { CircuitBreaker } from '../lib/http.js'
 import { MaintenanceState } from '../lib/maintenance-state.js'
 import { createMem0Recall } from '../lib/mem0-recall.js'
@@ -154,7 +155,14 @@ function pluginCtx(dir, { services = {}, loaderEntries = [] } = {}) {
     provide(name, svc) {
       provided.set(name, svc)
     },
-    inject() {},
+    inject(deps, fn) {
+      if (Array.isArray(deps) && deps.includes('webServer') && services.webServer) {
+        fn({
+          ...ctx,
+          webServer: services.webServer,
+        })
+      }
+    },
     on(event, handler) {
       if (!listeners.has(event)) listeners.set(event, [])
       listeners.get(event).push(handler)
@@ -926,4 +934,302 @@ test('index.js provides mem0Sync when off and isolates strata/fold-landed (setIm
   assert.ok(saved.length >= 1, 'captureStrataFolds should persist fold summary with archiveRef/createdAt present')
   assert.equal(saved[0].metadata.via, 'dsh-strata')
   assert.equal(saved[0].metadata.fold, 'f1')
+})
+
+// ---- 9. Review fixes: session mode skip, light patrol, mergedInto, kinds, family ----
+
+test('session private mode skips slateContext without locking, then resolves once switched to project mode', async (t) => {
+  const dir = makeTempDir(t)
+  const state = new MaintenanceState(path.join(dir, 'maintenance.json'))
+  const config = { backend: 'oss', userId: 'u1', agentId: 'dsh', profileEnabled: true, autoRecall: true, recallTopK: 5, importanceWeight: 0, projectRecallBoost: 1 }
+  const maintenance = new MemoryMaintenance({
+    client: { list: async () => ({ results: [] }) },
+    config,
+    state,
+  })
+  onCleanup(t, () => maintenance.dispose())
+  maintenance.state.write({
+    version: 2,
+    userId: '',
+    profile: null,
+    hygiene: null,
+    scopes: {
+      [maintenance.scopeKey]: {
+        scope: maintenance.scope,
+        profile: { userId: 'u1', text: '- Prefers TypeScript', tokens: 6, items: 1, updatedAt: '2026-12-15T00:00:00.000Z' },
+        profiles: {
+          'project:proj-1': { userId: 'u1', name: 'Alpha', text: '- Alpha uses Postgres', tokens: 6, items: 1, updatedAt: '2026-12-15T00:00:00.000Z' },
+        },
+        hygiene: {},
+      },
+    },
+  })
+
+  let sessionMode = 'session'
+  const managedCalls = []
+  let resolveCalls = 0
+  const searchResults = [
+    { id: 'ms-1', memory: 'Milestone: PR #1 done', scope: 'project', project_id: 'proj-1', score: 0.95, metadata: { via: 'dsh-slate' } },
+    { id: 'glob-1', memory: 'Prefers TypeScript', scope: 'global', score: 0.80, metadata: {} },
+  ]
+  const lc = new MemoryLifecycle({
+    client: { search: async () => ({ results: searchResults }) },
+    config,
+    breaker: new CircuitBreaker(),
+    maintenance,
+    projects: {
+      peek: () => ({ projectId: 'proj-1', name: 'Alpha', aliases: [] }),
+      resolve: async () => {
+        resolveCalls += 1
+        return { projectId: 'proj-1', name: 'Alpha', aliases: [] }
+      },
+    },
+    sessionScopes: {
+      effective: (sess) => ({ mode: sessionMode, sessionId: sess.id }),
+    },
+    slateContext: () => ({
+      version: 1,
+      available: () => true,
+      isManagedProject: (target) => {
+        managedCalls.push(target)
+        return true
+      },
+      projectFacts: () => ({ facts: [] }),
+    }),
+  })
+  onCleanup(t, () => lc.dispose())
+
+  const sess = { id: 's-priv-to-proj', header: { cwd: '/tmp/secret-private' }, deriveMessages: () => [userMsg('hello')] }
+  const privSection = lc.profileSectionText({ agent: { session: sess } })
+  assert.match(privSection, /Prefers TypeScript/)
+  assert.doesNotMatch(privSection, /Alpha uses Postgres/)
+  assert.equal(managedCalls.length, 0, 'private session must never call slateContext.isManagedProject')
+
+  const privAssembly = await lc.onSystemPromptAssemble(
+    { sections: [{ name: PROFILE_SECTION_NAME, text: '' }] },
+    { agent: { session: sess } },
+    async () => ({ contexts: [] }),
+  )
+  assert.equal(managedCalls.length, 0, 'onSystemPromptAssemble in session mode must skip Slate')
+  assert.equal(resolveCalls, 0)
+  assert.match(privAssembly.contexts[0].text, /Milestone: PR #1 done/, 'firstTurnManaged does not filter in session mode')
+
+  // Switch the same session back to project mode: Slate is now queried once and locks to managed.
+  sessionMode = 'project'
+  const projSections = [{ name: PROFILE_SECTION_NAME, text: '' }]
+  const projAssembly = await lc.onSystemPromptAssemble(
+    { sections: projSections },
+    { agent: { session: sess } },
+    async () => ({ contexts: [] }),
+  )
+  assert.equal(managedCalls.length, 1)
+  assert.equal(managedCalls[0].projectId, 'proj-1')
+  assert.match(projSections[0].text, /Prefers TypeScript/)
+  assert.doesNotMatch(projSections[0].text, /Alpha uses Postgres/)
+  assert.doesNotMatch(projAssembly.contexts[0].text, /Milestone: PR #1 done/, 'firstTurnManaged filters via=dsh-slate after switching to project mode')
+  assert.ok(projAssembly.contexts[0].text.includes('Prefers TypeScript'))
+
+  // Repeated turn stays locked without calling isManagedProject again.
+  lc.profileSectionText({ agent: { session: sess } })
+  assert.equal(managedCalls.length, 1)
+})
+
+test('runPartitionLight invalidates project summary when Slate reconciliation marks superseded memories', async (t) => {
+  const dir = makeTempDir(t)
+  const { client, store, config } = makeNativeClient(t)
+  store.open()
+  const projId = 'p1010101010101010'
+  store.setProject(projId, { name: 'LightProj', kind: 'git' })
+  store.insert([
+    { id: 'm-offset', text: 'Orders list uses offset pagination', hash: 'h1', vector: embedForText('offset pagination'), payload: { user_id: config.userId, source: 'dsh' }, scope: 'project', projectId: projId },
+    { id: 'm-cursor', text: 'Orders list uses cursor pagination', hash: 'h2', vector: embedForText('cursor pagination'), payload: { user_id: config.userId, source: 'dsh' }, scope: 'project', projectId: projId },
+  ])
+
+  let supersededNow = false
+  const slateCtx = {
+    version: 1,
+    available: () => true,
+    isManagedProject: () => true,
+    projectFacts: ({ includeSuperseded } = {}) => ({
+      projectId: projId,
+      facts: includeSuperseded && supersededNow
+        ? [
+            { id: 'd1', kind: 'decision', text: 'Orders list uses offset pagination', status: 'superseded', supersededAt: '2026-12-15T10:00:00.000Z' },
+            { id: 'd2', kind: 'decision', text: 'Orders list uses cursor pagination', status: 'active' },
+          ]
+        : [{ id: 'd2', kind: 'decision', text: 'Orders list uses cursor pagination', status: 'active' }],
+    }),
+  }
+
+  const state = new MaintenanceState(path.join(dir, 'maintenance.json'))
+  const maintenance = new MemoryMaintenance({
+    client,
+    config: { ...config, hygieneEnabled: true, modelHygiene: false, profileEnabled: true },
+    state,
+    slateContext: () => slateCtx,
+  })
+  onCleanup(t, () => maintenance.dispose())
+
+  await maintenance.run('manual')
+  const beforeProfile = maintenance.state.read().scopes[maintenance.scopeKey].profiles[`project:${projId}`]
+  assert.equal(beforeProfile.stale, undefined)
+
+  // Now mark the decision superseded in Slate and run light partition hygiene with 0 deletions.
+  supersededNow = true
+  const lightResult = await maintenance.runPartitionLight(`project:${projId}`, { dryRun: false })
+  assert.equal(lightResult.deleted, 0)
+  assert.equal(store.get('m-offset').superseded, true)
+  const afterProfile = maintenance.state.read().scopes[maintenance.scopeKey].profiles[`project:${projId}`]
+  assert.equal(afterProfile.stale, true, 'light patrol must invalidate project summary when Slate reconciliation marks superseded rows')
+})
+
+test('merged project (mergedInto) resolves canonical main project across onSlateSuperseded and patrol reconciliation', async (t) => {
+  const dir = makeTempDir(t)
+  const { client, store, config } = makeNativeClient(t)
+  store.open()
+  const pOld = 'p0000000000000001'
+  const pMain = 'p0000000000000002'
+  const pAlias = 'p0000000000000003'
+  store.setProject(pOld, { name: 'OldName', kind: 'cwd', aliases: [], mergedInto: pMain })
+  store.setProject(pMain, { name: 'MainProj', kind: 'git', aliases: [pAlias] })
+  store.insert([
+    { id: 'm-main-1', text: 'Orders list uses offset pagination', hash: 'h1', vector: embedForText('offset pagination'), payload: { user_id: config.userId, source: 'dsh' }, scope: 'project', projectId: pMain },
+    { id: 'm-main-2', text: 'Orders list uses cursor pagination', hash: 'h2', vector: embedForText('cursor pagination'), payload: { user_id: config.userId, source: 'dsh' }, scope: 'project', projectId: pMain },
+  ])
+
+  const invalidated = []
+  const lc = new MemoryLifecycle({
+    client,
+    config,
+    breaker: new CircuitBreaker(),
+    projects: {},
+    maintenance: { invalidateProjects: (ids) => invalidated.push(...ids) },
+  })
+  onCleanup(t, () => lc.dispose())
+
+  // Event carries pOld (merged into pMain): must find and mark m-main-1 in pMain and invalidate pMain.
+  assert.equal(
+    lc.onSlateSuperseded({
+      version: 1,
+      projectId: pOld,
+      decisionId: 'adr-merged-1',
+      oldSummary: 'Orders list uses offset pagination',
+      keywords: ['offset', 'pagination'],
+      at: '2026-12-15T11:00:00.000Z',
+    }),
+    true,
+  )
+  await lc.supersededQueue
+  assert.equal(store.get('m-main-1').superseded, true)
+  assert.deepEqual(invalidated, [pMain])
+
+  // Reset and verify patrol reconciliation for merged pOld -> pMain also finds and marks pMain.
+  store.markSuperseded(['m-main-1'], { superseded: false })
+  const queriedTargets = []
+  const slateCtx = {
+    version: 1,
+    available: () => true,
+    isManagedProject: () => true,
+    projectFacts: (target) => {
+      queriedTargets.push(target)
+      const ids = [target.projectId, ...(target.aliases ?? [])]
+      return {
+        projectId: pMain,
+        facts: ids.includes(pOld)
+          ? [{ id: 'd-merged', kind: 'decision', text: 'Orders list uses offset pagination', status: 'superseded', supersededAt: '2026-12-15T11:30:00.000Z' }]
+          : [],
+      }
+    },
+  }
+  const maintenance = new MemoryMaintenance({
+    client,
+    config: { ...config, hygieneEnabled: true, modelHygiene: false, profileEnabled: true },
+    state: new MaintenanceState(path.join(dir, 'maintenance.json')),
+    slateContext: () => slateCtx,
+  })
+  onCleanup(t, () => maintenance.dispose())
+
+  await maintenance.run('manual')
+  assert.equal(store.get('m-main-1').superseded, true)
+  const mainQuery = queriedTargets.find((q) => q.projectId === pMain)
+  assert.ok(mainQuery, 'patrol queries canonical merged target pMain')
+  assert.ok(mainQuery.aliases.includes(pOld) && mainQuery.aliases.includes(pAlias))
+  assert.doesNotMatch(maintenance.profileBlock({ projectId: pMain, projectName: 'MainProj' }), /offset pagination/)
+})
+
+test('readSlateSupersededDecisions passes kinds=["decision"], filters out non-decision superseded items, and enforces final budget', () => {
+  const calls = []
+  const slateCtx = {
+    version: 1,
+    available: () => true,
+    isManagedProject: () => true,
+    projectFacts(opts) {
+      calls.push(opts)
+      return {
+        facts: [
+          { id: 's1', kind: 'spec', text: 'Old spec item', status: 'superseded', supersededAt: '2026-12-15T01:00:00.000Z' },
+          { id: 'pr1', kind: 'progress', text: 'Old milestone progress item', status: 'superseded', supersededAt: '2026-12-15T01:00:00.000Z' },
+          { id: 'd1', kind: 'decision', text: 'Decided to drop legacy v1', status: 'superseded', supersededAt: '2026-12-15T02:00:00.000Z' },
+          { id: 'd2', text: 'Fallback decision without kind', status: 'superseded', supersededAt: '2026-12-15T03:00:00.000Z' },
+          { id: 'd3', kind: 'decision', text: 'Active decision stays untouched', status: 'active' },
+          { id: 'd4', kind: 'decision', text: 'Another superseded decision beyond 50 chars limit', status: 'superseded' },
+        ],
+      }
+    },
+  }
+  const out = readSlateSupersededDecisions(slateCtx, { project: { projectId: 'p1' }, maxItems: 30, maxChars: 60 })
+  assert.deepEqual(calls[0].kinds, ['decision'])
+  assert.equal(calls[0].includeSuperseded, true)
+  assert.equal(calls[0].maxItems, 200)
+  assert.equal(calls[0].maxChars, 24_000)
+  assert.deepEqual(
+    out.map((item) => item.id),
+    ['d1', 'd2'],
+  )
+})
+
+test('mem0Family checks mem0Sync for server/platform backends and stays off when plugin disabled', async (t) => {
+  const baseLoader = [{ options: { name: 'dsh-slate' }, disabled: false }]
+  const offContext = { version: 1, available: () => false }
+  const onSync = { version: 1, available: () => true }
+  const offSync = { version: 1, available: () => false }
+
+  const ctxUnit = {
+    get(name) {
+      if (name === 'loader') return { entries: () => baseLoader }
+      return undefined
+    },
+  }
+  assert.deepEqual(mem0Family(ctxUnit, { mem0Context: () => offContext, mem0Sync: () => onSync }).slate, { state: 'linked', detail: 'v1' })
+  assert.deepEqual(mem0Family(ctxUnit, { mem0Context: () => offContext, mem0Sync: () => offSync }).slate, { state: 'installed', detail: 'off' })
+
+  // End-to-end through apply() + GUI status route on server, platform, and disabled.
+  for (const [cfg, expectedSlate] of [
+    [{ enabled: true, backend: 'platform', apiKey: 'm0-test', userId: 'u1', hygieneEnabled: false }, { state: 'linked', detail: 'v1' }],
+    [{ enabled: true, backend: 'server', baseUrl: 'http://127.0.0.1:18080', apiKey: 'm0-test', userId: 'u1', hygieneEnabled: false }, { state: 'linked', detail: 'v1' }],
+    [{ enabled: false, backend: 'platform', apiKey: 'm0-test', userId: 'u1', hygieneEnabled: false }, { state: 'installed', detail: 'off' }],
+  ]) {
+    const dir = makeTempDir(t, 'dsh-mem0-fam-')
+    const routes = new Map()
+    const ctx = pluginCtx(dir, {
+      loaderEntries: baseLoader,
+      services: {
+        connection: { requestRejection: () => undefined },
+        webServer: {
+          register: (route) => {
+            routes.set(route.path, route.handler)
+            return () => {}
+          },
+        },
+      },
+    })
+    onCleanup(t, () => ctx.close())
+    await apply(ctx, cfg)
+    const statusHandler = routes.get(GUI_STATUS_PATH)
+    assert.ok(statusHandler)
+    const res = { statusCode: 200, headers: {}, body: '', setHeader(k, v) { this.headers[k] = v }, end(b = '') { this.body = String(b) } }
+    await statusHandler({ method: 'GET', url: '/?translate=0' }, res)
+    const body = JSON.parse(res.body)
+    assert.deepEqual(body.family.slate, expectedSlate, JSON.stringify(cfg))
+  }
 })
