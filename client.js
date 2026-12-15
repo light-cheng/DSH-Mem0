@@ -12846,12 +12846,19 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const reloadAfterSave = async () => {
+        setLibraryPage(1)
+        const tree = await loadTree()
+        return loadMemories(libraryRequest({ key: libraryKey(undefined, undefined, tree), page: 1 }))
+      }
+
       return {
         bumpView,
         libraryKey,
         libraryRequest,
         loadMemories,
         reloadLibrary,
+        reloadAfterSave,
         reloadWith,
         pickNav,
         toggleFacet,
@@ -13961,9 +13968,8 @@ window.__ModuleLoader__.load({
           setServerPendingNotice('')
           await delay(450)
           await refreshStatus()
-          // The backend or user may have changed: read the library again.
-          setLibraryPage(1)
-          void loadTree().then((tree) => loadMemories(libraryRequest({ key: libraryKey(libraryFilter, libraryProject, tree, librarySessions), page: 1 })))
+          // The backend or user may have changed: read the library again using latest view/session filter.
+          void libraryOps.reloadAfterSave()
           return true
         } catch (error) {
           setSaveState('error')

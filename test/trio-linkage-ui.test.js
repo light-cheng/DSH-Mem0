@@ -217,22 +217,31 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
     { id: 'mem-active', text: 'Uses cursor pagination', hash: 'h1', vector: embedForText('cursor'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-old', text: 'Uses offset pagination', hash: 'h2', vector: embedForText('offset pagination'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-truncated-secret', text: 'Legacy secret record', hash: 'h5', vector: embedForText('secret'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+    { id: 'mem-truncated-backslash', text: 'Legacy backslash escape secret', hash: 'h6', vector: embedForText('escape'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-foreign', text: 'Imported note', hash: 'h3', vector: [0.5, 0.5, 0.1], payload: { user_id: 'u1', source: 'other-app' }, scope: 'project', projectId: projId },
     { id: 'mem-other-user', text: 'Other user note', hash: 'h4', vector: [0.5, 0.2, 0.1], payload: { user_id: 'u2', source: 'dsh' }, scope: 'project', projectId: projId },
   ])
   store.markSuperseded(['mem-old', 'mem-foreign', 'mem-other-user'], {
     superseded: true,
-    reason: 'Dropped path:file:///Users/alice/work/app "file:///Users/Jane Doe/Projects/Demo" “C:\\Users\\Jane Doe\\Projects\\Demo” sk-test-12345678901234567890',
+    reason: 'Dropped “path:file:///Users/Jane Doe/Projects/Demo” /Users/O’Neil/Projects/Demo path:file:///Users/alice/work/app sk-test-12345678901234567890',
     refId: 'adr-4',
     at: '2026-12-15T10:00:00.000Z',
   })
-  // Simulate pre-existing DB record truncated mid-password at 120 chars (unclosed quote).
+  // Simulate pre-existing DB records truncated at char 120 (normal & trailing backslash escape).
   const truncatedReason = `${'Legacy rule truncated near credential '.padEnd(96, 'x')} password="demo exam secret123`
   store.markSuperseded(['mem-truncated-secret'], {
     superseded: true,
     reason: truncatedReason.slice(0, 120),
     refId: 'adr-old-secret',
     at: '2026-12-14T10:00:00.000Z',
+  })
+  const backslashReason = `${'Legacy rule truncated near escape '.padEnd(92, 'x')} password="demo example val\\`
+  assert.equal(backslashReason.length, 120)
+  store.markSuperseded(['mem-truncated-backslash'], {
+    superseded: true,
+    reason: backslashReason,
+    refId: 'adr-old-backslash',
+    at: '2026-12-14T10:05:00.000Z',
   })
 
   const invalidatedProjects = []
@@ -260,13 +269,17 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   assert.equal(rowOld.superseded, true)
   assert.equal(rowOld.supersededAt, '2026-12-15T10:00:00.000Z')
   assert.ok(rowOld.supersededReason && rowOld.supersededReason.length <= 120)
-  for (const leak of ['path:file://', '/Users/alice', 'Jane Doe', 'Doe/Projects', 'Projects/Demo', 'C:\\Users', '12345678901234567890']) {
+  for (const leak of ['path:file://', '/Users/alice', 'Jane Doe', 'O’Neil', 'Neil/Projects', 'Doe/Projects', 'Projects/Demo', 'C:\\Users', '12345678901234567890']) {
     assert.equal(rowOld.supersededReason.includes(leak), false, `leak found: ${leak}`)
   }
   const rowTruncated = listed.body.memories.find((m) => m.id === 'mem-truncated-secret')
   assert.ok(rowTruncated.supersededReason)
   assert.equal(rowTruncated.supersededReason.includes('demo exam'), false, 'list response masks truncated unclosed password')
   assert.ok(rowTruncated.supersededReason.includes('[REDACTED]'))
+  const rowBackslash = listed.body.memories.find((m) => m.id === 'mem-truncated-backslash')
+  assert.ok(rowBackslash.supersededReason)
+  assert.equal(rowBackslash.supersededReason.includes('demo example'), false, 'list response masks backslash-truncated password')
+  assert.ok(rowBackslash.supersededReason.includes('[REDACTED]'))
   assert.equal(rowActive.superseded, false)
   assert.equal(rowActive.supersededAt, null)
   assert.equal(rowActive.supersededReason, null)
@@ -278,21 +291,25 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   assert.equal(detailTruncated.status, 200)
   assert.equal(detailTruncated.body.memory.supersededReason.includes('demo exam'), false, 'detail response masks truncated unclosed password')
   assert.ok(detailTruncated.body.memory.supersededReason.includes('[REDACTED]'))
+  const detailBackslash = await invoke(handler, 'GET', '/?detail=mem-truncated-backslash&translate=0')
+  assert.equal(detailBackslash.status, 200)
+  assert.equal(detailBackslash.body.memory.supersededReason.includes('demo example'), false, 'detail response masks backslash-truncated password')
+  assert.ok(detailBackslash.body.memory.supersededReason.includes('[REDACTED]'))
 
-  // Event ingestion (`onSlateSuperseded`) also sanitizes quoted/Chinese-quoted/file:// paths and masked values before writing metadata.
+  // Event ingestion (`onSlateSuperseded`) also sanitizes quoted/Chinese-quoted/file:// paths and curly-apostrophe paths before writing metadata.
   const lc = new MemoryLifecycle({ client, config, breaker: new CircuitBreaker(), projects: {} })
   onCleanup(t, () => lc.dispose())
   lc.onSlateSuperseded({
     version: 1,
     projectId: projId,
     decisionId: 'adr-5',
-    oldSummary: 'Legacy rule from path:file:///Users/alice/private/repo.md “C:\\Users\\Jane Doe\\Projects\\Demo” and "file:///Users/Jane Doe/Projects/Demo" sk-abc123456789012345678901',
+    oldSummary: 'Legacy rule from “path:file:///Users/Jane Doe/Projects/Demo” /Users/O’Neil/Projects/Demo sk-abc123456789012345678901',
     keywords: [],
     at: '2026-12-15T10:05:00.000Z',
   })
   await lc.supersededQueue
   const afterEvent = store.get('mem-active')
-  for (const leak of ['/Users/alice', 'Jane Doe', 'Doe/Projects', 'Projects/Demo']) {
+  for (const leak of ['/Users/alice', 'Jane Doe', 'O’Neil', 'Neil/Projects', 'Doe/Projects', 'Projects/Demo']) {
     assert.equal(String(afterEvent.metadata.slate_superseded_reason || '').includes(leak), false, `stored event leak: ${leak}`)
   }
 
@@ -932,16 +949,54 @@ test('client.js P1-3/P2-3/P2-4: global single-delete lock, viewVersion vs memory
   await pToggle
   assert.equal(env3.getMemoryState().data.memories[0].id, 'after-restore-latest-view')
 
-  // P2-5: 3-arg libraryKey(filter, project, tree) preserves active sessions filter by default.
-  env3.state.filter = 'project'
-  env3.state.project = 'p1'
-  env3.state.sessions = true
-  env3.state.tree = { partitioned: true }
+  // P2-5: Switching session filter mid-save (while loadTree is in flight) still uses the latest session filter.
+  const treeDeferred = makeDeferred()
+  let saveUrl = ''
+  const envSave = api.createLibraryOps({
+    t,
+    fetchJson: async (url) => {
+      saveUrl = url
+      return { ok: true, memories: [], total: 0 }
+    },
+    getLibraryState: () => envSaveState,
+    setMemoryState() {},
+    setLibraryFacets: (f) => {
+      envSaveState.facets = f
+    },
+    setLibraryPage: (p) => {
+      envSaveState.page = p
+    },
+    setLibraryFilter: (f) => {
+      envSaveState.filter = f
+    },
+    setLibraryProject: (p) => {
+      envSaveState.project = p
+    },
+    setLibrarySessions: (s) => {
+      envSaveState.sessions = s
+    },
+    loadTree: () => treeDeferred.promise,
+  })
+  const envSaveState = {
+    query: '',
+    filter: 'all',
+    project: '',
+    sessions: false,
+    page: 1,
+    order: 'newest',
+    facets: {},
+    selecting: false,
+    tree: { partitioned: true },
+  }
   assert.equal(
-    env3.ops.libraryKey('project', 'p1', { partitioned: true }),
-    api.libraryPartitionKey('project', 'p1', true),
-    '3-arg libraryKey preserves sessions=true from current state',
+    envSave.libraryKey('project', 'p1', { partitioned: true }),
+    api.libraryPartitionKey('project', 'p1', false),
   )
+  const pSaveReload = envSave.reloadAfterSave()
+  await envSave.pickNav('project', 'p-other', true)
+  treeDeferred.resolve({ partitioned: true, projects: [{ id: 'p-other', name: 'Other' }] })
+  await pSaveReload
+  assert.ok(saveUrl.includes(`partition=${encodeURIComponent(api.libraryPartitionKey('project', 'p-other', true))}`), 'post-save reload keeps latest switched session filter')
 })
 
 // ---- 5. Round-3 fixes: legacy migration, >32 preservation, ISO Z/.000Z & same-at event edit, dryRun & write-fail rebuild ----
@@ -1006,9 +1061,17 @@ test('legacy restore fields migrate before writing map, >32 restores survive, IS
   const ev1 = { version: 1, projectId: projId, decisionId: 'dec-edit', oldSummary: 'Unrelated draft one', keywords: [], at: '2026-12-15T12:00:00Z' }
   const ev2Same = { version: 1, projectId: projId, decisionId: 'dec-edit', oldSummary: 'Unrelated draft one', keywords: [], at: '2026-12-15T12:00:00.000Z' }
   const ev3Edited = { version: 1, projectId: projId, decisionId: 'dec-edit', oldSummary: 'Uses offset pagination v1 edited', keywords: [], at: '2026-12-15T12:00:00.000Z' }
+  const evMicro1 = { version: 1, projectId: projId, decisionId: 'dec-micro', oldSummary: 'Microsecond check', keywords: [], at: '2026-12-15T10:00:00.123001Z' }
+  const evMicro2 = { version: 1, projectId: projId, decisionId: 'dec-micro', oldSummary: 'Microsecond check', keywords: [], at: '2026-12-15T10:00:00.123999Z' }
+  const evTz1 = { version: 1, projectId: projId, decisionId: 'dec-tz', oldSummary: 'Timezone frac check', keywords: [], at: '2026-12-15T12:00:00.1230+02:00' }
+  const evTz2 = { version: 1, projectId: projId, decisionId: 'dec-tz', oldSummary: 'Timezone frac check', keywords: [], at: '2026-12-15T10:00:00.123000Z' }
   assert.equal(claimSupersededEvent(ev1, { seen }), true)
   assert.equal(claimSupersededEvent(ev2Same, { seen }), false, 'same text & normalized Z/.000Z instant deduped')
   assert.equal(claimSupersededEvent(ev3Edited, { seen }), true, 'edited summary at same timestamp allowed')
+  assert.equal(claimSupersededEvent(evMicro1, { seen }), true)
+  assert.equal(claimSupersededEvent(evMicro2, { seen }), true, 'distinct microseconds (.123001Z vs .123999Z) not merged')
+  assert.equal(claimSupersededEvent(evTz1, { seen }), true)
+  assert.equal(claimSupersededEvent(evTz2, { seen }), false, 'equivalent offset & trailing-zero fractional ISO matches')
 
   const lc = new MemoryLifecycle({ client, config, breaker: new CircuitBreaker(), projects: {} })
   onCleanup(t, () => lc.dispose())
