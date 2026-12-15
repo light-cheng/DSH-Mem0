@@ -123,6 +123,7 @@ function makeNativeClient(t, { extractedFacts = [], embedCounter, model = 'test-
       llm: { provider: 'openai', baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-llm', apiKey: 'test-key', maxTokens: 4000, temperature: 0 },
     }),
   })
+  onCleanup(t, () => store.close())
   onCleanup(t, () => client.dispose())
   return { dir, store, config, client }
 }
