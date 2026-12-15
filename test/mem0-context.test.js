@@ -217,6 +217,23 @@ test('projectBackground reads no file: peek() serves the cache, no stat, no read
 test('cleanBackground and stripPaths keep ordinary text', () => {
   assert.equal(stripPaths('use and/or, run /strata, 3/4 passed'), 'use and/or, run /strata, 3/4 passed')
   assert.equal(stripPaths('see ~/code/app and C:\\Users\\x\\y now'), 'see [path] and [path] now')
+  assert.equal(
+    stripPaths('read path:/Users/alice/work/app and "C:\\Users\\Jane Doe\\Projects\\Demo" today'),
+    'read path:[path] and "[path]" today',
+  )
+  assert.equal(
+    stripPaths('see "file:///Users/Jane Doe/Projects/Demo", “C:\\Users\\Jane Doe\\Projects\\Demo”, path:file:///Users/alice/work/app now'),
+    'see "[path]", “[path]”, path:[path] now',
+  )
+  assert.equal(
+    stripPaths('from /Users/O’Neil/Projects/Demo and “path:file:///Users/Jane Doe/Projects/Demo” today'),
+    'from [path] and “path:[path]” today',
+  )
+  assert.equal(
+    stripPaths('see ‘/Users/O’Neil/Projects/Demo’ and ‘path:file:///Users/O’Neil/Projects/Demo’ now'),
+    'see ‘[path]’ and ‘path:[path]’ now',
+  )
+  assert.equal(stripPaths("open '/Users/Jane Doe/My App/cfg.json' now"), "open '[path]' now")
   assert.equal(cleanBackground(''), '')
 })
 
