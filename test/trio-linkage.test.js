@@ -25,10 +25,32 @@ import {
 import { SqliteStore } from '../lib/store-sqlite.js'
 import { createMem0Tools } from '../lib/tools.js'
 
+const tempDirsByTest = new WeakMap()
+
+function removeDirSafe(dir) {
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+}
+
 function makeTempDir(t, prefix = 'dsh-mem0-trio-') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  let entry = tempDirsByTest.get(t)
+  if (!entry) {
+    entry = { dirs: [], cleanups: [] }
+    tempDirsByTest.set(t, entry)
+    t.after(async () => {
+      // Close DB/client handles in LIFO order before removing temp directories (required on Windows).
+      for (const fn of entry.cleanups.reverse()) await fn()
+      for (const d of entry.dirs) removeDirSafe(d)
+    })
+  }
+  entry.dirs.push(dir)
   return dir
+}
+
+function onCleanup(t, fn) {
+  const entry = tempDirsByTest.get(t)
+  if (entry) entry.cleanups.push(fn)
+  else t.after(fn)
 }
 
 function unitVec(a, b, c) {
@@ -101,7 +123,7 @@ function makeNativeClient(t, { extractedFacts = [], embedCounter, model = 'test-
       llm: { provider: 'openai', baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-llm', apiKey: 'test-key', maxTokens: 4000, temperature: 0 },
     }),
   })
-  t.after(() => client.dispose())
+  onCleanup(t, () => client.dispose())
   return { dir, store, config, client }
 }
 
@@ -218,7 +240,7 @@ test('profileSectionText locks isManagedProject per session and outputs only # G
     config,
     state: new MaintenanceState(path.join(dir, 'm2.json')),
   })
-  t.after(() => maintenance.dispose())
+  onCleanup(t, () => maintenance.dispose())
   maintenance.state.write({
     version: 2,
     userId: '',
@@ -590,7 +612,7 @@ test('SqliteStore migrates legacy table without superseded_at, exempts pinned/ma
   legacyDb.close()
 
   const store = new SqliteStore({ filePath }).open()
-  t.after(() => store.close())
+  onCleanup(t, () => store.close())
   const cols = store.db.prepare('PRAGMA table_info(memories)').all().map((c) => c.name)
   assert.ok(cols.includes('superseded_at'))
 
@@ -676,7 +698,7 @@ test('normalizeSupersededEvent validates v1 & ISO-8601 at; decision-superseded m
     projects: {},
     maintenance: { invalidateProjects: (ids) => invalidated.push(...ids) },
   })
-  t.after(() => lc.dispose())
+  onCleanup(t, () => lc.dispose())
 
   const embedsBeforeEvent = embedCounter.count
   assert.equal(lc.onSlateSuperseded(valid), true)
@@ -724,7 +746,7 @@ test('MemoryMaintenance excludes superseded memories from project summary and re
     state,
     slateContext: () => slateCtx,
   })
-  t.after(() => maintenance.dispose())
+  onCleanup(t, () => maintenance.dispose())
 
   await maintenance.run('manual')
   assert.equal(store.get('m-old').superseded, true)
@@ -818,7 +840,7 @@ test('mem0Sync v1 works with server and platform Mem0RestClient without sending 
 test('index.js provides mem0Sync when off and isolates strata/fold-landed (setImmediate + archiveRef) and decision-superseded listeners', async (t) => {
   const dirOff = makeTempDir(t, 'dsh-mem0-off-')
   const ctxOff = pluginCtx(dirOff)
-  t.after(() => ctxOff.close())
+  onCleanup(t, () => ctxOff.close())
   await apply(ctxOff, { enabled: false, backend: 'platform', apiKey: 'm0-test', userId: 'u1' })
   assert.equal(ctxOff.provided.get(MEM0_SYNC_SERVICE)?.version, 1)
   assert.equal(ctxOff.provided.get(MEM0_SYNC_SERVICE)?.compat, 1)
@@ -839,7 +861,7 @@ test('index.js provides mem0Sync when off and isolates strata/fold-landed (setIm
     loaderEntries: [{ options: { name: 'dsh-slate' }, disabled: false }],
     services: { sessions: { get: (id) => (id === session.id ? session : undefined) } },
   })
-  t.after(() => ctx.close())
+  onCleanup(t, () => ctx.close())
   await apply(ctx, {
     backend: 'oss',
     userId: 'u1',
@@ -893,7 +915,7 @@ test('index.js provides mem0Sync when off and isolates strata/fold-landed (setIm
 
   // Wait briefly for the background capture queue to persist the fold summary.
   const store = new SqliteStore({ filePath: storePath }).open()
-  t.after(() => store.close())
+  onCleanup(t, () => store.close())
   let saved = []
   for (let i = 0; i < 40; i += 1) {
     saved = store.list({ user_id: 'u1' }, { limit: 20 })
