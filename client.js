@@ -10394,7 +10394,7 @@ window.__ModuleLoader__.load({
     }
 
     /** One memory in the list: click (or Enter) opens its details. */
-    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked, actions, deleting, busyAction }) {
+    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked, actions, deleting, busyAction, deleteBusy = false }) {
       const text = memory.memory || '—'
       const rowBusyAction = busyAction || (deleting ? 'deleting' : '')
       const rowBusy = Boolean(rowBusyAction)
@@ -10461,7 +10461,7 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'mem0-icon-btn mem0-danger',
-                  disabled: !memory.deletable || rowBusy,
+                  disabled: !memory.deletable || rowBusy || deleteBusy,
                   title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
                   onClick: (event) => {
                     event.stopPropagation()
@@ -10558,7 +10558,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The slide-in drawer with one memory in full (read only; the row actions live here). */
-    function MemoryDrawer({ t, drawer, tree, customCategories = [], busy, busyAction = '', actions }) {
+    function MemoryDrawer({ t, drawer, tree, customCategories = [], busy, busyAction = '', deleteBusy = false, actions }) {
       const drawerBusyAction = busyAction || (busy ? 'deleting' : '')
       const drawerBusy = Boolean(drawerBusyAction)
       useEffect(() => {
@@ -10699,7 +10699,7 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'mem0-icon-btn mem0-danger',
-                        disabled: !memory.deletable || drawerBusy,
+                        disabled: !memory.deletable || drawerBusy || deleteBusy,
                         title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
                         onClick: () => actions.remove(memory.id),
                       },
@@ -10872,7 +10872,7 @@ window.__ModuleLoader__.load({
     }
 
     function MemoryLibrary({ t, backend, tree, library, actions }) {
-      const { query, filter, project, sessions, order, state, flash, notice, deleting, busyMemories = {}, facets, drawer, missingDismissed, selecting, selected } = library
+      const { query, filter, project, sessions, order, state, flash, notice, deleting, busyMemories = {}, deleteBusy = false, facets, drawer, missingDismissed, selecting, selected } = library
       const data = state.data
       const view = libraryView(data)
       const notes = []
@@ -11049,6 +11049,7 @@ window.__ModuleLoader__.load({
                         flash: flash === memory.id,
                         deleting: deleting === memory.id,
                         busyAction: busyMemories[memory.id] || (deleting === memory.id ? 'deleting' : ''),
+                        deleteBusy,
                         actions,
                         onOpen: () => (picking ? actions.toggleRow(memory) : actions.openDrawer(memory.id)),
                       }),
@@ -11093,6 +11094,7 @@ window.__ModuleLoader__.load({
           customCategories,
           busy: Boolean(drawer?.id && (busyMemories[drawer.id] || deleting === drawer.id)),
           busyAction: drawer?.id ? busyMemories[drawer.id] || (deleting === drawer.id ? 'deleting' : '') : '',
+          deleteBusy,
           actions,
         }),
       )
@@ -12650,6 +12652,214 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Stateful async controller for memory library reloads, single-delete locking,
+     * and restore actions. Separates GET ordering (`memoryRequest`) from user view
+     * changes (`viewVersion`) so concurrent restores can both refresh cleanly.
+     */
+    function createLibraryOps({
+      t,
+      fetchJson,
+      getLang = () => 'en',
+      memoryRequest = { current: 0 },
+      viewVersion = { current: 0 },
+      busyMemoriesRef = { current: {} },
+      singleDeleteBusyRef = { current: false },
+      getLibraryState,
+      getDrawerId = () => null,
+      setMemoryState,
+      setLibraryFacets,
+      setLibraryPage,
+      setLibraryFilter,
+      setLibraryProject,
+      setLibrarySessions,
+      setLibraryOrder,
+      setMemoryBusy = () => {},
+      setSingleDeleteBusy = () => {},
+      setDeleteState = () => {},
+      setDeleteDialog = () => {},
+      setLibraryNotice = () => {},
+      loadTree = async () => null,
+      refreshStatus = async () => null,
+      openDrawer = async () => {},
+      closeDrawer = () => {},
+    }) {
+      const bumpView = () => {
+        viewVersion.current += 1
+        return viewVersion.current
+      }
+
+      const libraryKey = (filter, project, tree, sessions) =>
+        libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
+
+      const libraryRequest = (overrides = {}) => {
+        const cur = getLibraryState()
+        return {
+          query: cur.query,
+          key: libraryPartitionKey(cur.tree?.partitioned ? cur.filter : 'all', cur.project, cur.sessions),
+          page: cur.page,
+          order: cur.order,
+          facets: cur.facets,
+          size: cur.selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE,
+          ...overrides,
+        }
+      }
+
+      const loadMemories = async ({ query = '', key = '', page = 1, order = 'newest', locate = '', facets = {}, size = LIBRARY_PAGE_SIZE } = {}) => {
+        const request = ++memoryRequest.current
+        setMemoryState((current) => ({ phase: 'loading', data: current?.data ?? null, message: '' }))
+        try {
+          const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: getLang(), locate, facets, size }))) ?? { ok: false, error: 'empty answer', memories: [] }
+          if (request !== memoryRequest.current) return null
+          if (Array.isArray(data?.kindCategories) && isCustomKindId(facets?.kind) && !data.kindCategories.some((cat) => cat?.id === facets.kind)) {
+            const nextFacets = { ...facets, kind: '' }
+            setLibraryFacets((current) => (current?.kind === facets.kind ? { ...current, kind: '' } : current))
+            if (page !== 1) setLibraryPage(1)
+            return loadMemories({ query, key, page: 1, order, locate, facets: nextFacets, size })
+          }
+          setMemoryState({ phase: 'ready', data, message: '' })
+          return data
+        } catch (error) {
+          if (request !== memoryRequest.current) return null
+          setMemoryState({ phase: 'error', data: null, message: error.message })
+          return null
+        }
+      }
+
+      // Skip reloads started before a view/filter change; after a delete on the last page, step back.
+      const reloadLibrary = async ({ expectedView } = {}) => {
+        if (expectedView !== undefined && expectedView !== viewVersion.current) return null
+        const reqState = getLibraryState()
+        const reqPage = reqState.page
+        const data = await loadMemories(libraryRequest())
+        if (expectedView !== undefined && expectedView !== viewVersion.current) return data
+        if (data?.ok !== false && Array.isArray(data?.memories) && data.memories.length === 0 && reqPage > 1) {
+          if (getLibraryState().page === reqPage) {
+            setLibraryPage(reqPage - 1)
+            return loadMemories(libraryRequest({ page: reqPage - 1 }))
+          }
+        }
+        return data
+      }
+
+      const reloadWith = (overrides) => {
+        bumpView()
+        setLibraryPage(1)
+        return loadMemories(libraryRequest({ page: 1, ...overrides }))
+      }
+
+      const pickNav = (filter, project, sessions) => {
+        setLibraryFilter?.(filter)
+        setLibraryProject?.(project)
+        setLibrarySessions?.(sessions)
+        return reloadWith({ key: libraryKey(filter, project, getLibraryState().tree, sessions) })
+      }
+
+      const toggleFacet = (id) => {
+        const cur = getLibraryState().facets ?? {}
+        const facets = { ...cur, [id]: !cur[id] }
+        setLibraryFacets?.(facets)
+        return reloadWith({ facets })
+      }
+
+      const setKind = (kind) => {
+        const facets = { ...(getLibraryState().facets ?? {}), kind }
+        setLibraryFacets?.(facets)
+        return reloadWith({ facets })
+      }
+
+      const setSource = (source) => {
+        const facets = { ...(getLibraryState().facets ?? {}), source }
+        setLibraryFacets?.(facets)
+        return reloadWith({ facets })
+      }
+
+      const setOrder = (order) => {
+        setLibraryOrder?.(order)
+        return reloadWith({ order })
+      }
+
+      const setPage = (page) => {
+        bumpView()
+        setLibraryPage(page)
+        return loadMemories(libraryRequest({ page }))
+      }
+
+      const deleteMemory = async (id) => {
+        if (!id || singleDeleteBusyRef.current || busyMemoriesRef.current[id]) return null
+        const startedView = viewVersion.current
+        singleDeleteBusyRef.current = true
+        setSingleDeleteBusy(true)
+        setMemoryBusy(id, 'deleting')
+        setDeleteState({ id, outcome: 'reading', message: '' })
+        setLibraryNotice(null)
+        try {
+          const result = await deleteMemoryFlow({
+            t,
+            id,
+            request: fetchJson,
+            // The in-page dialog answers; Escape, the backdrop and Cancel say no.
+            confirm: (_text, memory) => new Promise((resolve) => setDeleteDialog({ memory, resolve })),
+            reload: async () => {
+              await reloadLibrary({ expectedView: startedView })
+              void loadTree()
+              void refreshStatus({ translate: false })
+            },
+          })
+          setDeleteState({ id: null, outcome: result.outcome, message: result.message })
+          if (result.outcome === 'deleted' && getDrawerId() === id) closeDrawer()
+          if (result.message) setLibraryNotice({ error: result.outcome === 'error', text: result.message })
+          return result
+        } finally {
+          singleDeleteBusyRef.current = false
+          setSingleDeleteBusy(false)
+          setMemoryBusy(id, null)
+        }
+      }
+
+      const restoreSuperseded = async (id) => {
+        if (!id || busyMemoriesRef.current[id]) return null
+        const startedView = viewVersion.current
+        setMemoryBusy(id, 'restoring')
+        try {
+          const outcome = await fetchJson(MEMORIES_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'restore-superseded', id }),
+          })
+          if (!outcome?.ok) throw new Error(outcome?.error || t('memoryRestoreNormalError'))
+          setLibraryNotice({ error: false, text: t('memoryRestoredNormal') })
+          await reloadLibrary({ expectedView: startedView })
+          if (getDrawerId() === id) void openDrawer(id)
+          void refreshStatus({ translate: false })
+          return outcome
+        } catch (error) {
+          setLibraryNotice({ error: true, text: `${t('memoryRestoreNormalError')}: ${error.message}` })
+          return null
+        } finally {
+          setMemoryBusy(id, null)
+        }
+      }
+
+      return {
+        bumpView,
+        libraryKey,
+        libraryRequest,
+        loadMemories,
+        reloadLibrary,
+        reloadWith,
+        pickNav,
+        toggleFacet,
+        setKind,
+        setSource,
+        setOrder,
+        setPage,
+        deleteMemory,
+        restoreSuperseded,
+      }
+    }
+
     function ConfigPage({ t, ctx }) {
       const form = ctx.configForms.get(ENTRY_ID)
       const mirror = ctx.configForms.describe()
@@ -12716,6 +12926,8 @@ window.__ModuleLoader__.load({
       const [reportTexts, setReportTexts] = useState(null)
       const [memoryState, setMemoryState] = useState({ phase: 'idle', data: null, message: '' })
       const [deleteState, setDeleteState] = useState({ id: null, outcome: 'idle', message: '' })
+      const [singleDeleteBusy, setSingleDeleteBusy] = useState(false)
+      const singleDeleteBusyRef = useRef(false)
       const [busyMemories, setBusyMemories] = useState({})
       const busyMemoriesRef = useRef({})
       const setMemoryBusy = (id, action) => {
@@ -12857,26 +13069,26 @@ window.__ModuleLoader__.load({
       // The backend pages (PR3): one request is one page of 20; `locate`
       // asks for the page holding that memory.
       const memoryRequest = useRef(0)
-      const loadMemories = useCallback(async ({ query = '', key = '', page = 1, order = 'newest', locate = '', facets = {}, size = LIBRARY_PAGE_SIZE } = {}) => {
-        const request = ++memoryRequest.current
-        setMemoryState((current) => ({ phase: 'loading', data: current.data, message: '' }))
+      const viewVersion = useRef(0)
+
+      // The details drawer: one read-only detail request per open.
+      const drawerRequest = useRef(0)
+      const openDrawer = async (id) => {
+        const request = ++drawerRequest.current
+        setDrawer((current) => ({ id, phase: 'loading', data: current?.id === id ? current.data : null, message: '' }))
         try {
-          const data = (await fetchJson(libraryUrl({ query, key, page, order, lang: pageLanguage(ctx), locate, facets, size }))) ?? { ok: false, error: 'empty answer', memories: [] }
-          if (request !== memoryRequest.current) return null
-          if (Array.isArray(data?.kindCategories) && isCustomKindId(facets?.kind) && !data.kindCategories.some((cat) => cat?.id === facets.kind)) {
-            const nextFacets = { ...facets, kind: '' }
-            setLibraryFacets((current) => (current?.kind === facets.kind ? { ...current, kind: '' } : current))
-            if (page !== 1) setLibraryPage(1)
-            return loadMemories({ query, key, page: 1, order, locate, facets: nextFacets, size })
-          }
-          setMemoryState({ phase: 'ready', data, message: '' })
-          return data
+          const data = await fetchJson(`${MEMORIES_PATH}?detail=${encodeURIComponent(id)}&lang=${encodeURIComponent(pageLanguage(ctx))}`)
+          if (request !== drawerRequest.current) return
+          setDrawer({ id, phase: 'ready', data, message: '' })
         } catch (error) {
-          if (request !== memoryRequest.current) return null
-          setMemoryState({ phase: 'error', data: null, message: error.message })
-          return null
+          if (request !== drawerRequest.current) return
+          setDrawer({ id, phase: 'error', data: null, message: error.message })
         }
-      }, [])
+      }
+      const closeDrawer = () => {
+        drawerRequest.current += 1
+        setDrawer(null)
+      }
 
       // The newest finished classification run seen on the maintenance tab: outlives the tab being closed (M10).
       const kindDoneRef = useRef(null)
@@ -12892,45 +13104,55 @@ window.__ModuleLoader__.load({
           selecting,
           tree: memoryTree,
         }
-      const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree, sessions = librarySessions) =>
-        libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
-      const libraryRequest = (overrides = {}) => {
-        const cur = currentLibraryState()
-        return {
-          query: cur.query,
-          key: libraryPartitionKey(cur.tree?.partitioned ? cur.filter : 'all', cur.project, cur.sessions),
-          page: cur.page,
-          order: cur.order,
-          facets: cur.facets,
-          size: cur.selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE,
-          ...overrides,
-        }
-      }
-      // After a delete the page may be empty: step back to the one before.
-      const reloadLibrary = async ({ expectedRequest } = {}) => {
-        if (expectedRequest !== undefined && expectedRequest !== memoryRequest.current) return null
-        const reqState = currentLibraryState()
-        const reqPage = reqState.page
-        const data = await loadMemories(libraryRequest())
-        if (data?.ok !== false && Array.isArray(data?.memories) && data.memories.length === 0 && reqPage > 1) {
-          if (currentLibraryState().page === reqPage) {
-            setLibraryPage(reqPage - 1)
-            return loadMemories(libraryRequest({ page: reqPage - 1 }))
-          }
-        }
-        return data
-      }
+
+      const libraryOps = createLibraryOps({
+        t,
+        fetchJson,
+        getLang: () => pageLanguage(ctx),
+        memoryRequest,
+        viewVersion,
+        busyMemoriesRef,
+        singleDeleteBusyRef,
+        getLibraryState: currentLibraryState,
+        getDrawerId: () => drawerNow.current?.id ?? null,
+        setMemoryState,
+        setLibraryFacets,
+        setLibraryPage,
+        setLibraryFilter,
+        setLibraryProject,
+        setLibrarySessions,
+        setLibraryOrder,
+        setMemoryBusy,
+        setSingleDeleteBusy,
+        setDeleteState,
+        setDeleteDialog,
+        setLibraryNotice,
+        loadTree,
+        refreshStatus,
+        openDrawer,
+        closeDrawer,
+      })
+      const {
+        libraryKey,
+        libraryRequest,
+        loadMemories,
+        reloadLibrary,
+        reloadWith,
+        deleteMemory,
+        restoreSuperseded,
+      } = libraryOps
 
       // First load: the tree (for counts and filters) and the first page.
       useEffect(() => {
         void loadTree()
         void loadMemories({})
-      }, [loadTree, loadMemories])
+      }, [loadTree])
 
       // Search as the user types (Enter searches at once).
       const searchTimer = useRef(null)
       useEffect(() => () => clearTimeout(searchTimer.current), [])
       const setQuery = (value) => {
+        libraryOps.bumpView()
         setMemoryQuery(value)
         setLibraryPage(1)
         clearTimeout(searchTimer.current)
@@ -12961,6 +13183,7 @@ window.__ModuleLoader__.load({
         const shown = libraryView(memoryState.data).items.some((memory) => memory?.id === id)
         if (!shown) {
           clearTimeout(searchTimer.current)
+          libraryOps.bumpView()
           setMemoryQuery('')
           setLibraryFilter('all')
           setLibraryProject('')
@@ -12980,33 +13203,6 @@ window.__ModuleLoader__.load({
         }
         setFlashMemory(id)
         setScrollTarget(`mem0-m-${id}`)
-      }
-
-      const deleteMemory = async (id) => {
-        if (!id || busyMemoriesRef.current[id]) return
-        const startedRequest = memoryRequest.current
-        setMemoryBusy(id, 'deleting')
-        setDeleteState({ id, outcome: 'reading', message: '' })
-        setLibraryNotice(null)
-        try {
-          const result = await deleteMemoryFlow({
-            t,
-            id,
-            request: fetchJson,
-            // The in-page dialog answers; Escape, the backdrop and Cancel say no.
-            confirm: (_text, memory) => new Promise((resolve) => setDeleteDialog({ memory, resolve })),
-            reload: async () => {
-              await reloadLibrary({ expectedRequest: startedRequest })
-              void loadTree()
-              void refreshStatus({ translate: false })
-            },
-          })
-          setDeleteState({ id: null, outcome: result.outcome, message: result.message })
-          if (result.outcome === 'deleted') closeDrawer()
-          if (result.message) setLibraryNotice({ error: result.outcome === 'error', text: result.message })
-        } finally {
-          setMemoryBusy(id, null)
-        }
       }
 
       const answerDelete = (yes) => {
@@ -13088,54 +13284,6 @@ window.__ModuleLoader__.load({
         }
       }
 
-      // Restore an outdated project memory back to active recall.
-      const restoreSuperseded = async (id) => {
-        if (!id || busyMemoriesRef.current[id]) return
-        const startedRequest = memoryRequest.current
-        setMemoryBusy(id, 'restoring')
-        try {
-          const outcome = await fetchJson(MEMORIES_PATH, {
-            method: 'POST',
-            retry: false,
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ action: 'restore-superseded', id }),
-          })
-          if (!outcome?.ok) throw new Error(outcome?.error || t('memoryRestoreNormalError'))
-          setLibraryNotice({ error: false, text: t('memoryRestoredNormal') })
-          await reloadLibrary({ expectedRequest: startedRequest })
-          if (drawerNow.current?.id === id) void openDrawer(id)
-          void refreshStatus({ translate: false })
-        } catch (error) {
-          setLibraryNotice({ error: true, text: `${t('memoryRestoreNormalError')}: ${error.message}` })
-        } finally {
-          setMemoryBusy(id, null)
-        }
-      }
-
-      // The details drawer: one read-only detail request per open.
-      const drawerRequest = useRef(0)
-      const openDrawer = async (id) => {
-        const request = ++drawerRequest.current
-        setDrawer((current) => ({ id, phase: 'loading', data: current?.id === id ? current.data : null, message: '' }))
-        try {
-          const data = await fetchJson(`${MEMORIES_PATH}?detail=${encodeURIComponent(id)}&lang=${encodeURIComponent(pageLanguage(ctx))}`)
-          if (request !== drawerRequest.current) return
-          setDrawer({ id, phase: 'ready', data, message: '' })
-        } catch (error) {
-          if (request !== drawerRequest.current) return
-          setDrawer({ id, phase: 'error', data: null, message: error.message })
-        }
-      }
-      const closeDrawer = () => {
-        drawerRequest.current += 1
-        setDrawer(null)
-      }
-      // New facets, a new navigation row or order start again at page 1.
-      const reloadWith = (overrides) => {
-        setLibraryPage(1)
-        void loadMemories(libraryRequest({ page: 1, ...overrides }))
-      }
-
       const toggleRows = (rows) => {
         setLibraryNotice(null)
         setSelected((current) => {
@@ -13151,6 +13299,7 @@ window.__ModuleLoader__.load({
       }
       const toggleRow = (memory) => toggleRows([memory])
       const setSelectMode = (on, { facets = libraryFacets, key } = {}) => {
+        libraryOps.bumpView()
         setSelecting(on)
         setSelected({})
         setLibraryNotice(null)
@@ -13195,6 +13344,7 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // Move-project confirmation reload bumps view version so older mutations cannot overwrite it.
       const runMerge = async () => {
         const dialog = mergeDialog
         if (!dialog?.into) return
@@ -13205,6 +13355,7 @@ window.__ModuleLoader__.load({
           setMergeDialog(null)
           const tree = await loadTree()
           const target = findProject(tree, out.into) ?? findProject(memoryTree, out.into)
+          libraryOps.bumpView()
           setLibraryFilter('project')
           setLibraryProject(target?.id ?? out.into)
           setLibrarySessions(false)
@@ -13223,32 +13374,16 @@ window.__ModuleLoader__.load({
         askMerge: (from) => setMergeDialog({ from, into: '' }),
         searchNow: () => {
           clearTimeout(searchTimer.current)
+          libraryOps.bumpView()
           setLibraryPage(1)
           void loadMemories(libraryRequest({ page: 1 }))
         },
         // A navigation row: all / global / projects / one project, or the
         // session memories one level below a project or Global.
-        pickNav: (filter, project, sessions) => {
-          setLibraryFilter(filter)
-          setLibraryProject(project)
-          setLibrarySessions(sessions)
-          reloadWith({ key: libraryKey(filter, project, memoryTree, sessions) })
-        },
-        toggleFacet: (id) => {
-          const facets = { ...libraryFacets, [id]: !libraryFacets[id] }
-          setLibraryFacets(facets)
-          reloadWith({ facets })
-        },
-        setKind: (kind) => {
-          const facets = { ...libraryFacets, kind }
-          setLibraryFacets(facets)
-          reloadWith({ facets })
-        },
-        setSource: (source) => {
-          const facets = { ...libraryFacets, source }
-          setLibraryFacets(facets)
-          reloadWith({ facets })
-        },
+        pickNav: (filter, project, sessions) => void libraryOps.pickNav(filter, project, sessions),
+        toggleFacet: (id) => void libraryOps.toggleFacet(id),
+        setKind: (kind) => void libraryOps.setKind(kind),
+        setSource: (source) => void libraryOps.setSource(source),
         // "N memories' sessions can't be found" / "belong to archived sessions":
         // show exactly those, in selection mode (the way to act on them).
         showMissing: () => showSessionState('missing'),
@@ -13267,13 +13402,9 @@ window.__ModuleLoader__.load({
         togglePage: (rows) => toggleRows(rows),
         askBatch: (kind) => askBatch(kind),
         dismissMissing: () => setMissingDismissed(true),
-        setOrder: (order) => {
-          setLibraryOrder(order)
-          reloadWith({ order })
-        },
+        setOrder: (order) => void libraryOps.setOrder(order),
         setPage: (page) => {
-          setLibraryPage(page)
-          void loadMemories(libraryRequest({ page }))
+          void libraryOps.setPage(page)
           setScrollTarget('mem0-library')
         },
         openDrawer: (id) => void openDrawer(id),
@@ -14286,6 +14417,7 @@ window.__ModuleLoader__.load({
               notice: libraryNotice,
               deleting: deleteState.outcome === 'reading' || deleteState.outcome === 'deleting' ? deleteState.id : null,
               busyMemories,
+              deleteBusy: singleDeleteBusy,
             },
             actions: libraryActions,
           }),
@@ -14367,6 +14499,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
   },
 })

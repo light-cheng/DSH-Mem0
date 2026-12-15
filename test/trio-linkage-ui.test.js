@@ -220,7 +220,7 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   ])
   store.markSuperseded(['mem-old', 'mem-foreign', 'mem-other-user'], {
     superseded: true,
-    reason: 'Dropped /Users/alice/work/app/cfg.json C:\\Users\\bob\\notes.md D:/dev/secret.ts ~/secret.env sk-test-12345678901234567890',
+    reason: 'Dropped path:/Users/alice/work/app/cfg.json "C:\\Users\\Jane Doe\\Projects\\Demo" D:/dev/secret.ts ~/secret.env sk-test-12345678901234567890',
     refId: 'adr-4',
     at: '2026-12-15T10:00:00.000Z',
   })
@@ -250,7 +250,7 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   assert.equal(rowOld.superseded, true)
   assert.equal(rowOld.supersededAt, '2026-12-15T10:00:00.000Z')
   assert.ok(rowOld.supersededReason && rowOld.supersededReason.length <= 120)
-  for (const leak of ['/Users/alice', 'C:\\Users\\bob', 'D:/dev/secret.ts', '~/secret.env', '12345678901234567890']) {
+  for (const leak of ['path:/Users/alice', '/Users/alice', 'Jane Doe', 'C:\\Users', 'D:/dev/secret.ts', '~/secret.env', '12345678901234567890']) {
     assert.equal(rowOld.supersededReason.includes(leak), false, `leak found: ${leak}`)
   }
   assert.equal(rowActive.superseded, false)
@@ -268,11 +268,14 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
     version: 1,
     projectId: projId,
     decisionId: 'adr-5',
-    oldSummary: 'Legacy rule from /Users/alice/private/repo.md and C:/Users/bob/key.txt sk-abc123456789012345678901',
+    oldSummary: 'Legacy rule from path:/Users/alice/private/repo.md and "C:\\Users\\Jane Doe\\secret.txt" sk-abc123456789012345678901',
     keywords: [],
     at: '2026-12-15T10:05:00.000Z',
   })
   await lc.supersededQueue
+  const afterEvent = store.get('mem-active')
+  assert.equal(String(afterEvent.metadata.slate_superseded_reason || '').includes('/Users/alice'), false)
+  assert.equal(String(afterEvent.metadata.slate_superseded_reason || '').includes('Jane Doe'), false)
 
   // Input validation, CSRF, and ownership guards on POST restore-superseded.
   assert.equal((await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'mem-old' }, { origin: 'https://evil.example' })).status, 403)
@@ -612,4 +615,292 @@ test('client.js keeps button contrast, updated copy, target-checked keyDown, bus
   assert.equal(rowButtons.length, 2)
   assert.equal(rowButtons[0].props.disabled, true)
   assert.equal(rowButtons[1].props.disabled, true)
+})
+
+// ---- 4. Round-2 fixes: per-decision restore map + textHash, orphan project rebuild, client.js P1-3/P2-3/P2-4 ----
+
+test('per-decision restore map avoids clobbering across alternating decisions and respects textHash changes', async (t) => {
+  const { dir, store, client, config } = makeNativeStore(t)
+  const projId = 'p3333444455556666'
+  store.setProject(projId, { name: 'BillingApp', kind: 'git' })
+  store.insert([
+    { id: 'm-shared', text: 'Billing service uses offset pagination token', hash: 'h-shared', vector: embedForText('offset pagination'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+  ])
+
+  let decAText = 'Billing uses offset pagination'
+  let decAAt = '2026-12-15T09:00:00.000Z'
+  let decBAt = undefined
+  const slateCtx = {
+    version: 1,
+    available: () => true,
+    isManagedProject: () => true,
+    projectFacts: ({ includeSuperseded } = {}) => ({
+      projectId: projId,
+      facts: includeSuperseded
+        ? [
+            { id: 'dec-a', kind: 'decision', text: decAText, status: 'superseded', ...(decAAt ? { supersededAt: decAAt } : {}) },
+            { id: 'dec-b', kind: 'decision', text: 'Billing drops offset pagination v2', status: 'superseded', ...(decBAt ? { supersededAt: decBAt } : {}) },
+          ]
+        : [],
+    }),
+  }
+  const maintenance = new MemoryMaintenance({
+    client,
+    config: { ...config, hygieneEnabled: true, modelHygiene: false, profileEnabled: true },
+    state: new MaintenanceState(path.join(dir, 'maintenance.json')),
+    slateContext: () => slateCtx,
+  })
+  onCleanup(t, () => maintenance.dispose())
+  const handler = harness({ config, client, activity: {}, maintenance }).get(GUI_MEMORIES_PATH)
+
+  await maintenance.run('manual')
+  assert.equal(store.get('m-shared').superseded, true)
+  assert.equal(store.get('m-shared').metadata.slate_superseded_ref, 'dec-a')
+
+  // Restore decision A.
+  assert.equal((await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'm-shared' })).status, 200)
+  // Now decision B (no supersededAt) also matches m-shared -> marks it.
+  await maintenance.run('manual')
+  assert.equal(store.get('m-shared').superseded, true)
+  assert.equal(store.get('m-shared').metadata.slate_superseded_ref, 'dec-b')
+
+  // Restore decision B: slate_restored_by_ref keeps BOTH dec-a and dec-b!
+  assert.equal((await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'm-shared' })).status, 200)
+  const restoredMeta = store.get('m-shared').metadata
+  assert.ok(restoredMeta.slate_restored_by_ref['dec-a'], 'dec-a restore record preserved')
+  assert.ok(restoredMeta.slate_restored_by_ref['dec-b'], 'dec-b restore record preserved')
+
+  // Next patrol skips BOTH dec-a and dec-b (even with missing decBAt).
+  await maintenance.run('manual')
+  assert.equal(Boolean(store.get('m-shared').superseded), false)
+
+  // Editing decision A text (same id & same timestamp) changes textHash -> re-marks cleanly.
+  decAText = 'Billing dropped legacy offset pagination completely'
+  await maintenance.run('manual')
+  assert.equal(store.get('m-shared').superseded, true)
+  assert.equal(store.get('m-shared').metadata.slate_superseded_ref, 'dec-a')
+})
+
+test('restoring the only superseded memory in a project auto-rebuilds summary via maybeRun', async (t) => {
+  const { dir, store, client, config } = makeNativeStore(t)
+  const projId = 'p4444555566667777'
+  store.setProject(projId, { name: 'SoleMem', kind: 'git' })
+  store.insert([
+    { id: 'm-sole', text: 'Sole project memory about retries', hash: 'h-sole', vector: embedForText('retries'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+  ])
+  store.markSuperseded(['m-sole'], { superseded: true, reason: 'Paused retry rule', refId: 'dec-sole', at: '2026-12-15T08:00:00.000Z' })
+
+  const state = new MaintenanceState(path.join(dir, 'maintenance.json'))
+  const cfg = { ...config, hygieneEnabled: true, modelHygiene: false, profileEnabled: true, hygieneIntervalDays: 365 }
+  const maintenance = new MemoryMaintenance({ client, config: cfg, state })
+  onCleanup(t, () => maintenance.dispose())
+
+  // Simulate an earlier run while m-sole was superseded (no project summary entry created for projId).
+  state.write({
+    scopes: {
+      [maintenance.scopeKey]: {
+        profile: { text: '## Global\n\nNo global items.', items: 0, builtAt: '2026-12-15T08:00:00.000Z' },
+        profiles: {},
+        hygiene: { lastRunAt: new Date().toISOString() },
+      },
+    },
+  })
+  assert.equal(maintenance.needsProfileRebuild(), false)
+
+  const handler = harness({ config: cfg, client, activity: {}, maintenance }).get(GUI_MEMORIES_PATH)
+  const res = await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'm-sole' })
+  assert.equal(res.status, 200)
+  assert.equal(maintenance.needsProfileRebuild(), true)
+
+  // Automatic maybeRun('schedule') (without manual run) rebuilds profiles['project:' + projId].
+  await maintenance.maybeRun('schedule')
+  const updatedProfiles = state.read().scopes[maintenance.scopeKey].profiles
+  assert.ok(updatedProfiles[`project:${projId}`], 'project summary auto-rebuilt')
+  assert.match(updatedProfiles[`project:${projId}`].text, /retries/)
+  assert.equal(maintenance.needsProfileRebuild(), false)
+})
+
+test('client.js P1-3/P2-3/P2-4: global single-delete lock, viewVersion vs memoryRequest, and drawer-id close guard', async () => {
+  const api = loadClient()
+  const dict = api.en
+  const t = (k) => dict[k] ?? k
+
+  // MemoryRow & MemoryDrawer disable Delete (but not Restore) when global deleteBusy is true.
+  const supMem = { id: 'm1', memory: 'old item', scope: 'project', projectId: 'p1', deletable: true, superseded: true }
+  const rowBtns = findAll(
+    render(api.MemoryRow({ t, memory: supMem, tree: { partitioned: true, projects: [{ id: 'p1', name: 'A' }] }, onOpen() {}, picking: false, deleteBusy: true, actions: {} })),
+    (n) => n.type === 'button',
+  )
+  assert.equal(rowBtns[0].props.disabled, false, 'Restore stays enabled while another memory is deleting')
+  assert.equal(rowBtns[1].props.disabled, true, 'Delete disabled under global deleteBusy')
+
+  const drawerBtns = findAll(
+    render(api.MemoryDrawer({ t, drawer: { id: 'm1', phase: 'ready', data: { ok: true, memory: supMem } }, tree: {}, deleteBusy: true, actions: {} })),
+    (n) => n.props?.className === 'mem0-drawer-actions',
+  ).flatMap((a) => findAll(a, (b) => b.type === 'button'))
+  assert.equal(drawerBtns.find((b) => textOf(b) === dict.memoryRestoreNormal).props.disabled, false)
+  assert.equal(drawerBtns.find((b) => textOf(b) === dict.memoryDelete).props.disabled, true)
+
+  // Shared harness for createLibraryOps concurrency checks.
+  function makeDeferred() {
+    let resolve, reject
+    const promise = new Promise((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  function setupOps(fetchImpl) {
+    const state = { query: '', filter: 'all', project: '', sessions: false, page: 1, order: 'newest', facets: {}, selecting: false, tree: null }
+    let drawerId = 'm-drawer'
+    let memoryState = { phase: 'idle', data: null, message: '' }
+    let deleteDialog = null
+    let singleDeleteBusy = false
+    let closedCount = 0
+    const busyMap = {}
+    const ops = api.createLibraryOps({
+      t,
+      fetchJson: fetchImpl,
+      getLibraryState: () => state,
+      getDrawerId: () => drawerId,
+      setMemoryState: (u) => {
+        memoryState = typeof u === 'function' ? u(memoryState) : u
+      },
+      setLibraryFacets: (f) => {
+        state.facets = f
+      },
+      setLibraryPage: (p) => {
+        state.page = p
+      },
+      setLibraryFilter: (f) => {
+        state.filter = f
+      },
+      setLibraryProject: (p) => {
+        state.project = p
+      },
+      setLibrarySessions: (s) => {
+        state.sessions = s
+      },
+      setLibraryOrder: (o) => {
+        state.order = o
+      },
+      setMemoryBusy: (id, action) => {
+        if (action) busyMap[id] = action
+        else delete busyMap[id]
+      },
+      setSingleDeleteBusy: (v) => {
+        singleDeleteBusy = v
+      },
+      setDeleteDialog: (d) => {
+        deleteDialog = d
+      },
+      closeDrawer: () => {
+        closedCount += 1
+        drawerId = null
+      },
+    })
+    return {
+      ops,
+      state,
+      setDrawerId: (id) => {
+        drawerId = id
+      },
+      getDrawerId: () => drawerId,
+      getMemoryState: () => memoryState,
+      getDeleteDialog: () => deleteDialog,
+      getSingleDeleteBusy: () => singleDeleteBusy,
+      getClosedCount: () => closedCount,
+    }
+  }
+
+  // P1-3 + P2-4: Second delete('mB') blocked while delete('mA') is awaiting info/confirm; deleting mA does not close drawer B.
+  const detailA = makeDeferred()
+  const detailCalls = []
+  const delCalls = []
+  const env1 = setupOps(async (url, opts) => {
+    if (opts?.method === 'DELETE') {
+      delCalls.push(url)
+      return { ok: true }
+    }
+    if (url.includes('?id=')) {
+      detailCalls.push(url)
+      if (url.includes('id=mA')) return detailA.promise
+      return { ok: true, memory: { id: 'mB', memory: 'B', deletable: true } }
+    }
+    return { ok: true, memories: [], total: 0 }
+  })
+  env1.setDrawerId('mB')
+
+  const pDelA = env1.ops.deleteMemory('mA')
+  assert.equal(env1.getSingleDeleteBusy(), true)
+  const blockedB = await env1.ops.deleteMemory('mB')
+  assert.equal(blockedB, null)
+  assert.deepEqual(detailCalls, ['dsh-mem0/gui/memories?id=mA'])
+
+  detailA.resolve({ ok: true, memory: { id: 'mA', memory: 'A', deletable: true } })
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(env1.getDeleteDialog().memory.id, 'mA')
+  assert.equal(await env1.ops.deleteMemory('mB'), null, 'still blocked while confirm dialog for mA is open')
+  env1.getDeleteDialog().resolve(true)
+  const resA = await pDelA
+  assert.equal(resA.outcome, 'deleted')
+  assert.equal(delCalls.length, 1)
+  assert.equal(env1.getSingleDeleteBusy(), false)
+  assert.equal(env1.getClosedCount(), 0, 'P2-4: deleting mA must not close drawer open on mB')
+  assert.equal(env1.getDrawerId(), 'mB')
+
+  // Deleting the currently open drawer item ('mB') DOES close the drawer.
+  const pDelB = env1.ops.deleteMemory('mB')
+  await new Promise((r) => setTimeout(r, 0))
+  env1.getDeleteDialog().resolve(true)
+  await pDelB
+  assert.equal(env1.getClosedCount(), 1)
+  assert.equal(env1.getDrawerId(), null)
+
+  // P2-3: Concurrent restores m1 & m2 both reload; slow GET from m1 is dropped cleanly, latest m2 GET wins.
+  const postM1 = makeDeferred()
+  const postM2 = makeDeferred()
+  const getM1 = makeDeferred()
+  const getM2 = makeDeferred()
+  let getSeq = 0
+  const env2 = setupOps(async (_url, opts) => {
+    if (opts?.method === 'POST') {
+      const body = JSON.parse(opts.body)
+      return body.id === 'm1' ? postM1.promise : postM2.promise
+    }
+    getSeq += 1
+    if (getSeq === 1) return getM1.promise
+    if (getSeq === 2) return getM2.promise
+    return { ok: true, memories: [{ id: 'filtered' }], total: 1 }
+  })
+
+  const r1 = env2.ops.restoreSuperseded('m1')
+  const r2 = env2.ops.restoreSuperseded('m2')
+  postM1.resolve({ ok: true })
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(getSeq, 1, 'm1 started reload GET #1')
+  postM2.resolve({ ok: true })
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(getSeq, 2, 'm2 ALSO started reload GET #2 (not skipped when view unchanged)')
+
+  getM2.resolve({ ok: true, memories: [{ id: 'from-m2' }], total: 1 })
+  getM1.resolve({ ok: true, memories: [{ id: 'stale-m1' }], total: 1 })
+  await Promise.all([r1, r2])
+  assert.equal(env2.getMemoryState().data.memories[0].id, 'from-m2', 'stale GET #1 dropped in favor of GET #2')
+
+  // P2-3 part 2: Switching filter mid-restore bumps viewVersion -> stale restore skips reload.
+  const postM3 = makeDeferred()
+  let gets = 0
+  const env3 = setupOps(async (_url, opts) => {
+    if (opts?.method === 'POST') return postM3.promise
+    gets += 1
+    return { ok: true, memories: [{ id: `view-${gets}` }], total: 1 }
+  })
+  const r3 = env3.ops.restoreSuperseded('m3')
+  await env3.ops.toggleFacet('pinned')
+  assert.equal(gets, 1, 'toggleFacet performed view GET #1')
+  postM3.resolve({ ok: true })
+  await r3
+  assert.equal(gets, 1, 'stale restore skipped reloadLibrary after filter change')
 })
