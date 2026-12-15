@@ -978,6 +978,13 @@ window.__ModuleLoader__.load({
       memoryPin: 'Pin',
       memoryUnpin: 'Unpin',
       memoryPinnedTag: 'Pinned',
+      memorySupersededTag: 'Outdated',
+      memorySupersededReason: 'Marked outdated by project note: {reason}',
+      memoryRestoreNormal: 'Restore normal',
+      memoryRestoredNormal: 'Restored to active memories',
+      memoryRestoreNormalError: 'Could not restore the memory',
+      drawerSupersededAt: 'Marked outdated',
+      drawerSupersededReason: 'Reason',
       memoryImportance: 'Importance {level}',
       memoryPinError: 'Could not change the pin',
       memoryMakeGlobal: 'Make global',
@@ -2346,6 +2353,13 @@ window.__ModuleLoader__.load({
       memoryPin: '置顶',
       memoryUnpin: '取消置顶',
       memoryPinnedTag: '已置顶',
+      memorySupersededTag: '已过时',
+      memorySupersededReason: '已由项目文档标为过时：{reason}',
+      memoryRestoreNormal: '恢复正常',
+      memoryRestoredNormal: '已恢复为正常记忆',
+      memoryRestoreNormalError: '恢复记忆失败',
+      drawerSupersededAt: '标为过时',
+      drawerSupersededReason: '原因',
       memoryImportance: '重要度 {level}',
       memoryPinError: '置顶操作失败',
       memoryMakeGlobal: '改为全局',
@@ -3154,6 +3168,11 @@ window.__ModuleLoader__.load({
       .mem0-mem-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
       .mem0-mem-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
       .mem0-mem-selected,.mem0-mem-selected:hover{background:var(--dsw-alias-interactive-bg-active)}
+      .mem0-mem-superseded{background:var(--dsw-alias-bg-layer-2);opacity:.78}
+      .mem0-mem-superseded:hover,.mem0-mem-superseded:focus-within{opacity:1}
+      .mem0-mem-superseded .mem0-clamp3{color:var(--dsw-alias-label-secondary)}
+      .mem0-mem-superseded .mem0-mem-actions{opacity:1}
+      .mem0-tag-superseded{color:var(--dsw-alias-label-tertiary);border-color:var(--dsw-alias-border-l2)}
       .mem0-tag-warn{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary));border-color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary))}
       .mem0-banner-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);font-size:12px}
       .mem0-banner-links{display:flex;flex-direction:column;gap:4px}
@@ -10373,12 +10392,13 @@ window.__ModuleLoader__.load({
     }
 
     /** One memory in the list: click (or Enter) opens its details. */
-    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked }) {
+    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked, actions, deleting }) {
       const text = memory.memory || '—'
+      const supersededTip = memory.supersededReason ? template(t('memorySupersededReason'), { reason: memory.supersededReason }) : undefined
       return h(
         'div',
         {
-          className: `mem0-mem mem0-mem-row${flash ? ' mem0-flash' : ''}${selected || checked ? ' mem0-mem-selected' : ''}`,
+          className: `mem0-mem mem0-mem-row${memory.superseded ? ' mem0-mem-superseded' : ''}${flash ? ' mem0-flash' : ''}${selected || checked ? ' mem0-mem-selected' : ''}`,
           id: `mem0-m-${memory.id}`,
           role: picking ? 'checkbox' : 'button',
           tabIndex: 0,
@@ -10403,6 +10423,7 @@ window.__ModuleLoader__.load({
             tree?.partitioned ? h('span', { className: 'mem0-tag', title: memoryScopeTag(t, memory, tree) }, memoryScopeTag(t, memory, tree)) : null,
             memory.kind ? h('span', { className: 'mem0-tag' }, kindLabel(t, memory.kind, customCategories)) : null,
             memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
+            memory.superseded ? h('span', { className: 'mem0-tag mem0-tag-superseded', title: supersededTip }, t('memorySupersededTag')) : null,
             memory.sessionState === 'missing' ? h('span', { className: 'mem0-tag mem0-tag-warn' }, t('sessionMissingTag')) : null,
             memory.sessionState === 'archived' ? h('span', { className: 'mem0-tag' }, t('sessionArchivedTag')) : null,
             memory.createdAt ? h('span', null, activityTime(memory.createdAt)) : null,
@@ -10412,6 +10433,40 @@ window.__ModuleLoader__.load({
             memory.deletable ? null : h('span', { title: memory.source ? template(t('memorySource'), { source: memory.source }) : undefined }, t('memoryFromOtherApp')),
           ),
         ),
+        !picking && memory.superseded && memory.id
+          ? h(
+              'div',
+              { className: 'mem0-mem-actions' },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'mem0-icon-btn',
+                  disabled: !memory.deletable || deleting,
+                  title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    actions?.restoreSuperseded?.(memory.id)
+                  },
+                },
+                t('memoryRestoreNormal'),
+              ),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'mem0-icon-btn mem0-danger',
+                  disabled: !memory.deletable || deleting,
+                  title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
+                  onClick: (event) => {
+                    event.stopPropagation()
+                    actions?.remove?.(memory.id)
+                  },
+                },
+                deleting ? t('memoryDeleting') : t('memoryDelete'),
+              ),
+            )
+          : null,
       )
     }
 
@@ -10536,6 +10591,7 @@ window.__ModuleLoader__.load({
                 'div',
                 { className: 'mem0-mem-meta' },
                 memory.pinned ? h('span', { className: 'mem0-tag mem0-tag-update' }, t('memoryPinnedTag')) : null,
+                memory.superseded ? h('span', { className: 'mem0-tag mem0-tag-superseded' }, t('memorySupersededTag')) : null,
                 memory.deletable ? null : h('span', null, t('memoryFromOtherApp')),
               ),
               memory.kindEditable && memory.id
@@ -10565,6 +10621,8 @@ window.__ModuleLoader__.load({
                 : field(t('drawerType'), kindLabel(t, memory.kind, drawerCategories)),
               field(t('drawerCreated'), memory.createdAt ? activityTime(memory.createdAt) : ''),
               field(t('drawerUpdated'), memory.updatedAt ? activityTime(memory.updatedAt) : ''),
+              memory.superseded && memory.supersededAt ? field(t('drawerSupersededAt'), activityTime(memory.supersededAt)) : null,
+              memory.superseded && memory.supersededReason ? field(t('drawerSupersededReason'), memory.supersededReason) : null,
               field(t('memoryId'), memory.id ? shortId(memory.id) : ''),
               Number.isInteger(memory.importance) ? field(t('drawerImportance'), String(memory.importance)) : null,
               recall
@@ -10609,6 +10667,19 @@ window.__ModuleLoader__.load({
               h(
                 'div',
                 { className: 'mem0-drawer-actions' },
+                memory.id && memory.superseded
+                  ? h(
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'mem0-icon-btn',
+                        disabled: !memory.deletable || busy,
+                        title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
+                        onClick: () => actions.restoreSuperseded(memory.id),
+                      },
+                      t('memoryRestoreNormal'),
+                    )
+                  : null,
                 memory.id && memory.pinnable
                   ? h('button', { type: 'button', className: 'mem0-icon-btn', onClick: () => actions.pin(memory.id, !memory.pinned) }, memory.pinned ? t('memoryUnpin') : t('memoryPin'))
                   : null,
@@ -10969,6 +11040,8 @@ window.__ModuleLoader__.load({
                         checked: Boolean(selected?.[memory.id]),
                         selected: !picking && drawer?.id === memory.id,
                         flash: flash === memory.id,
+                        deleting: deleting === memory.id,
+                        actions,
                         onOpen: () => (picking ? actions.toggleRow(memory) : actions.openDrawer(memory.id)),
                       }),
                     ),
@@ -12942,6 +13015,25 @@ window.__ModuleLoader__.load({
         }
       }
 
+      // Restore an outdated project memory back to active recall.
+      const restoreSuperseded = async (id) => {
+        try {
+          const outcome = await fetchJson(MEMORIES_PATH, {
+            method: 'POST',
+            retry: false,
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'restore-superseded', id }),
+          })
+          if (!outcome?.ok) throw new Error(outcome?.error || t('memoryRestoreNormalError'))
+          setLibraryNotice({ error: false, text: t('memoryRestoredNormal') })
+          await reloadLibrary()
+          if (drawerNow.current?.id === id) void openDrawer(id)
+          void refreshStatus({ translate: false })
+        } catch (error) {
+          setLibraryNotice({ error: true, text: `${t('memoryRestoreNormalError')}: ${error.message}` })
+        }
+      }
+
       // The details drawer: one read-only detail request per open.
       const drawerRequest = useRef(0)
       const openDrawer = async (id) => {
@@ -13112,6 +13204,7 @@ window.__ModuleLoader__.load({
         setMemoryKind: (id, value) => void setMemoryKind(id, value),
         makeGlobal: (id) => void makeGlobal(id),
         makeProject: (id) => void makeProject(id),
+        restoreSuperseded: (id) => void restoreSuperseded(id),
         remove: (id) => void deleteMemory(id),
       }
 
