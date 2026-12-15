@@ -12689,8 +12689,14 @@ window.__ModuleLoader__.load({
         return viewVersion.current
       }
 
-      const libraryKey = (filter, project, tree, sessions) =>
-        libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
+      const libraryKey = (filter, project, tree, sessions) => {
+        const cur = getLibraryState()
+        const resolvedTree = tree !== undefined ? tree : cur.tree
+        const resolvedFilter = filter !== undefined ? filter : cur.filter
+        const resolvedProject = project !== undefined ? project : cur.project
+        const resolvedSessions = sessions !== undefined ? sessions : cur.sessions
+        return libraryPartitionKey(resolvedTree?.partitioned ? resolvedFilter : 'all', resolvedProject, resolvedSessions)
+      }
 
       const libraryRequest = (overrides = {}) => {
         const cur = getLibraryState()
@@ -12726,13 +12732,13 @@ window.__ModuleLoader__.load({
         }
       }
 
-      // Skip reloads started before a view/filter change; after a delete on the last page, step back.
-      const reloadLibrary = async ({ expectedView } = {}) => {
-        if (expectedView !== undefined && expectedView !== viewVersion.current) return null
+      // Always reload against the latest active view; guard only page step-back against mid-flight view changes.
+      const reloadLibrary = async () => {
+        const startedReloadView = viewVersion.current
         const reqState = getLibraryState()
         const reqPage = reqState.page
         const data = await loadMemories(libraryRequest())
-        if (expectedView !== undefined && expectedView !== viewVersion.current) return data
+        if (viewVersion.current !== startedReloadView) return data
         if (data?.ok !== false && Array.isArray(data?.memories) && data.memories.length === 0 && reqPage > 1) {
           if (getLibraryState().page === reqPage) {
             setLibraryPage(reqPage - 1)
@@ -12787,7 +12793,6 @@ window.__ModuleLoader__.load({
 
       const deleteMemory = async (id) => {
         if (!id || singleDeleteBusyRef.current || busyMemoriesRef.current[id]) return null
-        const startedView = viewVersion.current
         singleDeleteBusyRef.current = true
         setSingleDeleteBusy(true)
         setMemoryBusy(id, 'deleting')
@@ -12801,7 +12806,7 @@ window.__ModuleLoader__.load({
             // The in-page dialog answers; Escape, the backdrop and Cancel say no.
             confirm: (_text, memory) => new Promise((resolve) => setDeleteDialog({ memory, resolve })),
             reload: async () => {
-              await reloadLibrary({ expectedView: startedView })
+              await reloadLibrary()
               void loadTree()
               void refreshStatus({ translate: false })
             },
@@ -12819,7 +12824,6 @@ window.__ModuleLoader__.load({
 
       const restoreSuperseded = async (id) => {
         if (!id || busyMemoriesRef.current[id]) return null
-        const startedView = viewVersion.current
         setMemoryBusy(id, 'restoring')
         try {
           const outcome = await fetchJson(MEMORIES_PATH, {
@@ -12830,7 +12834,7 @@ window.__ModuleLoader__.load({
           })
           if (!outcome?.ok) throw new Error(outcome?.error || t('memoryRestoreNormalError'))
           setLibraryNotice({ error: false, text: t('memoryRestoredNormal') })
-          await reloadLibrary({ expectedView: startedView })
+          await reloadLibrary()
           if (getDrawerId() === id) void openDrawer(id)
           void refreshStatus({ translate: false })
           return outcome
@@ -13959,7 +13963,7 @@ window.__ModuleLoader__.load({
           await refreshStatus()
           // The backend or user may have changed: read the library again.
           setLibraryPage(1)
-          void loadTree().then((tree) => loadMemories(libraryRequest({ key: libraryKey(libraryFilter, libraryProject, tree), page: 1 })))
+          void loadTree().then((tree) => loadMemories(libraryRequest({ key: libraryKey(libraryFilter, libraryProject, tree, librarySessions), page: 1 })))
           return true
         } catch (error) {
           setSaveState('error')

@@ -221,6 +221,10 @@ test('cleanBackground and stripPaths keep ordinary text', () => {
     stripPaths('read path:/Users/alice/work/app and "C:\\Users\\Jane Doe\\Projects\\Demo" today'),
     'read path:[path] and "[path]" today',
   )
+  assert.equal(
+    stripPaths('see "file:///Users/Jane Doe/Projects/Demo", “C:\\Users\\Jane Doe\\Projects\\Demo”, path:file:///Users/alice/work/app now'),
+    'see "[path]", “[path]”, path:[path] now',
+  )
   assert.equal(stripPaths("open '/Users/Jane Doe/My App/cfg.json' now"), "open '[path]' now")
   assert.equal(cleanBackground(''), '')
 })

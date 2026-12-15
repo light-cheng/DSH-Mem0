@@ -14,6 +14,7 @@ import { MaintenanceState } from '../lib/maintenance-state.js'
 import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
 import { MemoryMaintenance } from '../lib/memory-maintenance.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
+import { claimSupersededEvent } from '../lib/slate-sync.js'
 import { SqliteStore } from '../lib/store-sqlite.js'
 
 const tempDirsByTest = new WeakMap()
@@ -215,14 +216,23 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   store.insert([
     { id: 'mem-active', text: 'Uses cursor pagination', hash: 'h1', vector: embedForText('cursor'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-old', text: 'Uses offset pagination', hash: 'h2', vector: embedForText('offset pagination'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+    { id: 'mem-truncated-secret', text: 'Legacy secret record', hash: 'h5', vector: embedForText('secret'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-foreign', text: 'Imported note', hash: 'h3', vector: [0.5, 0.5, 0.1], payload: { user_id: 'u1', source: 'other-app' }, scope: 'project', projectId: projId },
     { id: 'mem-other-user', text: 'Other user note', hash: 'h4', vector: [0.5, 0.2, 0.1], payload: { user_id: 'u2', source: 'dsh' }, scope: 'project', projectId: projId },
   ])
   store.markSuperseded(['mem-old', 'mem-foreign', 'mem-other-user'], {
     superseded: true,
-    reason: 'Dropped path:/Users/alice/work/app/cfg.json "C:\\Users\\Jane Doe\\Projects\\Demo" D:/dev/secret.ts ~/secret.env sk-test-12345678901234567890',
+    reason: 'Dropped path:file:///Users/alice/work/app "file:///Users/Jane Doe/Projects/Demo" “C:\\Users\\Jane Doe\\Projects\\Demo” sk-test-12345678901234567890',
     refId: 'adr-4',
     at: '2026-12-15T10:00:00.000Z',
+  })
+  // Simulate pre-existing DB record truncated mid-password at 120 chars (unclosed quote).
+  const truncatedReason = `${'Legacy rule truncated near credential '.padEnd(96, 'x')} password="demo exam secret123`
+  store.markSuperseded(['mem-truncated-secret'], {
+    superseded: true,
+    reason: truncatedReason.slice(0, 120),
+    refId: 'adr-old-secret',
+    at: '2026-12-14T10:00:00.000Z',
   })
 
   const invalidatedProjects = []
@@ -250,9 +260,13 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   assert.equal(rowOld.superseded, true)
   assert.equal(rowOld.supersededAt, '2026-12-15T10:00:00.000Z')
   assert.ok(rowOld.supersededReason && rowOld.supersededReason.length <= 120)
-  for (const leak of ['path:/Users/alice', '/Users/alice', 'Jane Doe', 'C:\\Users', 'D:/dev/secret.ts', '~/secret.env', '12345678901234567890']) {
+  for (const leak of ['path:file://', '/Users/alice', 'Jane Doe', 'Doe/Projects', 'Projects/Demo', 'C:\\Users', '12345678901234567890']) {
     assert.equal(rowOld.supersededReason.includes(leak), false, `leak found: ${leak}`)
   }
+  const rowTruncated = listed.body.memories.find((m) => m.id === 'mem-truncated-secret')
+  assert.ok(rowTruncated.supersededReason)
+  assert.equal(rowTruncated.supersededReason.includes('demo exam'), false, 'list response masks truncated unclosed password')
+  assert.ok(rowTruncated.supersededReason.includes('[REDACTED]'))
   assert.equal(rowActive.superseded, false)
   assert.equal(rowActive.supersededAt, null)
   assert.equal(rowActive.supersededReason, null)
@@ -260,22 +274,27 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   const detail = await invoke(handler, 'GET', '/?detail=mem-old&translate=0')
   assert.equal(detail.status, 200)
   assert.equal(detail.body.memory.supersededReason, rowOld.supersededReason)
+  const detailTruncated = await invoke(handler, 'GET', '/?detail=mem-truncated-secret&translate=0')
+  assert.equal(detailTruncated.status, 200)
+  assert.equal(detailTruncated.body.memory.supersededReason.includes('demo exam'), false, 'detail response masks truncated unclosed password')
+  assert.ok(detailTruncated.body.memory.supersededReason.includes('[REDACTED]'))
 
-  // Event ingestion (`onSlateSuperseded`) also sanitizes oldSummary before writing metadata.
+  // Event ingestion (`onSlateSuperseded`) also sanitizes quoted/Chinese-quoted/file:// paths and masked values before writing metadata.
   const lc = new MemoryLifecycle({ client, config, breaker: new CircuitBreaker(), projects: {} })
   onCleanup(t, () => lc.dispose())
   lc.onSlateSuperseded({
     version: 1,
     projectId: projId,
     decisionId: 'adr-5',
-    oldSummary: 'Legacy rule from path:/Users/alice/private/repo.md and "C:\\Users\\Jane Doe\\secret.txt" sk-abc123456789012345678901',
+    oldSummary: 'Legacy rule from path:file:///Users/alice/private/repo.md “C:\\Users\\Jane Doe\\Projects\\Demo” and "file:///Users/Jane Doe/Projects/Demo" sk-abc123456789012345678901',
     keywords: [],
     at: '2026-12-15T10:05:00.000Z',
   })
   await lc.supersededQueue
   const afterEvent = store.get('mem-active')
-  assert.equal(String(afterEvent.metadata.slate_superseded_reason || '').includes('/Users/alice'), false)
-  assert.equal(String(afterEvent.metadata.slate_superseded_reason || '').includes('Jane Doe'), false)
+  for (const leak of ['/Users/alice', 'Jane Doe', 'Doe/Projects', 'Projects/Demo']) {
+    assert.equal(String(afterEvent.metadata.slate_superseded_reason || '').includes(leak), false, `stored event leak: ${leak}`)
+  }
 
   // Input validation, CSRF, and ownership guards on POST restore-superseded.
   assert.equal((await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'mem-old' }, { origin: 'https://evil.example' })).status, 403)
@@ -889,18 +908,160 @@ test('client.js P1-3/P2-3/P2-4: global single-delete lock, viewVersion vs memory
   await Promise.all([r1, r2])
   assert.equal(env2.getMemoryState().data.memories[0].id, 'from-m2', 'stale GET #1 dropped in favor of GET #2')
 
-  // P2-3 part 2: Switching filter mid-restore bumps viewVersion -> stale restore skips reload.
+  // P2-4: Switching filter mid-restore still reloads against latest active view AND drops stale pre-switch GET responses.
   const postM3 = makeDeferred()
+  const preSwitchGet = makeDeferred()
+  const urlsSeen = []
   let gets = 0
-  const env3 = setupOps(async (_url, opts) => {
+  const env3 = setupOps(async (url, opts) => {
     if (opts?.method === 'POST') return postM3.promise
+    urlsSeen.push(url)
     gets += 1
-    return { ok: true, memories: [{ id: `view-${gets}` }], total: 1 }
+    if (gets === 1) return preSwitchGet.promise
+    return { ok: true, memories: [{ id: 'after-restore-latest-view', superseded: false }], total: 1 }
   })
   const r3 = env3.ops.restoreSuperseded('m3')
-  await env3.ops.toggleFacet('pinned')
-  assert.equal(gets, 1, 'toggleFacet performed view GET #1')
+  const pToggle = env3.ops.toggleFacet('pinned')
+  assert.equal(gets, 1, 'toggleFacet started GET #1 with pinned facet')
   postM3.resolve({ ok: true })
   await r3
-  assert.equal(gets, 1, 'stale restore skipped reloadLibrary after filter change')
+  assert.equal(gets, 2, 'restore completion reloaded against latest pinned view (GET #2)')
+  assert.ok(urlsSeen[1].includes('pinned=1'), 'post-restore reload used updated pinned facet')
+  // Even if slower GET #1 resolves after GET #2 already finished, GET #2 result stays intact.
+  preSwitchGet.resolve({ ok: true, memories: [{ id: 'stale-before-restore', superseded: true }], total: 1 })
+  await pToggle
+  assert.equal(env3.getMemoryState().data.memories[0].id, 'after-restore-latest-view')
+
+  // P2-5: 3-arg libraryKey(filter, project, tree) preserves active sessions filter by default.
+  env3.state.filter = 'project'
+  env3.state.project = 'p1'
+  env3.state.sessions = true
+  env3.state.tree = { partitioned: true }
+  assert.equal(
+    env3.ops.libraryKey('project', 'p1', { partitioned: true }),
+    api.libraryPartitionKey('project', 'p1', true),
+    '3-arg libraryKey preserves sessions=true from current state',
+  )
+})
+
+// ---- 5. Round-3 fixes: legacy migration, >32 preservation, ISO Z/.000Z & same-at event edit, dryRun & write-fail rebuild ----
+
+test('legacy restore fields migrate before writing map, >32 restores survive, ISO timestamps normalize, and same-at edit events re-mark', async (t) => {
+  const { dir, store, client, config } = makeNativeStore(t)
+  const projId = 'p5555666677778888'
+  store.setProject(projId, { name: 'CompatApp', kind: 'git' })
+  store.insert([
+    { id: 'm-legacy', text: 'Uses offset pagination v1 for legacy billing', hash: 'h-leg', vector: embedForText('offset pagination'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+  ])
+  // Simulate pre-upgrade row where dec-a was restored using only legacy fields (`Z` suffix).
+  store.markSuperseded(['m-legacy'], { superseded: true, reason: 'Legacy offset A', refId: 'dec-a', at: '2026-12-14T10:00:00Z' })
+  store.markSuperseded(['m-legacy'], { superseded: false, refId: 'dec-a', at: '2026-12-14T10:00:00Z' })
+  store.db
+    .prepare('UPDATE memories SET metadata_json = ? WHERE id = ?')
+    .run(JSON.stringify({ user_id: 'u1', source: 'dsh', slate_restored_ref: 'dec-a', slate_restored_at: '2026-12-14T10:00:00Z' }), 'm-legacy')
+
+  // Now dec-b marks m-legacy, and user restores dec-b.
+  store.markSuperseded(['m-legacy'], { superseded: true, reason: 'Offset v2', refId: 'dec-b', at: '2026-12-15T10:00:00Z' })
+  const handler = harness({ config, client, activity: {}, maintenance: { invalidateProjects() {} } }).get(GUI_MEMORIES_PATH)
+  assert.equal((await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'm-legacy' })).status, 200)
+
+  const migratedMeta = store.get('m-legacy').metadata
+  assert.ok(migratedMeta.slate_restored_by_ref['dec-a'], 'legacy dec-a migrated into slate_restored_by_ref')
+  assert.ok(migratedMeta.slate_restored_by_ref['dec-b'], 'new dec-b saved alongside dec-a')
+
+  // Add 35 more restored entries and assert dec-a is NOT evicted by a 32-entry cap.
+  for (let i = 1; i <= 35; i += 1) {
+    store.markSuperseded(['m-legacy'], { superseded: true, reason: `Extra ${i}`, refId: `dec-extra-${i}`, at: '2026-12-15T11:00:00Z' })
+    store.markSuperseded(['m-legacy'], { superseded: false, refId: `dec-extra-${i}`, at: '2026-12-15T11:00:00Z' })
+  }
+  assert.ok(store.get('m-legacy').metadata.slate_restored_by_ref['dec-a'], '>32 restored entries do not evict earlier active decisions')
+
+  // Patrol returning .000Z for Z-restored decisions still recognizes both dec-a and dec-b as restored.
+  const slateCtx = {
+    version: 1,
+    available: () => true,
+    isManagedProject: () => true,
+    projectFacts: ({ includeSuperseded } = {}) => ({
+      projectId: projId,
+      facts: includeSuperseded
+        ? [
+            { id: 'dec-a', kind: 'decision', text: 'Uses offset pagination v1', status: 'superseded', supersededAt: '2026-12-14T10:00:00.000Z' },
+            { id: 'dec-b', kind: 'decision', text: 'Billing drops offset pagination v2', status: 'superseded', supersededAt: '2026-12-15T10:00:00.000Z' },
+          ]
+        : [],
+    }),
+  }
+  const maintenance = new MemoryMaintenance({
+    client,
+    config: { ...config, hygieneEnabled: true, modelHygiene: false, profileEnabled: true },
+    state: new MaintenanceState(path.join(dir, 'maintenance.json')),
+    slateContext: () => slateCtx,
+  })
+  onCleanup(t, () => maintenance.dispose())
+  await maintenance.run('manual')
+  assert.equal(Boolean(store.get('m-legacy').superseded), false, 'Z vs .000Z matches restored entries')
+
+  // claimSupersededEvent + onSlateSuperseded: identical text deduped across Z/.000Z, changed summary at SAME timestamp re-processes and marks!
+  const seen = new Map()
+  const ev1 = { version: 1, projectId: projId, decisionId: 'dec-edit', oldSummary: 'Unrelated draft one', keywords: [], at: '2026-12-15T12:00:00Z' }
+  const ev2Same = { version: 1, projectId: projId, decisionId: 'dec-edit', oldSummary: 'Unrelated draft one', keywords: [], at: '2026-12-15T12:00:00.000Z' }
+  const ev3Edited = { version: 1, projectId: projId, decisionId: 'dec-edit', oldSummary: 'Uses offset pagination v1 edited', keywords: [], at: '2026-12-15T12:00:00.000Z' }
+  assert.equal(claimSupersededEvent(ev1, { seen }), true)
+  assert.equal(claimSupersededEvent(ev2Same, { seen }), false, 'same text & normalized Z/.000Z instant deduped')
+  assert.equal(claimSupersededEvent(ev3Edited, { seen }), true, 'edited summary at same timestamp allowed')
+
+  const lc = new MemoryLifecycle({ client, config, breaker: new CircuitBreaker(), projects: {} })
+  onCleanup(t, () => lc.dispose())
+  lc.onSlateSuperseded(ev1)
+  await lc.supersededQueue
+  assert.equal(Boolean(store.get('m-legacy').superseded), false)
+  lc.onSlateSuperseded(ev3Edited)
+  await lc.supersededQueue
+  assert.equal(store.get('m-legacy').superseded, true, 'changed summary at same timestamp marks matching memory')
+})
+
+test('pendingRebuildProjects survives manual dry-run preview and state write failure until real write succeeds', async (t) => {
+  const { dir, store, client, config } = makeNativeStore(t)
+  const projId = 'p6666777788889999'
+  store.setProject(projId, { name: 'PreviewHold', kind: 'git' })
+  store.insert([
+    { id: 'm-hold', text: 'Sole memory about circuit breaker retries', hash: 'h-hold', vector: embedForText('retries'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+  ])
+  store.markSuperseded(['m-hold'], { superseded: true, reason: 'Paused retry', refId: 'dec-hold', at: '2026-12-15T08:00:00.000Z' })
+
+  const state = new MaintenanceState(path.join(dir, 'maintenance.json'))
+  const cfg = { ...config, hygieneEnabled: true, modelHygiene: false, profileEnabled: true, hygieneIntervalDays: 365 }
+  const maintenance = new MemoryMaintenance({ client, config: cfg, state })
+  onCleanup(t, () => maintenance.dispose())
+
+  // First run never happened (`lastRunAt` absent) so manual dry-run preview triggers the dryRun && reason === 'manual' path.
+  state.write({
+    scopes: {
+      [maintenance.scopeKey]: {
+        profile: { text: '## Global\n\nNo global items.', items: 0, builtAt: '2026-12-15T08:00:00.000Z' },
+        profiles: {},
+        hygiene: {},
+      },
+    },
+  })
+  const handler = harness({ config: cfg, client, activity: {}, maintenance }).get(GUI_MEMORIES_PATH)
+  assert.equal((await invoke(handler, 'POST', '/', { action: 'restore-superseded', id: 'm-hold' })).status, 200)
+  assert.equal(maintenance.needsProfileRebuild(), true)
+
+  // Manual dry-run preview must NOT clear pendingRebuildProjects!
+  await maintenance.run('manual', { dryRun: true })
+  assert.equal(maintenance.needsProfileRebuild(), true, 'manual preview keeps pendingRebuildProjects')
+
+  // Failing state.write also preserves pendingRebuildProjects.
+  const origWrite = state.write.bind(state)
+  state.write = () => false
+  await maintenance.maybeRun('schedule')
+  assert.equal(maintenance.needsProfileRebuild(), true, 'write failure keeps pendingRebuildProjects')
+
+  // Once state.write recovers, maybeRun('schedule') builds summary and clears pendingRebuildProjects.
+  state.write = origWrite
+  await maintenance.maybeRun('schedule')
+  const updatedProfiles = state.read().scopes[maintenance.scopeKey].profiles
+  assert.match(updatedProfiles[`project:${projId}`].text, /circuit breaker/)
+  assert.equal(maintenance.needsProfileRebuild(), false)
 })
