@@ -81,6 +81,12 @@ test('redacts quoted values in JSON and code, keeping the quotes', () => {
   assert.equal(redactSecrets('client_secret: "zzz-yyy"'), 'client_secret: "[REDACTED]"')
   assert.equal(redactSecrets(JSON.stringify({ password: 'hunter2' })), '{"password":"[REDACTED]"}')
   assert.equal(redactSecrets({ apiKey: 'm0-plain-value' }), '{"apiKey":"[REDACTED]"}')
+  assert.equal(redactSecrets('password=O’Neil123'), 'password=[REDACTED]')
+  assert.equal(redactSecrets("password=O'Neil123"), 'password=[REDACTED]')
+  assert.equal(redactSecrets('password=‘O’Neil123’'), 'password=‘[REDACTED]’')
+  assert.equal(redactSecrets('password=“demo123'), 'password=“[REDACTED]”')
+  assert.equal(redactSecrets('“password=secret”'), '“password=[REDACTED]”')
+  assert.equal(redactSecrets('password="demo exam\\'), 'password="[REDACTED]"')
 })
 
 // Fake tokens are put together at run time, so no token-shaped literal is in the repository.
