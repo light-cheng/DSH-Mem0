@@ -979,8 +979,9 @@ window.__ModuleLoader__.load({
       memoryUnpin: 'Unpin',
       memoryPinnedTag: 'Pinned',
       memorySupersededTag: 'Outdated',
-      memorySupersededReason: 'Marked outdated by project note: {reason}',
-      memoryRestoreNormal: 'Restore normal',
+      memorySupersededReason: 'Outdated decision: {reason}',
+      memoryRestoreNormal: 'Restore',
+      memoryRestoring: 'Restoring…',
       memoryRestoredNormal: 'Restored to active memories',
       memoryRestoreNormalError: 'Could not restore the memory',
       drawerSupersededAt: 'Marked outdated',
@@ -2354,8 +2355,9 @@ window.__ModuleLoader__.load({
       memoryUnpin: '取消置顶',
       memoryPinnedTag: '已置顶',
       memorySupersededTag: '已过时',
-      memorySupersededReason: '已由项目文档标为过时：{reason}',
+      memorySupersededReason: '已作废的决定：{reason}',
       memoryRestoreNormal: '恢复正常',
+      memoryRestoring: '正在恢复…',
       memoryRestoredNormal: '已恢复为正常记忆',
       memoryRestoreNormalError: '恢复记忆失败',
       drawerSupersededAt: '标为过时',
@@ -3168,11 +3170,11 @@ window.__ModuleLoader__.load({
       .mem0-mem-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
       .mem0-mem-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-2px}
       .mem0-mem-selected,.mem0-mem-selected:hover{background:var(--dsw-alias-interactive-bg-active)}
-      .mem0-mem-superseded{background:var(--dsw-alias-bg-layer-2);opacity:.78}
-      .mem0-mem-superseded:hover,.mem0-mem-superseded:focus-within{opacity:1}
+      .mem0-mem-superseded{background:var(--dsw-alias-bg-layer-2)}
       .mem0-mem-superseded .mem0-clamp3{color:var(--dsw-alias-label-secondary)}
+      .mem0-mem-superseded .mem0-mem-meta{color:var(--dsw-alias-label-tertiary)}
       .mem0-mem-superseded .mem0-mem-actions{opacity:1}
-      .mem0-tag-superseded{color:var(--dsw-alias-label-tertiary);border-color:var(--dsw-alias-border-l2)}
+      .mem0-tag-superseded{color:var(--dsw-alias-label-secondary);border-color:var(--dsw-alias-border-l2)}
       .mem0-tag-warn{color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary));border-color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-state-error-primary))}
       .mem0-banner-line{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);font-size:12px}
       .mem0-banner-links{display:flex;flex-direction:column;gap:4px}
@@ -10392,8 +10394,10 @@ window.__ModuleLoader__.load({
     }
 
     /** One memory in the list: click (or Enter) opens its details. */
-    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked, actions, deleting }) {
+    function MemoryRow({ t, memory, tree, customCategories = [], selected, flash, onOpen, picking, checked, actions, deleting, busyAction }) {
       const text = memory.memory || '—'
+      const rowBusyAction = busyAction || (deleting ? 'deleting' : '')
+      const rowBusy = Boolean(rowBusyAction)
       const supersededTip = memory.supersededReason ? template(t('memorySupersededReason'), { reason: memory.supersededReason }) : undefined
       return h(
         'div',
@@ -10406,6 +10410,7 @@ window.__ModuleLoader__.load({
           'aria-checked': picking ? (checked ? 'true' : 'false') : undefined,
           onClick: onOpen,
           onKeyDown: (event) => {
+            if (event.target !== event.currentTarget) return
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault()
               onOpen()
@@ -10442,28 +10447,28 @@ window.__ModuleLoader__.load({
                 {
                   type: 'button',
                   className: 'mem0-icon-btn',
-                  disabled: !memory.deletable || deleting,
+                  disabled: !memory.deletable || rowBusy,
                   title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
                   onClick: (event) => {
                     event.stopPropagation()
                     actions?.restoreSuperseded?.(memory.id)
                   },
                 },
-                t('memoryRestoreNormal'),
+                rowBusyAction === 'restoring' ? t('memoryRestoring') : t('memoryRestoreNormal'),
               ),
               h(
                 'button',
                 {
                   type: 'button',
                   className: 'mem0-icon-btn mem0-danger',
-                  disabled: !memory.deletable || deleting,
+                  disabled: !memory.deletable || rowBusy,
                   title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
                   onClick: (event) => {
                     event.stopPropagation()
                     actions?.remove?.(memory.id)
                   },
                 },
-                deleting ? t('memoryDeleting') : t('memoryDelete'),
+                rowBusyAction === 'deleting' ? t('memoryDeleting') : t('memoryDelete'),
               ),
             )
           : null,
@@ -10553,7 +10558,9 @@ window.__ModuleLoader__.load({
     }
 
     /** The slide-in drawer with one memory in full (read only; the row actions live here). */
-    function MemoryDrawer({ t, drawer, tree, customCategories = [], busy, actions }) {
+    function MemoryDrawer({ t, drawer, tree, customCategories = [], busy, busyAction = '', actions }) {
+      const drawerBusyAction = busyAction || (busy ? 'deleting' : '')
+      const drawerBusy = Boolean(drawerBusyAction)
       useEffect(() => {
         if (!drawer || typeof document === 'undefined') return undefined
         const onKey = (event) => {
@@ -10673,11 +10680,11 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'mem0-icon-btn',
-                        disabled: !memory.deletable || busy,
+                        disabled: !memory.deletable || drawerBusy,
                         title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
                         onClick: () => actions.restoreSuperseded(memory.id),
                       },
-                      t('memoryRestoreNormal'),
+                      drawerBusyAction === 'restoring' ? t('memoryRestoring') : t('memoryRestoreNormal'),
                     )
                   : null,
                 memory.id && memory.pinnable
@@ -10692,11 +10699,11 @@ window.__ModuleLoader__.load({
                       {
                         type: 'button',
                         className: 'mem0-icon-btn mem0-danger',
-                        disabled: !memory.deletable || busy,
+                        disabled: !memory.deletable || drawerBusy,
                         title: memory.deletable ? undefined : t('memoryDeleteReason_foreign_source'),
                         onClick: () => actions.remove(memory.id),
                       },
-                      busy ? t('memoryDeleting') : t('memoryDelete'),
+                      drawerBusyAction === 'deleting' ? t('memoryDeleting') : t('memoryDelete'),
                     )
                   : null,
               ),
@@ -10865,7 +10872,7 @@ window.__ModuleLoader__.load({
     }
 
     function MemoryLibrary({ t, backend, tree, library, actions }) {
-      const { query, filter, project, sessions, order, state, flash, notice, deleting, facets, drawer, missingDismissed, selecting, selected } = library
+      const { query, filter, project, sessions, order, state, flash, notice, deleting, busyMemories = {}, facets, drawer, missingDismissed, selecting, selected } = library
       const data = state.data
       const view = libraryView(data)
       const notes = []
@@ -11041,6 +11048,7 @@ window.__ModuleLoader__.load({
                         selected: !picking && drawer?.id === memory.id,
                         flash: flash === memory.id,
                         deleting: deleting === memory.id,
+                        busyAction: busyMemories[memory.id] || (deleting === memory.id ? 'deleting' : ''),
                         actions,
                         onOpen: () => (picking ? actions.toggleRow(memory) : actions.openDrawer(memory.id)),
                       }),
@@ -11078,7 +11086,15 @@ window.__ModuleLoader__.load({
         tree?.partitioned
           ? h('div', { className: 'mem0-explorer' }, h(LibraryNav, { t, tree, filter, project, sessions, onPick: actions.pickNav }), list)
           : h('div', { className: 'mem0-explorer mem0-explorer-flat' }, list),
-        h(MemoryDrawer, { t, drawer, tree, customCategories, busy: Boolean(drawer?.id && deleting === drawer.id), actions }),
+        h(MemoryDrawer, {
+          t,
+          drawer,
+          tree,
+          customCategories,
+          busy: Boolean(drawer?.id && (busyMemories[drawer.id] || deleting === drawer.id)),
+          busyAction: drawer?.id ? busyMemories[drawer.id] || (deleting === drawer.id ? 'deleting' : '') : '',
+          actions,
+        }),
       )
     }
 
@@ -12700,6 +12716,28 @@ window.__ModuleLoader__.load({
       const [reportTexts, setReportTexts] = useState(null)
       const [memoryState, setMemoryState] = useState({ phase: 'idle', data: null, message: '' })
       const [deleteState, setDeleteState] = useState({ id: null, outcome: 'idle', message: '' })
+      const [busyMemories, setBusyMemories] = useState({})
+      const busyMemoriesRef = useRef({})
+      const setMemoryBusy = (id, action) => {
+        if (!id) return
+        const next = { ...busyMemoriesRef.current }
+        if (action) next[id] = action
+        else delete next[id]
+        busyMemoriesRef.current = next
+        setBusyMemories(next)
+      }
+      const libraryNow = useRef(null)
+      libraryNow.current = {
+        query: memoryQuery,
+        filter: libraryFilter,
+        project: libraryProject,
+        sessions: librarySessions,
+        page: libraryPage,
+        order: libraryOrder,
+        facets: libraryFacets,
+        selecting,
+        tree: memoryTree,
+      }
       // The in-page delete confirmation: { memory, resolve }.
       const [deleteDialog, setDeleteDialog] = useState(null)
       const [profileDraft, setProfileDraft] = useState(null)
@@ -12842,15 +12880,43 @@ window.__ModuleLoader__.load({
 
       // The newest finished classification run seen on the maintenance tab: outlives the tab being closed (M10).
       const kindDoneRef = useRef(null)
+      const currentLibraryState = () =>
+        libraryNow.current ?? {
+          query: memoryQuery,
+          filter: libraryFilter,
+          project: libraryProject,
+          sessions: librarySessions,
+          page: libraryPage,
+          order: libraryOrder,
+          facets: libraryFacets,
+          selecting,
+          tree: memoryTree,
+        }
       const libraryKey = (filter = libraryFilter, project = libraryProject, tree = memoryTree, sessions = librarySessions) =>
         libraryPartitionKey(tree?.partitioned ? filter : 'all', project, sessions)
-      const libraryRequest = (overrides = {}) => ({ query: memoryQuery, key: libraryKey(), page: libraryPage, order: libraryOrder, facets: libraryFacets, size: selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE, ...overrides })
+      const libraryRequest = (overrides = {}) => {
+        const cur = currentLibraryState()
+        return {
+          query: cur.query,
+          key: libraryPartitionKey(cur.tree?.partitioned ? cur.filter : 'all', cur.project, cur.sessions),
+          page: cur.page,
+          order: cur.order,
+          facets: cur.facets,
+          size: cur.selecting ? BATCH_PAGE_SIZE : LIBRARY_PAGE_SIZE,
+          ...overrides,
+        }
+      }
       // After a delete the page may be empty: step back to the one before.
-      const reloadLibrary = async () => {
+      const reloadLibrary = async ({ expectedRequest } = {}) => {
+        if (expectedRequest !== undefined && expectedRequest !== memoryRequest.current) return null
+        const reqState = currentLibraryState()
+        const reqPage = reqState.page
         const data = await loadMemories(libraryRequest())
-        if (data?.ok !== false && Array.isArray(data?.memories) && data.memories.length === 0 && libraryPage > 1) {
-          setLibraryPage(libraryPage - 1)
-          return loadMemories(libraryRequest({ page: libraryPage - 1 }))
+        if (data?.ok !== false && Array.isArray(data?.memories) && data.memories.length === 0 && reqPage > 1) {
+          if (currentLibraryState().page === reqPage) {
+            setLibraryPage(reqPage - 1)
+            return loadMemories(libraryRequest({ page: reqPage - 1 }))
+          }
         }
         return data
       }
@@ -12917,23 +12983,30 @@ window.__ModuleLoader__.load({
       }
 
       const deleteMemory = async (id) => {
+        if (!id || busyMemoriesRef.current[id]) return
+        const startedRequest = memoryRequest.current
+        setMemoryBusy(id, 'deleting')
         setDeleteState({ id, outcome: 'reading', message: '' })
         setLibraryNotice(null)
-        const result = await deleteMemoryFlow({
-          t,
-          id,
-          request: fetchJson,
-          // The in-page dialog answers; Escape, the backdrop and Cancel say no.
-          confirm: (_text, memory) => new Promise((resolve) => setDeleteDialog({ memory, resolve })),
-          reload: async () => {
-            await reloadLibrary()
-            void loadTree()
-            void refreshStatus({ translate: false })
-          },
-        })
-        setDeleteState({ id: null, outcome: result.outcome, message: result.message })
-        if (result.outcome === 'deleted') closeDrawer()
-        if (result.message) setLibraryNotice({ error: result.outcome === 'error', text: result.message })
+        try {
+          const result = await deleteMemoryFlow({
+            t,
+            id,
+            request: fetchJson,
+            // The in-page dialog answers; Escape, the backdrop and Cancel say no.
+            confirm: (_text, memory) => new Promise((resolve) => setDeleteDialog({ memory, resolve })),
+            reload: async () => {
+              await reloadLibrary({ expectedRequest: startedRequest })
+              void loadTree()
+              void refreshStatus({ translate: false })
+            },
+          })
+          setDeleteState({ id: null, outcome: result.outcome, message: result.message })
+          if (result.outcome === 'deleted') closeDrawer()
+          if (result.message) setLibraryNotice({ error: result.outcome === 'error', text: result.message })
+        } finally {
+          setMemoryBusy(id, null)
+        }
       }
 
       const answerDelete = (yes) => {
@@ -13017,6 +13090,9 @@ window.__ModuleLoader__.load({
 
       // Restore an outdated project memory back to active recall.
       const restoreSuperseded = async (id) => {
+        if (!id || busyMemoriesRef.current[id]) return
+        const startedRequest = memoryRequest.current
+        setMemoryBusy(id, 'restoring')
         try {
           const outcome = await fetchJson(MEMORIES_PATH, {
             method: 'POST',
@@ -13026,11 +13102,13 @@ window.__ModuleLoader__.load({
           })
           if (!outcome?.ok) throw new Error(outcome?.error || t('memoryRestoreNormalError'))
           setLibraryNotice({ error: false, text: t('memoryRestoredNormal') })
-          await reloadLibrary()
+          await reloadLibrary({ expectedRequest: startedRequest })
           if (drawerNow.current?.id === id) void openDrawer(id)
           void refreshStatus({ translate: false })
         } catch (error) {
           setLibraryNotice({ error: true, text: `${t('memoryRestoreNormalError')}: ${error.message}` })
+        } finally {
+          setMemoryBusy(id, null)
         }
       }
 
@@ -14206,7 +14284,8 @@ window.__ModuleLoader__.load({
               selected,
               flash: flashMemory,
               notice: libraryNotice,
-              deleting: deleteState.outcome === 'deleting' ? deleteState.id : null,
+              deleting: deleteState.outcome === 'reading' || deleteState.outcome === 'deleting' ? deleteState.id : null,
+              busyMemories,
             },
             actions: libraryActions,
           }),
