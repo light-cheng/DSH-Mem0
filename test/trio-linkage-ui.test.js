@@ -218,16 +218,17 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
     { id: 'mem-old', text: 'Uses offset pagination', hash: 'h2', vector: embedForText('offset pagination'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-truncated-secret', text: 'Legacy secret record', hash: 'h5', vector: embedForText('secret'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-truncated-backslash', text: 'Legacy backslash escape secret', hash: 'h6', vector: embedForText('escape'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
+    { id: 'mem-truncated-zhquote', text: 'Legacy Chinese quote secret', hash: 'h7', vector: embedForText('zhquote'), payload: { user_id: 'u1', source: 'dsh' }, scope: 'project', projectId: projId },
     { id: 'mem-foreign', text: 'Imported note', hash: 'h3', vector: [0.5, 0.5, 0.1], payload: { user_id: 'u1', source: 'other-app' }, scope: 'project', projectId: projId },
     { id: 'mem-other-user', text: 'Other user note', hash: 'h4', vector: [0.5, 0.2, 0.1], payload: { user_id: 'u2', source: 'dsh' }, scope: 'project', projectId: projId },
   ])
   store.markSuperseded(['mem-old', 'mem-foreign', 'mem-other-user'], {
     superseded: true,
-    reason: 'Dropped “path:file:///Users/Jane Doe/Projects/Demo” /Users/O’Neil/Projects/Demo path:file:///Users/alice/work/app sk-test-12345678901234567890',
+    reason: 'Dropped “path:file:///Users/Jane Doe/Projects/Demo” ‘/Users/O’Neil/Projects/Demo’ ‘path:/Users/O’Neil/Projects/Demo’ /Users/alice/work/app sk-test-12345678901234567890',
     refId: 'adr-4',
     at: '2026-12-15T10:00:00.000Z',
   })
-  // Simulate pre-existing DB records truncated at char 120 (normal & trailing backslash escape).
+  // Simulate pre-existing DB records truncated at char 120 (normal, trailing backslash, Chinese quote).
   const truncatedReason = `${'Legacy rule truncated near credential '.padEnd(96, 'x')} password="demo exam secret123`
   store.markSuperseded(['mem-truncated-secret'], {
     superseded: true,
@@ -242,6 +243,14 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
     reason: backslashReason,
     refId: 'adr-old-backslash',
     at: '2026-12-14T10:05:00.000Z',
+  })
+  const zhQuoteReason = `${'Legacy rule truncated near zh quote '.padEnd(90, 'x')} password=“demonstration exam\\`
+  assert.equal(zhQuoteReason.length, 120)
+  store.markSuperseded(['mem-truncated-zhquote'], {
+    superseded: true,
+    reason: zhQuoteReason,
+    refId: 'adr-old-zhquote',
+    at: '2026-12-14T10:06:00.000Z',
   })
 
   const invalidatedProjects = []
@@ -280,6 +289,11 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   assert.ok(rowBackslash.supersededReason)
   assert.equal(rowBackslash.supersededReason.includes('demo example'), false, 'list response masks backslash-truncated password')
   assert.ok(rowBackslash.supersededReason.includes('[REDACTED]'))
+  const rowZhQuote = listed.body.memories.find((m) => m.id === 'mem-truncated-zhquote')
+  assert.ok(rowZhQuote.supersededReason)
+  assert.equal(rowZhQuote.supersededReason.includes('demonstration'), false, 'list response masks Chinese-quote truncated password')
+  assert.equal(rowZhQuote.supersededReason.includes('exam\\'), false, 'list response does not leak tail after Chinese quote')
+  assert.ok(rowZhQuote.supersededReason.includes('“[REDACTED]”'))
   assert.equal(rowActive.superseded, false)
   assert.equal(rowActive.supersededAt, null)
   assert.equal(rowActive.supersededReason, null)
@@ -295,6 +309,11 @@ test('gui-routes strips local paths and secrets in supersededReason, validates I
   assert.equal(detailBackslash.status, 200)
   assert.equal(detailBackslash.body.memory.supersededReason.includes('demo example'), false, 'detail response masks backslash-truncated password')
   assert.ok(detailBackslash.body.memory.supersededReason.includes('[REDACTED]'))
+  const detailZhQuote = await invoke(handler, 'GET', '/?detail=mem-truncated-zhquote&translate=0')
+  assert.equal(detailZhQuote.status, 200)
+  assert.equal(detailZhQuote.body.memory.supersededReason.includes('demonstration'), false, 'detail response masks Chinese-quote truncated password')
+  assert.equal(detailZhQuote.body.memory.supersededReason.includes('exam\\'), false, 'detail response does not leak tail after Chinese quote')
+  assert.ok(detailZhQuote.body.memory.supersededReason.includes('“[REDACTED]”'))
 
   // Event ingestion (`onSlateSuperseded`) also sanitizes quoted/Chinese-quoted/file:// paths and curly-apostrophe paths before writing metadata.
   const lc = new MemoryLifecycle({ client, config, breaker: new CircuitBreaker(), projects: {} })
