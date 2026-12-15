@@ -38,7 +38,8 @@ import { APPLY_SETUP_TOOL, SETUP_APPLIED_FILE, SetupAppliedStore, TEST_EMBEDDER_
 import { dshDefaultWorkspaces, ProjectResolver, SESSION_PROJECTS } from './lib/project-scope.js'
 import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/mem0-context.js'
 import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
-import { mem0Family, strataBudgetFor } from './lib/family-status.js'
+import { createMem0Sync, MEM0_SYNC_SERVICE, SLATE_DECISION_SUPERSEDED_EVENT } from './lib/slate-sync.js'
+import { mem0Family, slateContextFor, strataBudgetFor } from './lib/family-status.js'
 
 export const name = 'dsh-mem0'
 export const inject = ['tools', 'systemPrompt']
@@ -97,6 +98,15 @@ function provideMem0Recall(ctx, runtime, service) {
     ctx.provide?.(MEM0_RECALL_SERVICE, service)
   } catch (error) {
     runtime.logger?.debug?.(`dsh-mem0: could not provide ${MEM0_RECALL_SERVICE}: ${error?.message ?? error}`)
+  }
+}
+
+function provideMem0Sync(ctx, runtime, service) {
+  runtime.mem0Sync = service
+  try {
+    ctx.provide?.(MEM0_SYNC_SERVICE, service)
+  } catch (error) {
+    runtime.logger?.debug?.(`dsh-mem0: could not provide ${MEM0_SYNC_SERVICE}: ${error?.message ?? error}`)
   }
 }
 
@@ -261,6 +271,7 @@ export async function apply(ctx, rawConfig) {
     // dsh-slate tells "Mem0 is off" from "Mem0 too old".
     provideMem0Context(ctx, runtime, createMem0Context({ config }))
     provideMem0Recall(ctx, runtime, createMem0Recall({ config, logger }))
+    provideMem0Sync(ctx, runtime, createMem0Sync({ config, logger }))
     return
   }
 
@@ -289,6 +300,7 @@ export async function apply(ctx, rawConfig) {
     awaitModel: typeof ctx.inject === 'function',
     sessionStatus: (options) => sessionStatusOf(ctx, options),
     excludedSessions: () => diagnoseSessions.ids(),
+    slateContext: () => slateContextFor(ctx),
   })
   // Partitions (global / project / session) are stored by the local and
   // self-hosted server backends; Platform keeps every memory global. The
@@ -329,6 +341,7 @@ export async function apply(ctx, rawConfig) {
     skipSession: inDiagnosis,
     sessionScopes,
     sessionTitles,
+    slateContext: () => slateContextFor(ctx),
   })
   runtime.client = client
   runtime.breaker = breaker
@@ -391,6 +404,7 @@ export async function apply(ctx, rawConfig) {
     configGuard,
     projects: toolProjects,
     sessionScopes,
+    slateContext: () => slateContextFor(ctx),
     onExplicitAdd: (session, rows) => lifecycle.noteExplicitAdd(session, rows),
     applySetup: (args) => executeApplySetup(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
     testEmbedderTool: (args) => executeTestEmbedder(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
@@ -452,7 +466,13 @@ export async function apply(ctx, rawConfig) {
   }
   // Interop §4 (opt-in): store dsh-strata's landed tier-1 fold summaries.
   if (config.autoCapture && config.captureStrataFolds) {
-    ctx.on('strata/fold-landed', (payload) => lifecycle.onStrataFold(payload))
+    ctx.on('strata/fold-landed', (payload) => {
+      try {
+        lifecycle.onStrataFold(payload)
+      } catch (error) {
+        logger?.debug?.(`dsh-mem0: strata/fold-landed listener failed open: ${error?.message ?? error}`)
+      }
+    })
   }
   // Recall needs turn/start to reset its per-turn dedupe state even when
   // capture is off, so subscribe when either feature is enabled.
@@ -468,8 +488,20 @@ export async function apply(ctx, rawConfig) {
   const mem0Context = createMem0Context({ config, projects, maintenance })
   provideMem0Context(ctx, runtime, mem0Context)
   provideMem0Recall(ctx, runtime, createMem0Recall({ config, client, projects, logger }))
+  provideMem0Sync(ctx, runtime, createMem0Sync({ config, client, logger }))
   ctx.on(MILESTONE_EVENT, (payload) => {
-    void lifecycle.onSlateMilestone(payload, { accepts: mem0Context.accepts })
+    try {
+      void Promise.resolve(lifecycle.onSlateMilestone(payload, { accepts: mem0Context.accepts })).catch(() => {})
+    } catch {
+      // never throw to Cordis emit
+    }
+  })
+  ctx.on(SLATE_DECISION_SUPERSEDED_EVENT, (payload) => {
+    try {
+      lifecycle.onSlateSuperseded(payload)
+    } catch {
+      // never throw to Cordis emit
+    }
   })
 
   // Open the local store (and its vector cache) in the background; REST
