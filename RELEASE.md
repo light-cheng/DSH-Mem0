@@ -19,6 +19,45 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.4 — 2026-12-16
+
+A release that opens compatibility with DeepSeek Harness 0.3.x (#117) and connects DSH-Mem0 with DSH-Slate across capture deduplication, rule promotion, outdated-decision tracking, and memory library controls (#118, #119).
+
+No breaking changes. The local SQLite schema stays on version 2 with an additive `superseded_at` column on `memories` (`NULL` for active rows; existing stores add it automatically on first open).
+
+#### Upgrading from 0.6.3
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Existing local stores:** memories stay untouched. Project memories matched by superseded DSH-Slate decisions are marked outdated gradually through events or maintenance patrols; pinned items and manually categorized items are never marked.
+
+#### What changes for you
+
+**DeepSeek Harness 0.3.x support (#117)**
+
+- Widens `engines.dsh` to `>=0.2.1-rc.5 <0.4.0-0` so Mem0 installs and runs cleanly on DSH 0.3.x releases alongside DSH-Slate and DSH-Strata.
+
+**DSH-Slate integration: deduplication, rule promotion & startup handoff (#118)**
+
+- **Skip duplicate project facts (`dedupWithSlate`, on by default):** before saving extracted facts in a local store, Mem0 checks active project docs via DSH-Slate (`slateContext` v1) so facts already documented in the project aren't stored twice. Private/session mode skips DSH-Slate completely.
+- **Accept promoted global rules (`mem0Sync` v1):** DSH-Slate can promote user-confirmed rules into global Mem0 preferences across all backends (`oss`, `server`, `platform`) while blocking local file paths and deduplicating against existing memories.
+- **Avoid duplicate startup context:** when a conversation opens in a project actively managed by DSH-Slate, Mem0 injects `# Global` and lets DSH-Slate supply the live project handoff; first-turn automatic recall prioritizes global memories and excludes Slate-sourced items.
+- **Family status integration:** the Settings › Ecosystem card displays live `DSH-Slate` connection status across backends.
+
+**Outdated project memories: tracking, restore UI & safer redaction (#118, #119)**
+
+- **Mark outdated decisions (`slate/decision-superseded` v1):** when DSH-Slate retires an old decision, matching local project memories are marked as outdated without overwriting embeddings or modification timestamps, down-ranked in weighted recall, left out of project summaries, and protected from automatic hygiene deletion or merging. Pinned and manually categorized memories remain exempt.
+- **Memory library Outdated badge, Restore & Delete (#119):** outdated memories appear in muted styling at the bottom of the list with an **Outdated** badge, sanitized reason tooltip/detail view, and **Restore** / **Delete** buttons on both rows and the detail drawer (including updated zh/en light/dark screenshots). Restoring returns a memory to active recall, persists across patrols for that decision version, and automatically rebuilds the project summary.
+- **Stronger path and secret redaction:** covers `file://` URLs, `path:` prefixes, curly-apostrophe segments, English/Chinese quotes, and truncated credentials in legacy 120-character reasons across storage, recall context, and GUI responses.
+
+#### Known limitations
+
+- **Outdated decision tracking and inline Restore require the local OSS store with project partitions enabled.** Platform and self-hosted server backends still receive promoted global rules via `mem0Sync` v1.
+- Outdated marking skips pinned memories, manually classified memories, and global/session memories.
+
+#### Included PRs
+
+#117 DSH 0.3.x compatibility range · #118 DSH-Slate trio linkage core & contracts · #119 Memory library outdated UI, restore persistence & sanitization
+
 ### v0.6.3 — 2026-12-14
 
 A patch release that fixes the embedding dimension a new model inherited from an older setup, keeps one entry for re-embedding, and lets you move and merge memories across projects. It also ships the copy and screenshot cleanup merged after 0.6.2 (#114).
@@ -653,6 +692,45 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.4 — 2026-12-16
+
+小版本更新：放开 DeepSeek Harness 0.3.x 兼容范围（#117），并打通与 DSH-Slate 的三件套联动，支持写前去重、确认规则转存、旧决策标记过时以及记忆库查看与恢复（#118、#119）。
+
+无破坏性变更。本地 SQLite schema 保持版本 2，仅在 `memories` 表按需追加 `superseded_at` 列（未过时记录保持 `NULL`，旧库首次打开会自动补齐）。
+
+#### 从 0.6.3 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **已有本地记忆库：** 现有记忆和设置都不受影响。被 DSH-Slate 标为作废的旧决策只会在后续事件或维护巡检中逐步把对应项目记忆标成「已过时」；置顶和手动分类的记忆不会被标。
+
+#### 有什么变化
+
+**支持 DeepSeek Harness 0.3.x（#117）**
+
+- 将 `engines.dsh` 兼容范围放宽至 `>=0.2.1-rc.5 <0.4.0-0`，可在 DSH 0.3.x 中与 DSH-Slate、DSH-Strata 正常搭配安装使用。
+
+**与 DSH-Slate 联动：写前去重、规则转存与开场交接配合（#118）**
+
+- **写前避重（`dedupWithSlate`，默认开启）：** 本地保存从对话提取的新事实时，先只读查询 DSH-Slate 的当前项目文档（`slateContext` v1），已经在项目文档写过的事实不再重复存进 Mem0；临时私密会话模式不读取 Slate。
+- **接收全局规则（`mem0Sync` v1）：** 支持将用户在 DSH-Slate 确认过的跨项目常用规则写入 Mem0 全局偏好（覆盖本地 OSS、自建 Server 与 Platform 全后端），自动拦截本机绝对路径并与现有记忆去重。
+- **开场不重复抢字数：** 在已由 DSH-Slate 接管的工程项目里开启新对话时，Mem0 开场只注入 `# Global`，把项目背景交给 DSH-Slate；首轮自动召回优先全局记忆并跳过 Slate 来源条目。
+- **生态联动状态卡片：** 设置页的联动卡片可展示跨后端的 `DSH-Slate` 连接状态。
+
+**旧决策标记「已过时」、记忆库恢复界面与路径脱敏加固（#118、#119）**
+
+- **旧决策自动标过时（`slate/decision-superseded` v1）：** DSH-Slate 将某条旧决策作废后，Mem0 会把对应本地项目记忆标成「已过时」，不动向量与更新时间，降低其在加权搜索中的排序并从项目摘要剔除，同时保护它不被自动巡检误删或误合。置顶记忆与手动分类记忆始终豁免。
+- **记忆库「已过时」标签与恢复按钮（#119）：** 记忆库列表与详情抽屉现在会标灰显示已过时记忆并沉底展示「已过时」标签、脱敏后的作废原因，以及「恢复正常 / 删除」双按钮（已同步刷新中英浅深截图）。点「恢复正常」可恢复正常召回并在巡检中保留用户的恢复选择，同时自动重建所属项目摘要。
+- **路径与敏感字符脱敏加固：** 全面遮盖引号内路径、`file://`、`path:` 前缀、带撇号用户名路径、中文引号以及旧库 120 字截断未闭合密码片段，覆盖入库、召回上下文与界面接口输出。
+
+#### 已知限制
+
+- **旧决策标记与界面「恢复正常」仅限启用项目分区的本地 OSS 记忆库；** Platform 与自建 Server 后端仅支持接收 `mem0Sync` v1 全局规则写入。
+- 自动标记过时不会改动置顶记忆、手动设过分类的记忆以及全局/会话范围记忆。
+
+#### 包含的 PR
+
+#117 兼容 DSH 0.3.x · #118 DSH-Slate 三件套联动核心与契约 · #119 记忆库已过时展示、恢复与脱敏
 
 ### v0.6.3 — 2026-12-14
 
