@@ -856,6 +856,42 @@ test('library: the source filter is asked for, offered for the local store only,
   for (const backend of ['platform', 'server']) assert.doesNotMatch(textOf(card(backend)), /sourceAll/)
 })
 
+test('slateSupersedeGlobal: off by default, a switch next to the Slate ones, disabled on Platform with the reason', () => {
+  assert.equal(client.normalise({}).slateSupersedeGlobal, false)
+  assert.equal(client.normalise({ slateSupersedeGlobal: true }).slateSupersedeGlobal, true)
+  assert.equal(client.normalise({ slateSupersedeGlobal: 'yes' }).slateSupersedeGlobal, false, 'only a real true turns it on')
+  assert.ok(client.FIELD_ORDER.includes('slateSupersedeGlobal'), 'saved as that config field')
+  const toggles = client.SETTINGS_LAYOUT.recallCaptureToggles
+  assert.equal(toggles.indexOf('slateSupersedeGlobal'), toggles.indexOf('captureSlateMilestones') + 1, 'sits right after the Slate milestone switch')
+  for (const key of ['slateSupersedeGlobal', 'slateSupersedeGlobalHint', 'slateSupersedeGlobalPlatformHint']) {
+    assert.ok(client.en[key] && client.zh[key], `${key} has English and Chinese text`)
+  }
+  assert.match(client.en.slateSupersedeGlobalHint, /0\.6\.4/)
+  assert.match(client.zh.slateSupersedeGlobalHint, /0\.6\.4/)
+  const hintOf = (tree) => {
+    let hint
+    walk(tree, (node) => {
+      if (node.props.className === 'mem0-toggle-row' && textOf(node.props.children[0].props.children[0]) === 'slateSupersedeGlobal') hint = textOf(node.props.children[0].props.children[1])
+    })
+    return hint
+  }
+  for (const backend of ['oss', 'server', 'auto']) {
+    const calls = []
+    const { settings } = renderSettings(backend, (name, value) => calls.push([name, value]))
+    const control = controls(settings).get('slateSupersedeGlobal')
+    assert.ok(control, `${backend} shows the switch`)
+    assert.equal(control.props['data-on'], 'false')
+    assert.notEqual(control.props.disabled, true, `${backend} can turn it on`)
+    assert.equal(hintOf(settings), 'slateSupersedeGlobalHint')
+    control.props.onClick()
+    assert.deepEqual(calls, [['slateSupersedeGlobal', true]])
+  }
+  const { settings } = renderSettings('platform')
+  const control = controls(settings).get('slateSupersedeGlobal')
+  assert.equal(control.props.disabled, true, 'Platform cannot update a memory')
+  assert.equal(hintOf(settings), 'slateSupersedeGlobalPlatformHint')
+})
+
 test('progressive tools: off by default, a switch on the settings page for the config file value', () => {
   assert.equal(client.normalise({}).progressiveTools, false)
   assert.equal(client.normalise({ progressiveTools: true }).progressiveTools, true)
