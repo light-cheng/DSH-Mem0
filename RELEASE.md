@@ -42,7 +42,7 @@ No breaking changes. The `mem0Sync` service stays on version 1 (`compat: 1`); th
 
 **Outdated marking for global and server memories (`slateSupersedeGlobal`, off by default, #121)**
 
-- New setting `slateSupersedeGlobal`. With it on, a superseded Slate decision or rule also marks the matching global memory (a promoted rule, or a decision you moved to global memory) and the matching memory on the self-hosted server, where the mark is written into the memory's metadata.
+- New setting `slateSupersedeGlobal`, a switch on the settings page: Settings → Recall and capture, **Also mark global memories outdated when Slate replaces a rule** (disabled on Platform, which says why). With it off, nothing changes from 0.6.4. With it on, a superseded Slate decision or rule also marks the matching global memory (a promoted rule, or a decision you moved to global memory) and the matching memory on the self-hosted server, where the mark is written into the memory's metadata.
 - Matching is by exact Slate id only, never by summary, and only within the event's project. Each candidate is checked again just before it is written (id, partition, pin, restore).
 - `promoteRule` now links `slate_rule_id` to an existing memory only when the text matches exactly.
 
@@ -754,7 +754,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 **全局和 Server 记忆按 id 标过时（`slateSupersedeGlobal`，默认关闭，#121）**
 
-- 新开关 `slateSupersedeGlobal`。打开后，Slate 作废决策或规则时，也会把对应的全局记忆（转存的规则，或你移到全局的决策）和自建 Server 上的对应记忆标成过时；Server 上的标记写在记忆的 metadata 里。
+- 新开关 `slateSupersedeGlobal`，在设置页的 设置 → 召回和保存 里：「Slate 替换规则时，也把全局记忆标为过期」（Platform 后端下不可用，并说明原因）。关闭时与 0.6.4 完全相同。打开后，Slate 作废决策或规则时，也会把对应的全局记忆（转存的规则，或你移到全局的决策）和自建 Server 上的对应记忆标成过时；Server 上的标记写在记忆的 metadata 里。
 - 只按 Slate id 精确匹配，不按摘要猜，而且只在该事件所属的项目内匹配。写入前会在要更新的那条记录上再核对一次（id、分区、置顶、恢复状态）。
 - `promoteRule` 只在文本完全相同时才把 `slate_rule_id` 关联到已有记忆。
 
