@@ -472,6 +472,12 @@ test('r1-3: recordDecision never lands in global: server writes dsh_scope projec
   assert.equal(res.event, 'ADD')
   assert.equal(server.adds[0].metadata.dsh_scope, 'project')
   assert.equal(server.adds[0].metadata.dsh_project_id, PROJECT)
+  // As stored and read back from the server.
+  assert.equal(memories[res.id].metadata.dsh_scope, 'project')
+  assert.equal(memories[res.id].metadata.dsh_project_id, PROJECT)
+  const stored = await server.client.get(res.id)
+  assert.equal(stored.scope, 'project')
+  assert.equal(stored.project_id, PROJECT)
 
   const { store, client, config } = makeNative(t, { projectPartitions: false })
   assert.deepEqual(await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec-off', projectId: PROJECT, text: 'Deploys go out on Tuesdays' }), { ok: false, reason: 'unavailable' })
