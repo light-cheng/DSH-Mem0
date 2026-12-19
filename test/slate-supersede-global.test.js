@@ -736,3 +736,32 @@ test('r2-5: expired memories are left out of exact de-duplication and lookups', 
   assert.equal(again.event, 'ADD')
   assert.deepEqual(store.listByMetadata('slate_decision_id', 'dec-exp').map((row) => row.id), [again.id])
 })
+
+// ---- Review round 3 (PR #121) regressions ----
+
+test('r3-1: a ref held only by an expired memory still settles the event: the summary match does not mark a similar valid memory', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  store.insert([
+    { id: 'expired-decision', text: 'Orders list uses offset pagination', hash: 'h-ed', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'dec-gone', expiration_date: '2020-01-01' }, scope: 'project', projectId: PROJECT },
+    { id: 'valid-similar', text: 'Orders list uses offset pagination parameter', hash: 'h-vs', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'project', projectId: PROJECT },
+  ])
+  const lc = makeLifecycle(t, client, config)
+  assert.equal(lc.onSlateSuperseded(event({ decisionId: 'dec-gone', kind: 'decision', oldSummary: 'Orders list uses offset pagination', keywords: ['offset'] })), true)
+  await lc.supersededQueue
+  assert.equal(store.get('valid-similar').superseded, undefined)
+  assert.equal(store.get('expired-decision').superseded, undefined, 'the expired one is not marked again')
+})
+
+test('r3-2: promoteRule on the server does not link or DEDUP an expired same-text memory returned by /search', async (t) => {
+  const expired = { id: 'srv-expired', memory: 'Keep PR diffs small and focused', user_id: USER, expiration_date: '2020-01-01', metadata: { dsh_scope: 'global' } }
+  const memories = { 'srv-expired': expired }
+  const server = withServer(t, memories, {
+    extra: (u) => (u.pathname === '/search' ? new Response(JSON.stringify({ results: [{ ...expired, score: 1 }] }), { status: 200 }) : null),
+  })
+  const res = await createMem0Sync({ config: server.config, client: server.client }).promoteRule({ ruleId: 'rule-exp', text: 'Keep PR diffs small and focused', sourceProjects: [PROJECT], confirmedByUser: true })
+  assert.equal(res.event, 'ADD')
+  assert.notEqual(res.id, 'srv-expired')
+  assert.equal(memories['srv-expired'].metadata.slate_rule_id, undefined)
+  assert.deepEqual(server.puts, [])
+})
