@@ -60,6 +60,9 @@ window.__ModuleLoader__.load({
       captureStrataFoldsHint: 'Off by default. Needs Automatic capture and the dsh-strata plugin. Also saves each first-level fold summary that Strata writes, a cleaner second copy of turns already captured; Mem0 dedupes repeated facts.',
       captureSlateMilestones: 'Save milestones from dsh-slate',
       captureSlateMilestonesHint: 'On by default. Needs the local backend with project partitions on. When you click "Save to memory" on a verified milestone in Slate, it is stored as written (no extraction) in that project. Separate from Automatic capture.',
+      slateSupersedeGlobal: 'Also mark global memories outdated when Slate replaces a rule',
+      slateSupersedeGlobalHint: 'Off by default; with it off, nothing changes from 0.6.4. When Slate supersedes, deletes or un-promotes a rule or decision, also mark the matching global memory and the matching memory on the self-hosted server as outdated. Matched by exact Slate id only, never by summary. Platform cannot update a memory and is skipped.',
+      slateSupersedeGlobalPlatformHint: 'Not available with Platform: it has no way to update a memory. Switch to the local or server backend to use it.',
       familyTitle: 'Works with',
       familyState_linked: 'Linked',
       familyState_installed: 'Installed',
@@ -1436,6 +1439,9 @@ window.__ModuleLoader__.load({
       captureStrataFoldsHint: '默认关闭。需要开启自动保存并安装 dsh-strata。额外保存 Strata 写下的每份一级折叠摘要，相当于已保存回合的一份更干净的副本；重复的事实由 Mem0 自己去重。',
       captureSlateMilestones: '保存 dsh-slate 的里程碑',
       captureSlateMilestonesHint: '默认开启。需要本地后端并开启按项目分区。在 Slate 里对通过验证的里程碑点「存入记忆」时，原样存进该项目（不经过抽取）。和自动保存互不影响。',
+      slateSupersedeGlobal: 'Slate 替换规则时，也把全局记忆标为过期',
+      slateSupersedeGlobalHint: '默认关闭；关闭时与 0.6.4 完全相同。Slate 作废、删除或撤回规则或决策时，也把对应的全局记忆和自建 Server 上的对应记忆标为过期。只按 Slate 的 id 精确匹配，从不按摘要猜测。Platform 无法更新记忆，会跳过。',
+      slateSupersedeGlobalPlatformHint: 'Platform 后端不可用：它没有更新记忆的接口。改用本地或 Server 后端后才能开启。',
       familyTitle: '联动',
       familyState_linked: '已联动',
       familyState_installed: '已安装',
@@ -3300,6 +3306,7 @@ window.__ModuleLoader__.load({
       'progressiveTools',
       'captureStrataFolds',
       'captureSlateMilestones',
+      'slateSupersedeGlobal',
       'dockDetails',
       'enabled',
     ]
@@ -3346,6 +3353,7 @@ window.__ModuleLoader__.load({
         progressiveTools: value?.progressiveTools === true,
         captureStrataFolds: value?.captureStrataFolds === true,
         captureSlateMilestones: value?.captureSlateMilestones !== false,
+        slateSupersedeGlobal: value?.slateSupersedeGlobal === true,
         dockDetails: value?.dockDetails === true,
         enabled: value?.enabled !== false,
       }
@@ -8807,6 +8815,8 @@ window.__ModuleLoader__.load({
       progressiveTools: { kind: 'toggle', label: 'progressiveTools', hint: 'progressiveToolsHint' },
       captureStrataFolds: { kind: 'toggle', label: 'captureStrataFolds', hint: 'captureStrataFoldsHint' },
       captureSlateMilestones: { kind: 'toggle', label: 'captureSlateMilestones', hint: 'captureSlateMilestonesHint' },
+      // `platformHint`: Platform cannot run it, so the switch is disabled there and says why.
+      slateSupersedeGlobal: { kind: 'toggle', label: 'slateSupersedeGlobal', hint: 'slateSupersedeGlobalHint', platformHint: 'slateSupersedeGlobalPlatformHint' },
       captureFilter: {
         kind: 'select',
         label: 'captureFilter',
@@ -8863,9 +8873,10 @@ window.__ModuleLoader__.load({
       const spec = FIELD_SPECS[name]
       if (!spec) return null
       const label = t(spec.label)
-      const hint = spec.hint ? t(spec.hint) : undefined
       const onChange = (value) => setField(name, value)
-      if (spec.kind === 'toggle') return h(ToggleRow, { label, hint, checked: draft[name], onChange })
+      const unsupported = Boolean(spec.platformHint) && draft.backend === 'platform'
+      const hint = unsupported ? t(spec.platformHint) : spec.hint ? t(spec.hint) : undefined
+      if (spec.kind === 'toggle') return h(ToggleRow, { label, hint, checked: draft[name], onChange, disabled: unsupported || undefined })
       if (spec.kind === 'select') {
         return h(SelectField, {
           label,
@@ -9661,7 +9672,7 @@ window.__ModuleLoader__.load({
       common: ['autoRecall', 'autoCapture', 'projectPartitions', 'translateMemories', 'dockDetails'],
       storage: ['backend', 'apiKey', 'apiKeyEnv', 'baseUrl', 'authType', 'storePath'],
       identity: ['userId', 'agentId'],
-      recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'progressiveTools', 'captureStrataFolds', 'captureSlateMilestones'],
+      recallCaptureToggles: ['announceToAgent', 'includeSubagents', 'progressiveTools', 'captureStrataFolds', 'captureSlateMilestones', 'slateSupersedeGlobal'],
       recallCaptureFields: ['captureFilter', 'recallTopK', 'memoryBudgetTokens', 'importanceWeight', 'projectRecallBoost', 'captureMaxChars'],
       advanced: ['timeoutMs', 'recallTimeoutMs', 'addTimeoutMs', 'embedderColdStartTimeoutMs', 'captureTurnDedupThreshold', 'embedderKeepAlive'],
       hygieneToggles: ['hygieneEnabled', 'modelHygiene', 'profileEnabled', 'kindPatrolFill'],

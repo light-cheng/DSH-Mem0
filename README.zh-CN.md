@@ -179,7 +179,7 @@
 - **里程碑（`captureSlateMilestones`，默认开启）。** 你在 Slate 里对通过验证的里程碑点「存入记忆」时，Slate 发出 `slate/milestone-accepted`。DSH-Mem0 再脱敏一次，原样（不经过抽取，`infer: false`）写进该项目的分区，metadata 为 `source: "dsh"`、`via: "dsh-slate"`、`session`，巡检会像对待其他自动保存一样处理它。同一会话、同一时间只存一次。版本不对、字段超长、或者项目不在库里的事件，直接丢弃，不报错。写入成功或失败都会显示在输入框状态和「最近活动」卡片里。需要本地后端并开启按项目分区，和自动保存互不影响。
 - **决策同步（`mem0Sync.recordDecision`，属于 `mem0Sync` v1，仍为 `compat: 1`）。** Slate（0.3.3 起，只在它的「联动 Mem0」开着时）调用它，把一条决策连同 id 存进 Mem0：`{ decisionId, projectId, text, at?, kind? }`。两个 id 都要符合 `^[A-Za-z0-9._:-]{1,128}$`；`kind` 传了就必须是 `'decision'`；文本按 `promoteRule` 的方式清洗（含不安全路径直接拒绝、脱敏、截到 500 字）。返回 `{ ok: true, event: 'ADD' | 'DEDUP' | 'QUEUED', id?, eventId? }`，失败返回 `{ ok: false, reason }`，reason 为 `unavailable`、`invalid-id`、`invalid-request`、`empty-or-unsafe` 或 `error`，不抛错。它总是写进该项目的分区，从不写进全局记忆：本地后端开启按项目分区时（类型 `decision`，记为手动设置），以及服务器后端（`dsh_scope: project`）。不能按项目分开存的情况（本地或服务器后端关闭了按项目分区，或者 Platform）不同步决策：返回 `unavailable`，什么也不写。metadata 为 `origin: "slate-decision"`、`via: "dsh-slate-decision"`、`slate_decision_id`、`slate_project_id`。同一条只存一次，而且只在该项目的分区里查（不查其他项目、会话或全局）：同一个决策 id 返回 `DEDUP`；规范化后文本相同也返回 `DEDUP`，并给已有那条补上 id，不改文本。id 和项目作为一组，在写入那一刻的记录上核对后一起写（同一用户、同样的正文、同一分区）：那条已经带着另一条决策的 id 或项目，或者查询之后被移动、改过正文，就一个字段都不写，改为另存一条新记忆；写入失败返回 `error`。已过期的记忆不参与。不做语义相似去重。只有此后同步过来的决策才带 id，历史记忆不回填。
 - **决策和规则被替换（`slate/decision-superseded`）。** 你替换一条决策，或者替换、删除、撤销推送一条已推到全局的规则时，Slate 发出这个事件。DSH-Mem0 先按精确引用查找：`slate_rule_id`（`promoteRule` 写入；`promoteRule` 发现文本完全相同的记忆已经存过时，把 id 和规则所属项目作为一组补上；那条已有别的规则 id 或别的项目时一个字段都不写，仍返回 `DEDUP`；只是语义相近的记忆不会被关联；写入失败返回 `error`）和 `slate_decision_id`（`recordDecision` 写入）。事件里可选的 `kind`（`'decision'` 或 `'rule'`）和 `ruleId` 只决定先试哪一种。这样找到的记忆会被标为过期：召回时降低优先级，项目摘要不再收录，记忆库里显示为过期并可「恢复」；文本和向量不变，置顶的记忆从不标记。在项目分区里（本地后端），精确匹配总是开着，项目还没登记也照样匹配；找不到时，照旧按摘要匹配（只对已登记的项目）。
-- **全局记忆和服务器后端（`slateSupersedeGlobal`，默认关闭）。** 打开后，精确匹配也覆盖全局记忆（你推到全局的规则，或者你写入全局的决策）和服务器后端；服务器上的过期标记写在记忆的 metadata 里。这些地方只按精确引用匹配，从不按摘要匹配，并且只处理事件所属的项目：全局记忆按匹配上的引用类型对应的 Slate 项目判断（规则看 `slate_projects`，决策看 `slate_project_id`；没有对应字段的从不标记），服务器上的项目记忆按它的分区判断。每条候选在写入前，会在最终用来更新的那份记录上再核对一遍（引用、分区、置顶、恢复状态）。服务器上的精确查找和去重最多只读服务器列出的前 1000 条记忆，超出部分查不到。Platform 没有更新记忆的接口，直接跳过（只记一行 debug 日志）。不在覆盖范围内：从对话里自动抽取的记忆（不是 Slate 发来的），被你写入全局记忆后又被新约定替换的情况；这类记忆没有 Slate 的 id，DSH-Mem0 不在项目之外按摘要猜测。决策只有经 `recordDecision` 同步过来后才能精确匹配。
+- **全局记忆和服务器后端（`slateSupersedeGlobal`，默认关闭）。** 在 设置 → 召回和保存 里打开（「Slate 替换规则时，也把全局记忆标为过期」；Platform 后端下不可用，并说明原因），也可以写在配置文件里。关闭时与 0.6.4 完全相同。打开后，精确匹配也覆盖全局记忆（你推到全局的规则，或者你写入全局的决策）和服务器后端；服务器上的过期标记写在记忆的 metadata 里。这些地方只按精确引用匹配，从不按摘要匹配，并且只处理事件所属的项目：全局记忆按匹配上的引用类型对应的 Slate 项目判断（规则看 `slate_projects`，决策看 `slate_project_id`；没有对应字段的从不标记），服务器上的项目记忆按它的分区判断。每条候选在写入前，会在最终用来更新的那份记录上再核对一遍（引用、分区、置顶、恢复状态）。服务器上的精确查找和去重最多只读服务器列出的前 1000 条记忆，超出部分查不到。Platform 没有更新记忆的接口，直接跳过（只记一行 debug 日志）。不在覆盖范围内：从对话里自动抽取的记忆（不是 Slate 发来的），被你写入全局记忆后又被新约定替换的情况；这类记忆没有 Slate 的 id，DSH-Mem0 不在项目之外按摘要猜测。决策只有经 `recordDecision` 同步过来后才能精确匹配。
 
 ### 「联动」卡片
 
@@ -522,7 +522,7 @@ Measure-Command { Invoke-RestMethod http://127.0.0.1:11434/api/embed -Method Pos
 | `translateMemories` | `false` | 用 DSH 默认模型在设置页翻译记忆（会把记忆原文发给该模型） |
 | `captureStrataFolds` | `false` | 额外保存 dsh-strata 的一级折叠摘要（需要开启 `autoCapture` 并安装 dsh-strata）。是已保存回合的第二份、更干净的副本，见 [dsh-strata](#dsh-strata) |
 | `captureSlateMilestones` | `true` | 把在 dsh-slate 看板上存入的里程碑原样存进对应项目（需要本地后端并开启按项目分区），见 [dsh-slate](#dsh-slate) |
-| `slateSupersedeGlobal` | `false` | Slate 替换决策或规则时，也按 Slate 的精确 id 把它写进全局记忆和服务器后端的那条标为过期（Platform 跳过），见 [dsh-slate](#dsh-slate) |
+| `slateSupersedeGlobal` | `false` | Slate 替换决策或规则时，也按 Slate 的精确 id 把它写进全局记忆和服务器后端的那条标为过期（Platform 跳过）；开关在 设置 → 召回和保存，见 [dsh-slate](#dsh-slate) |
 | `timeoutMs` | `30000` | 所有后端（Platform、server、OSS）每次请求的超时：工具、列表、巡检。写入和自动召回用下面两个设置 |
 | `recallTimeoutMs` | `5000` | 自动召回的超时，100–60000；超时后本轮不带召回记忆继续 |
 | `addTimeoutMs` | `120000` | 保存记忆（自动保存和 `mem0_add`）的超时，写入时可能调用 LLM 抽取事实，1000–600000 |
@@ -602,7 +602,7 @@ Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 | `memory_tree` | 可见目录、条数，以及每个目录按规则挑出的几条要点（先置顶，再重要度，再最新；不用模型） |
 | `memory_read` | 按引用读全文（L2），一次最多 10 条，带日期和标记 |
 
-![设置 → 召回和保存：「渐进式检索」开关，默认关闭](assets/screenshots/22-progressive-switch.png)
+![设置 → 召回和保存：「渐进式检索」开关和 Slate 标记过期开关，默认都关闭](assets/screenshots/22-progressive-switch.png)
 
 形如 `memory://projects/<projectId>/<id>` 的引用是按记忆的分区和 id 拼出来的逻辑地址，不是文件路径，也不会另外存。读到的范围和自动召回、`mem0_search`（默认范围）一样：全局、当前会话所在项目、当前会话本身。别的项目的记忆不会被列出、搜到或读到，引用别的项目的记忆只会得到「没找到」。有无这些工具的合成数据对照测试在 `scripts/bench-progressive/`（不进 npm 包）。
 

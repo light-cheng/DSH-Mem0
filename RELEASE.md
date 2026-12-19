@@ -19,6 +19,44 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.5 — 2026-12-19
+
+A patch release that lets DSH-Slate sync its decisions into Mem0 by id, and adds an opt-in setting that marks Slate-written global and server memories outdated by exact id (#121). Pair it with DSH-Slate 0.3.3.
+
+No breaking changes. The `mem0Sync` service stays on version 1 (`compat: 1`); the local SQLite schema stays on version 2.
+
+#### Upgrading from 0.6.4
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Decision sync needs DSH-Slate 0.3.3.** It runs only while Slate's Mem0 link switch is on. With an older Slate nothing changes.
+3. **Existing memories are not back-filled.** Only decisions Slate sends from now on carry a `slate_decision_id`.
+
+#### What changes for you
+
+**Slate decision sync (`mem0Sync.recordDecision`, #121)**
+
+- When you record a decision in DSH-Slate 0.3.3 with its Mem0 link on, Slate stores it in Mem0 with its id (`slate_decision_id`, `slate_project_id`, `origin: "slate-decision"`). The text is cleaned like a promoted rule: unsafe paths are refused, secrets redacted, cut to 500 characters.
+- A decision always goes into its project's partition, never into global memory: the local backend with project partitions on, or the self-hosted server (`dsh_scope: project`).
+- It is stored once per project: the same decision id, or the same text, answers `DEDUP` (the same text gains the id without changing its wording).
+- When you replace the decision in Slate, Mem0 finds the old memory by its exact id and marks it outdated: recall lowers it, the project summary leaves it out, and the memory library shows it with **Restore**. Pinned memories are never marked.
+
+**Outdated marking for global and server memories (`slateSupersedeGlobal`, off by default, #121)**
+
+- New setting `slateSupersedeGlobal`, a switch on the settings page: Settings → Recall and capture, **Also mark global memories outdated when Slate replaces a rule** (disabled on Platform, which says why). With it off, nothing changes from 0.6.4. With it on, a superseded Slate decision or rule also marks the matching global memory (a promoted rule, or a decision you moved to global memory) and the matching memory on the self-hosted server, where the mark is written into the memory's metadata.
+- Matching is by exact Slate id only, never by summary, and only within the event's project. Each candidate is checked again just before it is written (id, partition, pin, restore).
+- `promoteRule` now links `slate_rule_id` to an existing memory only when the text matches exactly.
+
+#### Known limitations
+
+- A memory extracted from a conversation (not sent by Slate) that you moved to global memory and that a new decision later replaced is not marked: it carries no Slate id, and Mem0 does not guess by summary outside a project.
+- Older decisions are not back-filled with ids.
+- Decisions are not synced with project partitions off (local or server) or on Platform; `recordDecision` answers `unavailable` and writes nothing. Platform cannot update a memory, so `slateSupersedeGlobal` skips it.
+- On the self-hosted server, exact lookups and de-duplication read at most the first 1,000 memories the server lists; a memory beyond that is not found.
+
+#### Included PRs
+
+#121 Slate decision sync and opt-in supersede for server/global memories
+
 ### v0.6.4 — 2026-12-16
 
 A release that opens compatibility with DeepSeek Harness 0.3.x (#117) and connects DSH-Mem0 with DSH-Slate across capture deduplication, rule promotion, outdated-decision tracking, and memory library controls (#118, #119).
@@ -692,6 +730,44 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.5 — 2026-12-19
+
+小版本更新：DSH-Slate 可以把决策按 id 同步进 Mem0，并新增一个默认关闭的开关，按 Slate id 精确把全局记忆和自建 Server 上的记忆标成「已过时」（#121）。需配合 DSH-Slate 0.3.3 使用。
+
+无破坏性变更。`mem0Sync` 服务仍是版本 1（`compat: 1`）；本地 SQLite schema 仍是版本 2。
+
+#### 从 0.6.4 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **决策同步需要 DSH-Slate 0.3.3，** 并且只在 Slate 的「联动 Mem0」开关打开时生效。Slate 是旧版时行为不变。
+3. **不回填已有记忆。** 只有之后由 Slate 发来的决策才带 `slate_decision_id`。
+
+#### 有什么变化
+
+**Slate 决策同步（`mem0Sync.recordDecision`，#121）**
+
+- 在 DSH-Slate 0.3.3 里记录决策、且联动 Mem0 打开时，Slate 会把这条决策连同 id 存进 Mem0（`slate_decision_id`、`slate_project_id`、`origin: "slate-decision"`）。文本按转存规则的方式清理：拒绝不安全路径、遮盖敏感信息、截到 500 字。
+- 决策只写进所属项目的分区，不写全局记忆：本地后端需开启项目分区，自建 Server 写为 `dsh_scope: project`。
+- 同一项目内只存一次：相同决策 id 或相同文本都返回 `DEDUP`（文本相同的那条只补上 id，不改内容）。
+- 在 Slate 里替换这条决策后，Mem0 按 id 精确找到旧记忆并标成「已过时」：召回降权、项目摘要剔除，记忆库里显示「恢复正常」按钮。置顶记忆不会被标。
+
+**全局和 Server 记忆按 id 标过时（`slateSupersedeGlobal`，默认关闭，#121）**
+
+- 新开关 `slateSupersedeGlobal`，在设置页的 设置 → 召回和保存 里：「Slate 替换规则时，也把全局记忆标为过期」（Platform 后端下不可用，并说明原因）。关闭时与 0.6.4 完全相同。打开后，Slate 作废决策或规则时，也会把对应的全局记忆（转存的规则，或你移到全局的决策）和自建 Server 上的对应记忆标成过时；Server 上的标记写在记忆的 metadata 里。
+- 只按 Slate id 精确匹配，不按摘要猜，而且只在该事件所属的项目内匹配。写入前会在要更新的那条记录上再核对一次（id、分区、置顶、恢复状态）。
+- `promoteRule` 只在文本完全相同时才把 `slate_rule_id` 关联到已有记忆。
+
+#### 已知限制
+
+- 从对话里普通抽取（不是 Slate 发来）的记忆，移到全局后又被新决策替换的，不会被标：它不带 Slate id，Mem0 也不在项目外按摘要猜。
+- 历史决策不回填 id。
+- 本地或 Server 关闭项目分区、以及 Platform 后端，不同步决策：`recordDecision` 返回 `unavailable`，不写入。Platform 无法更新记忆，`slateSupersedeGlobal` 跳过它。
+- 自建 Server 上，精确查找和去重最多只读 Server 列出的前 1000 条记忆；之后的找不到。
+
+#### 包含的 PR
+
+#121 Slate 决策同步，以及全局 / Server 记忆可选按 id 标过时
 
 ### v0.6.4 — 2026-12-16
 
