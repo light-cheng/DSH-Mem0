@@ -1,0 +1,767 @@
+// slateSupersedeGlobal (off by default): when Slate supersedes, deletes or
+// un-promotes a rule it promoted to global memory, the memory promoteRule
+// wrote (metadata `slate_rule_id`) is marked superseded by an exact ref match
+// on the local and server backends. Never a fuzzy match; platform is skipped.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { resolveConfig } from '../lib/config.js'
+import { CircuitBreaker } from '../lib/http.js'
+import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
+import { recallWeight } from '../lib/memory-maintenance.js'
+import { Mem0NativeClient } from '../lib/native-client.js'
+import { Mem0RestClient } from '../lib/rest-client.js'
+import { createMem0Sync, normalizeSupersededEvent } from '../lib/slate-sync.js'
+import { SqliteStore } from '../lib/store-sqlite.js'
+
+const USER = 'test-user-supersede'
+const PROJECT = 'p-supersede-test'
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-supersede-global-'))
+}
+
+function removeDir(dir) {
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+}
+
+// Local embedder stub: every text gets the same unit vector.
+function noFetch() {
+  return async (url, init = {}) => {
+    if (String(url).endsWith('/embeddings')) {
+      const body = JSON.parse(init.body)
+      const inputs = Array.isArray(body.input) ? body.input : [body.input]
+      return new Response(JSON.stringify({ data: inputs.map((_, index) => ({ index, embedding: [0.6, 0.6, 0.529] })) }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    throw new Error(`unexpected fetch: ${url}`)
+  }
+}
+
+function makeNative(t, overrides = {}) {
+  const dir = makeTempDir()
+  const storePath = path.join(dir, 'memory.sqlite')
+  const store = new SqliteStore({ filePath: storePath })
+  const config = resolveConfig({
+    backend: 'oss',
+    userId: USER,
+    agentId: 'dsh',
+    storePath,
+    embedderProvider: 'openai',
+    embedderBaseUrl: 'http://127.0.0.1:18080/v1',
+    embedderModel: 'test-embed',
+    embedderDims: 3,
+    llmProvider: 'openai',
+    llmBaseUrl: 'http://127.0.0.1:18080/v1',
+    llmModel: 'test-llm',
+    hygieneEnabled: false,
+    ...overrides,
+  })
+  const client = new Mem0NativeClient({
+    config,
+    store,
+    fetchImpl: noFetch(),
+    loadSettings: () => ({
+      storePath,
+      embedder: { provider: 'openai', baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-embed', dims: 3, apiKey: 'test-key' },
+      llm: { provider: 'openai', baseUrl: 'http://127.0.0.1:18080/v1', model: 'test-llm', apiKey: 'test-key', maxTokens: 4000, temperature: 0 },
+    }),
+  })
+  store.open()
+  // One hook: close the database before removing its folder (Windows).
+  t.after(() => {
+    client.dispose()
+    store.close()
+    removeDir(dir)
+  })
+  return { store, client, config }
+}
+
+function promotedRow(id, text, ruleId, extra = {}, projects = [PROJECT]) {
+  return {
+    id,
+    text,
+    hash: `h-${id}`,
+    vector: [0.3, 0.3, 0.3],
+    payload: {
+      user_id: USER,
+      source: 'dsh',
+      channel: 'dsh',
+      origin: 'slate-learning',
+      via: 'dsh-slate-promoted',
+      ...(ruleId ? { slate_rule_id: ruleId } : {}),
+      ...(projects ? { slate_projects: projects } : {}),
+    },
+    scope: 'global',
+    kindSource: 'manual',
+    ...extra,
+  }
+}
+
+// claimSupersededEvent dedups process-wide: each event gets its own instant.
+let eventSeq = 0
+function event(fields = {}) {
+  eventSeq += 1
+  return {
+    version: 1,
+    projectId: PROJECT,
+    decisionId: 'rule-7',
+    oldSummary: 'Keep PR diffs small and focused',
+    at: `2026-12-18T08:00:${String(eventSeq).padStart(2, '0')}.000Z`,
+    ...fields,
+  }
+}
+
+function makeLifecycle(t, client, config, logger) {
+  const lc = new MemoryLifecycle({
+    client,
+    config,
+    breaker: new CircuitBreaker(),
+    projects: {},
+    maintenance: { invalidateProjects: () => {} },
+    ...(logger ? { logger } : {}),
+  })
+  t.after(() => lc.dispose())
+  return lc
+}
+
+test('config: slateSupersedeGlobal defaults to false and respects true', () => {
+  assert.equal(resolveConfig({ backend: 'oss', userId: USER }).slateSupersedeGlobal, false)
+  assert.equal(resolveConfig({ backend: 'oss', userId: USER, slateSupersedeGlobal: true }).slateSupersedeGlobal, true)
+})
+
+test('normalizeSupersededEvent keeps an optional ruleId and drops a malformed one', () => {
+  assert.equal(normalizeSupersededEvent(event({ ruleId: 'rule-9' })).ruleId, 'rule-9')
+  assert.equal(normalizeSupersededEvent(event()).ruleId, undefined)
+  assert.equal(normalizeSupersededEvent(event({ ruleId: 42 })), null)
+})
+
+test('local backend, switch on: a global promoted rule is marked by exact slate_rule_id (decisionId fallback); same text without the ref is untouched', async (t) => {
+  const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+  store.insert([
+    promotedRow('rule-row', 'Keep PR diffs small and focused', 'rule-7'),
+    // Identical text, no ref: a fuzzy match would hit it; the exact match must not.
+    promotedRow('same-text-no-ref', 'Keep PR diffs small and focused', null),
+    promotedRow('other-rule', 'Keep PR diffs small and focused', 'rule-8'),
+    promotedRow('pinned-rule', 'Keep PR diffs small and focused', 'rule-7'),
+  ])
+  store.setAttributes('pinned-rule', { pinned: true })
+
+  const lc = makeLifecycle(t, client, config)
+  assert.equal(lc.onSlateSuperseded(event()), true)
+  await lc.supersededQueue
+
+  const marked = store.get('rule-row')
+  assert.equal(marked.superseded, true)
+  assert.equal(marked.metadata.slate_superseded_ref, 'rule-7')
+  assert.equal(store.get('same-text-no-ref').superseded, undefined)
+  assert.equal(store.get('other-rule').superseded, undefined)
+  assert.equal(store.get('pinned-rule').superseded, undefined, 'pinned stays exempt')
+  // Recall lowers it like a project memory superseded by a decision.
+  assert.ok(recallWeight(marked, 0) < 1)
+})
+
+test('local backend, switch on: ruleId is preferred over decisionId', async (t) => {
+  const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true, projectPartitions: false })
+  store.insert([
+    promotedRow('by-rule-id', 'Use pnpm for installs', 'rule-9'),
+    promotedRow('by-decision-id', 'Use pnpm for installs', 'dec-1'),
+  ])
+  const lc = makeLifecycle(t, client, config)
+  assert.equal(lc.onSlateSuperseded(event({ decisionId: 'dec-1', ruleId: 'rule-9', oldSummary: 'Use pnpm for installs' })), true)
+  await lc.supersededQueue
+  assert.equal(store.get('by-rule-id').superseded, true)
+  assert.equal(store.get('by-decision-id').superseded, undefined)
+})
+
+test('local backend, switch off (default): global memories are left alone', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([promotedRow('rule-row', 'Keep PR diffs small and focused', 'rule-7')])
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event())
+  await lc.supersededQueue
+  assert.equal(store.get('rule-row').superseded, undefined)
+})
+
+function makeServerFetch(memories) {
+  const puts = []
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(String(url))
+    const method = init.method ?? 'GET'
+    const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    if (method === 'GET' && u.pathname === '/memories') return json({ results: Object.values(memories) })
+    const one = u.pathname.match(/^\/memories\/([^/]+)$/)
+    if (one && method === 'GET') {
+      const row = memories[decodeURIComponent(one[1])]
+      return row ? json(row) : new Response('{"detail":"not found"}', { status: 404 })
+    }
+    if (one && method === 'PUT') {
+      const id = decodeURIComponent(one[1])
+      const body = JSON.parse(init.body)
+      puts.push({ id, body })
+      memories[id] = { ...memories[id], metadata: body.metadata }
+      return json({ message: 'Memory updated successfully!' })
+    }
+    throw new Error(`unexpected request: ${method} ${u.pathname}`)
+  }
+  return { fetchImpl, puts }
+}
+
+function serverRow(id, ruleId, extraMeta = {}) {
+  return {
+    id,
+    memory: 'Keep PR diffs small and focused',
+    user_id: USER,
+    metadata: { dsh_scope: 'global', source: 'dsh', slate_projects: [PROJECT], ...(ruleId ? { slate_rule_id: ruleId } : {}), ...extraMeta },
+  }
+}
+
+test('server backend, switch on: a promoted rule is marked by exact slate_rule_id via REST update; recall sees it as superseded; restore works', async (t) => {
+  const memories = {
+    'srv-rule': serverRow('srv-rule', 'rule-7'),
+    'srv-no-ref': serverRow('srv-no-ref', null),
+    'srv-pinned': serverRow('srv-pinned', 'rule-7', { dsh_pinned: true }),
+  }
+  const { fetchImpl, puts } = makeServerFetch(memories)
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = fetchImpl
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const config = resolveConfig({ backend: 'server', baseUrl: 'http://127.0.0.1:18081', userId: USER, slateSupersedeGlobal: true })
+  const client = new Mem0RestClient({ mode: 'server', baseUrl: 'http://127.0.0.1:18081', authType: 'none', userId: USER, agentId: 'dsh' })
+  const lc = makeLifecycle(t, client, config)
+
+  assert.equal(lc.onSlateSuperseded(event()), true)
+  await lc.supersededQueue
+
+  assert.deepEqual(puts.map((p) => p.id), ['srv-rule'])
+  const meta = puts[0].body.metadata
+  assert.match(meta.dsh_superseded_at, /^2026-12-18T08:00:\d\d/)
+  assert.equal(meta.slate_superseded_ref, 'rule-7')
+  assert.equal(meta.slate_rule_id, 'rule-7', 'existing metadata kept')
+  assert.equal(puts[0].body.text, 'Keep PR diffs small and focused', 'text unchanged')
+
+  const read = await client.get('srv-rule')
+  assert.equal(read.superseded, true)
+  assert.ok(recallWeight(read, 0) < 1)
+
+  // Restore (library) clears the mark and remembers the restored rule version.
+  const restored = await client.markSuperseded(['srv-rule'], { superseded: false })
+  assert.deepEqual(restored.updated, ['srv-rule'])
+  assert.equal((await client.get('srv-rule')).superseded, undefined)
+  assert.ok(memories['srv-rule'].metadata.slate_restored_by_ref['rule-7'])
+})
+
+test('platform backend, switch on: skipped safely with a debug log and no request', async (t) => {
+  const originalFetch = globalThis.fetch
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests += 1
+    return new Response('{}', { status: 200 })
+  }
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const debug = []
+  const logger = { debug: (msg) => debug.push(String(msg)), warn() {}, info() {}, error() {} }
+  const config = resolveConfig({ backend: 'platform', apiKey: 'm0-test', userId: USER, slateSupersedeGlobal: true })
+  const client = new Mem0RestClient({ mode: 'platform', baseUrl: 'https://api.mem0.ai', apiKey: 'm0-test', userId: USER, agentId: 'dsh' })
+  const lc = makeLifecycle(t, client, config, logger)
+  assert.doesNotThrow(() => lc.onSlateSuperseded(event()))
+  await lc.supersededQueue
+  assert.equal(requests, 0)
+  assert.ok(debug.some((line) => line.includes('slateSupersedeGlobal skipped')), debug.join('\n'))
+})
+
+// ---- A: mem0Sync.recordDecision (Slate decision sync) ----
+
+test('recordDecision validates input and answers the agreed reasons without throwing', async (t) => {
+  const { client, config } = makeNative(t)
+  const sync = createMem0Sync({ config, client })
+  assert.equal(typeof sync.recordDecision, 'function')
+  assert.equal(sync.compat, 1)
+  const ok = { decisionId: 'dec-1', projectId: PROJECT, text: 'Orders API uses cursor pagination' }
+  assert.deepEqual(await createMem0Sync({ config: { ...config, enabled: false }, client }).recordDecision(ok), { ok: false, reason: 'unavailable' })
+  assert.deepEqual(await sync.recordDecision(null), { ok: false, reason: 'invalid-request' })
+  assert.deepEqual(await sync.recordDecision({ ...ok, kind: 'rule' }), { ok: false, reason: 'invalid-request' })
+  assert.deepEqual(await sync.recordDecision({ ...ok, at: 'yesterday' }), { ok: false, reason: 'invalid-request' })
+  assert.deepEqual(await sync.recordDecision({ ...ok, decisionId: 'bad id/1' }), { ok: false, reason: 'invalid-id' })
+  assert.deepEqual(await sync.recordDecision({ ...ok, projectId: '' }), { ok: false, reason: 'invalid-id' })
+  assert.deepEqual(await sync.recordDecision({ ...ok, text: '   ' }), { ok: false, reason: 'empty-or-unsafe' })
+  assert.deepEqual(await sync.recordDecision({ ...ok, text: 'See /Users/someone/Projects/demo/notes.md' }), { ok: false, reason: 'empty-or-unsafe' })
+  const failing = createMem0Sync({ config, client: { listPartition: async () => { throw new Error('boom') } } })
+  assert.deepEqual(await failing.recordDecision(ok), { ok: false, reason: 'error' })
+})
+
+test('recordDecision writes into the project partition with the decision metadata, and de-duplicates by id and by exact text', async (t) => {
+  const { store, client, config } = makeNative(t)
+  const sync = createMem0Sync({ config, client })
+  const first = await sync.recordDecision({ decisionId: 'dec-1', projectId: PROJECT, text: 'Orders API uses cursor pagination', at: '2026-12-18T09:00:00Z', kind: 'decision' })
+  assert.equal(first.ok, true)
+  assert.equal(first.event, 'ADD')
+  const row = store.get(first.id)
+  assert.equal(row.scope, 'project')
+  assert.equal(row.project_id, PROJECT)
+  assert.equal(row.kind, 'decision')
+  assert.equal(row.kind_source, 'manual')
+  assert.equal(row.metadata.slate_decision_id, 'dec-1')
+  assert.equal(row.metadata.slate_project_id, PROJECT)
+  assert.equal(row.metadata.origin, 'slate-decision')
+  assert.equal(row.metadata.via, 'dsh-slate-decision')
+
+  assert.deepEqual(await sync.recordDecision({ decisionId: 'dec-1', projectId: PROJECT, text: 'Something else entirely' }), { ok: true, event: 'DEDUP', id: first.id })
+
+  store.insert([{ id: 'captured', text: 'Billing uses idempotency keys', hash: 'h-c', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'project', projectId: PROJECT }])
+  assert.deepEqual(await sync.recordDecision({ decisionId: 'dec-2', projectId: PROJECT, text: 'billing  uses idempotency keys' }), { ok: true, event: 'DEDUP', id: 'captured' })
+  assert.equal(store.get('captured').metadata.slate_decision_id, 'dec-2')
+  assert.equal(store.get('captured').memory, 'Billing uses idempotency keys', 'text unchanged')
+})
+
+test('recordDecision on the server backend writes through REST without kind fields', async (t) => {
+  const memories = {}
+  const { fetchImpl } = makeServerFetch(memories)
+  const adds = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url))
+    if (u.pathname === '/search') return new Response('{"results":[]}', { status: 200 })
+    if (u.pathname === '/memories' && init.method === 'POST') {
+      const body = JSON.parse(init.body)
+      adds.push(body)
+      return new Response(JSON.stringify({ results: [{ id: 'srv-new', memory: body.messages[0].content, event: 'ADD' }] }), { status: 200 })
+    }
+    return fetchImpl(url, init)
+  }
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const config = resolveConfig({ backend: 'server', baseUrl: 'http://127.0.0.1:18081', userId: USER })
+  const client = new Mem0RestClient({ mode: 'server', baseUrl: 'http://127.0.0.1:18081', authType: 'none', userId: USER, agentId: 'dsh' })
+  const res = await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec-9', projectId: PROJECT, text: 'Deploys go out on Tuesdays' })
+  assert.deepEqual(res, { ok: true, event: 'ADD', id: 'srv-new' })
+  assert.equal(adds.length, 1)
+  assert.equal(adds[0].metadata.slate_decision_id, 'dec-9')
+  assert.equal(adds[0].metadata.slate_project_id, PROJECT)
+  assert.equal(adds[0].kind, undefined)
+  assert.equal(adds[0].kindSource, undefined)
+})
+
+test('promoteRule DEDUP adds slate_rule_id to the memory it hit', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([{ id: 'existing-global', text: 'Keep PR diffs small and focused', hash: 'h-e', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'global' }])
+  const res = await createMem0Sync({ config, client }).promoteRule({ ruleId: 'rule-42', text: 'Keep PR diffs small and focused', confirmedByUser: true })
+  assert.deepEqual(res, { ok: true, event: 'DEDUP', id: 'existing-global' })
+  assert.equal(store.get('existing-global').metadata.slate_rule_id, 'rule-42')
+})
+
+test('decision flow: recordDecision then decision-superseded marks it in the project partition by exact id, even with unrelated wording', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  const sync = createMem0Sync({ config, client })
+  const rec = await sync.recordDecision({ decisionId: 'dec-flow', projectId: PROJECT, text: 'Orders API uses cursor pagination' })
+  const lc = makeLifecycle(t, client, config)
+  // Summary words differ from the stored text: only the exact id can find it.
+  assert.equal(lc.onSlateSuperseded(event({ decisionId: 'dec-flow', kind: 'decision', oldSummary: 'Zebra quokka marmalade' })), true)
+  await lc.supersededQueue
+  const row = store.get(rec.id)
+  assert.equal(row.superseded, true)
+  assert.equal(row.metadata.slate_superseded_ref, 'dec-flow')
+})
+
+test('decision flow, switch on: a decision moved to global, and one on the server, are marked by exact slate_decision_id', async (t) => {
+  const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+  const rec = await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec-g', projectId: PROJECT, text: 'Use Postgres for the orders store' })
+  await client.setScope(rec.id, { scope: 'global' })
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ decisionId: 'dec-g', oldSummary: 'Use Postgres for the orders store' }))
+  await lc.supersededQueue
+  assert.equal(store.get(rec.id).superseded, true)
+
+  const memories = { 'srv-dec': serverRow('srv-dec', null, { slate_decision_id: 'dec-s', slate_project_id: PROJECT }) }
+  const { fetchImpl, puts } = makeServerFetch(memories)
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = fetchImpl
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const serverConfig = resolveConfig({ backend: 'server', baseUrl: 'http://127.0.0.1:18081', userId: USER, slateSupersedeGlobal: true })
+  const serverClient = new Mem0RestClient({ mode: 'server', baseUrl: 'http://127.0.0.1:18081', authType: 'none', userId: USER, agentId: 'dsh' })
+  const slc = makeLifecycle(t, serverClient, serverConfig)
+  slc.onSlateSuperseded(event({ decisionId: 'dec-s', kind: 'decision' }))
+  await slc.supersededQueue
+  assert.deepEqual(puts.map((p) => p.id), ['srv-dec'])
+  assert.equal(puts[0].body.metadata.slate_superseded_ref, 'dec-s')
+})
+
+// ---- Review round 1 (PR #121) regressions ----
+
+function withServer(t, memories, { onGet, extra } = {}) {
+  const { fetchImpl, puts } = makeServerFetch(memories)
+  const adds = []
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url))
+    const method = init.method ?? 'GET'
+    if (extra) {
+      const res = await extra(u, method, init)
+      if (res) return res
+    }
+    if (method === 'POST' && u.pathname === '/memories') {
+      const body = JSON.parse(init.body)
+      adds.push(body)
+      const id = `srv-new-${adds.length}`
+      memories[id] = { id, memory: body.messages[0].content, user_id: USER, metadata: body.metadata }
+      return new Response(JSON.stringify({ results: [{ id, memory: body.messages[0].content, event: 'ADD' }] }), { status: 200 })
+    }
+    const one = u.pathname.match(/^\/memories\/([^/]+)$/)
+    if (one && method === 'GET' && onGet) {
+      const row = onGet(decodeURIComponent(one[1]))
+      if (row) return new Response(JSON.stringify(row), { status: 200 })
+    }
+    return fetchImpl(url, init)
+  }
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const config = resolveConfig({ backend: 'server', baseUrl: 'http://127.0.0.1:18081', userId: USER, slateSupersedeGlobal: true })
+  const client = new Mem0RestClient({ mode: 'server', baseUrl: 'http://127.0.0.1:18081', authType: 'none', userId: USER, agentId: 'dsh' })
+  return { config, client, puts, adds }
+}
+
+test('r1-1: promoteRule links slate_rule_id only on an exact text match, never on a semantic (>= 0.90) match', async (t) => {
+  const { store, client, config } = makeNative(t)
+  // Same vector (score 1.0) but different words: semantic DEDUP only.
+  store.insert([{ id: 'similar-global', text: 'Keep pull requests tiny', hash: 'h-s', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'global' }])
+  const res = await createMem0Sync({ config, client }).promoteRule({ ruleId: 'rule-new', text: 'Keep PR diffs small and focused', sourceProjects: [PROJECT], confirmedByUser: true })
+  assert.deepEqual(res, { ok: true, event: 'DEDUP', id: 'similar-global' })
+  assert.equal(store.get('similar-global').metadata.slate_rule_id, undefined)
+  assert.equal(store.get('similar-global').metadata.slate_projects, undefined)
+})
+
+test('r1-2: switch on, an event of one project never marks another project\'s memories (local global rule, server project memory)', async (t) => {
+  const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+  store.insert([
+    promotedRow('other-project-rule', 'Keep PR diffs small and focused', 'rule-x', {}, ['p-other']),
+    promotedRow('no-project-rule', 'Keep PR diffs small and focused', 'rule-x', {}, null),
+    promotedRow('own-project-rule', 'Keep PR diffs small and focused', 'rule-x'),
+  ])
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ decisionId: 'rule-x' }))
+  await lc.supersededQueue
+  assert.equal(store.get('other-project-rule').superseded, undefined)
+  assert.equal(store.get('no-project-rule').superseded, undefined, 'a global memory without a Slate project is never taken')
+  assert.equal(store.get('own-project-rule').superseded, true)
+
+  const memories = {
+    'srv-other': { id: 'srv-other', memory: 'x', user_id: USER, metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'dec-x' } },
+    'srv-own': { id: 'srv-own', memory: 'x', user_id: USER, metadata: { dsh_scope: 'project', dsh_project_id: PROJECT, slate_decision_id: 'dec-x' } },
+  }
+  const server = withServer(t, memories)
+  const slc = makeLifecycle(t, server.client, server.config)
+  slc.onSlateSuperseded(event({ decisionId: 'dec-x', kind: 'decision' }))
+  await slc.supersededQueue
+  assert.deepEqual(server.puts.map((p) => p.id), ['srv-own'])
+})
+
+test('r1-3: recordDecision never lands in global: server writes dsh_scope project; local without partitions and platform answer unavailable', async (t) => {
+  const memories = {}
+  // /search answers empty so code that searches before writing reaches its write.
+  const server = withServer(t, memories, { extra: (u) => (u.pathname === '/search' ? new Response('{"results":[]}', { status: 200 }) : null) })
+  const res = await createMem0Sync({ config: server.config, client: server.client }).recordDecision({ decisionId: 'dec-scope', projectId: PROJECT, text: 'Deploys go out on Tuesdays' })
+  assert.equal(res.event, 'ADD')
+  assert.equal(server.adds[0].metadata.dsh_scope, 'project')
+  assert.equal(server.adds[0].metadata.dsh_project_id, PROJECT)
+  // As stored and read back from the server.
+  assert.equal(memories[res.id].metadata.dsh_scope, 'project')
+  assert.equal(memories[res.id].metadata.dsh_project_id, PROJECT)
+  const stored = await server.client.get(res.id)
+  assert.equal(stored.scope, 'project')
+  assert.equal(stored.project_id, PROJECT)
+
+  const { store, client, config } = makeNative(t, { projectPartitions: false })
+  assert.deepEqual(await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec-off', projectId: PROJECT, text: 'Deploys go out on Tuesdays' }), { ok: false, reason: 'unavailable' })
+  assert.deepEqual(store.listByMetadata('slate_decision_id', 'dec-off'), [])
+
+  const platformConfig = resolveConfig({ backend: 'platform', apiKey: 'm0-test', userId: USER })
+  const platformClient = new Mem0RestClient({ mode: 'platform', baseUrl: 'https://api.mem0.ai', apiKey: 'm0-test', userId: USER, agentId: 'dsh' })
+  assert.deepEqual(await createMem0Sync({ config: platformConfig, client: platformClient }).recordDecision({ decisionId: 'dec-p', projectId: PROJECT, text: 'Deploys go out on Tuesdays' }), { ok: false, reason: 'unavailable' })
+})
+
+test('r1-4: recordDecision de-duplicates only inside the target project, never against another project, a session or global', async (t) => {
+  const memories = {
+    'srv-other-project': { id: 'srv-other-project', memory: 'Deploys go out on Tuesdays', user_id: USER, metadata: { dsh_scope: 'project', dsh_project_id: 'p-other' } },
+    'srv-global': { id: 'srv-global', memory: 'Deploys go out on Tuesdays', user_id: USER, metadata: { dsh_scope: 'global' } },
+    'srv-session': { id: 'srv-session', memory: 'Deploys go out on Tuesdays', user_id: USER, metadata: { dsh_scope: 'session', dsh_session_id: 's1' } },
+  }
+  const server = withServer(t, memories, {
+    extra: (u) => (u.pathname === '/search' ? new Response(JSON.stringify({ results: Object.values(memories).map((m) => ({ ...m, score: 1 })) }), { status: 200 }) : null),
+  })
+  const res = await createMem0Sync({ config: server.config, client: server.client }).recordDecision({ decisionId: 'dec-iso', projectId: PROJECT, text: 'Deploys go out on Tuesdays' })
+  assert.equal(res.event, 'ADD')
+  assert.deepEqual(server.puts, [], 'no other memory got the decision id')
+})
+
+test('r1-5: server re-checks the record the update is built from (ref removed, or restored for this version) and skips it', async (t) => {
+  const listed = {
+    'srv-edited': serverRow('srv-edited', 'rule-r5'),
+    'srv-restored': serverRow('srv-restored', 'rule-r5'),
+  }
+  const now = {
+    'srv-edited': serverRow('srv-edited', null),
+    'srv-restored': serverRow('srv-restored', 'rule-r5', { slate_restored_by_ref: { 'rule-r5': {} } }),
+  }
+  const server = withServer(t, listed, { onGet: (id) => now[id] })
+  const lc = makeLifecycle(t, server.client, server.config)
+  lc.onSlateSuperseded(event({ decisionId: 'rule-r5' }))
+  await lc.supersededQueue
+  assert.deepEqual(server.puts, [])
+})
+
+test('gap: the superseded mark is decided and built from one read, so a pin on the record written is never combined with a mark (server)', async (t) => {
+  // First read unpinned, every later read pinned (pinned between two reads).
+  const reads = {}
+  const listed = { 'srv-pin': serverRow('srv-pin', 'rule-pin') }
+  const server = withServer(t, listed, {
+    onGet: (id) => {
+      reads[id] = (reads[id] ?? 0) + 1
+      return reads[id] === 1 ? serverRow(id, 'rule-pin') : serverRow(id, 'rule-pin', { dsh_pinned: true })
+    },
+  })
+  await server.client.markSuperseded(['srv-pin'], { refId: 'rule-pin', exactRef: true })
+  assert.equal(reads['srv-pin'], 1, 'one read per memory')
+  for (const put of server.puts) {
+    assert.ok(!(put.body.metadata.dsh_pinned === true && put.body.metadata.dsh_superseded_at), 'a pinned record was marked')
+  }
+})
+
+test('r1-6: error logs carry only an error code and HTTP status, never memory text or a key', async (t) => {
+  const debug = []
+  const logger = { debug: (msg) => debug.push(String(msg)), warn() {}, info() {}, error() {} }
+  const leaky = new Error('server echoed: Deploys go out on Tuesdays, api_key=sk-test-123456')
+  leaky.code = 'HTTP_ERROR'
+  leaky.status = 500
+  const { config } = makeNative(t, { slateSupersedeGlobal: true })
+  const client = { markSuperseded: async () => ({}), listByMetadata: async () => { throw leaky }, projects: async () => ({}), search: async () => ({ results: [] }) }
+  const lc = makeLifecycle(t, client, config, logger)
+  lc.onSlateSuperseded(event({ decisionId: 'rule-log' }))
+  await lc.supersededQueue
+  const sync = createMem0Sync({ config, client: { ...client, listPartition: async () => { throw leaky } }, logger })
+  await sync.recordDecision({ decisionId: 'dec-log', projectId: PROJECT, text: 'Deploys go out on Tuesdays' })
+
+  const server = withServer(t, { 'srv-log': serverRow('srv-log', 'rule-log') }, {
+    extra: (u, method) => (method === 'PUT' ? new Response(JSON.stringify({ detail: 'Deploys go out on Tuesdays sk-test-123456' }), { status: 500 }) : null),
+  })
+  server.client.logger = logger
+  await server.client.markSuperseded(['srv-log'], { refId: 'rule-log', exactRef: true })
+
+  assert.ok(debug.length >= 3, debug.join('\n'))
+  for (const line of debug) {
+    assert.doesNotMatch(line, /Tuesdays|sk-test/, line)
+  }
+  assert.ok(debug.some((line) => line.includes('HTTP_ERROR HTTP 500')))
+})
+
+test('r1-7: switch off, a decision of a project the store has not registered is still marked by exact id', async (t) => {
+  const { store, client, config } = makeNative(t)
+  const rec = await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec-unreg', projectId: 'p-unregistered', text: 'Orders API uses cursor pagination' })
+  assert.equal(rec.event, 'ADD')
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ projectId: 'p-unregistered', decisionId: 'dec-unreg', kind: 'decision', oldSummary: 'Zebra quokka marmalade' }))
+  await lc.supersededQueue
+  assert.equal(store.get(rec.id).superseded, true)
+})
+
+test('r1-8: recordDecision does not claim DEDUP when the id was not saved: another decision\'s id is kept and a new memory written; a failed write answers error', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([{ id: 'taken', text: 'Billing uses idempotency keys', hash: 'h-t', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'dec-other' }, scope: 'project', projectId: PROJECT }])
+  const sync = createMem0Sync({ config, client })
+  const res = await sync.recordDecision({ decisionId: 'dec-mine', projectId: PROJECT, text: 'Billing uses idempotency keys' })
+  assert.equal(res.event, 'ADD')
+  assert.notEqual(res.id, 'taken')
+  assert.equal(store.get('taken').metadata.slate_decision_id, 'dec-other')
+  assert.equal(store.get(res.id).metadata.slate_decision_id, 'dec-mine')
+
+  const row = { id: 'same', memory: 'Billing uses idempotency keys', metadata: {} }
+  const failing = createMem0Sync({
+    config,
+    client: {
+      list: async () => ({ results: [row] }),
+      listPartition: async () => ({ results: [row] }),
+      listByMetadata: async () => ({ results: [] }),
+      linkMetadata: async () => { throw new Error('disk full') },
+      add: async () => ({ results: [{ id: 'should-not-write' }] }),
+    },
+  })
+  assert.deepEqual(await failing.recordDecision({ decisionId: 'dec-f', projectId: PROJECT, text: 'Billing uses idempotency keys' }), { ok: false, reason: 'error' })
+})
+
+test('r1-9: exact de-duplication reads the whole partition, not a top-K (local, 250 newer memories)', async (t) => {
+  const { store, client, config } = makeNative(t)
+  const rows = [{ id: 'oldest', text: 'Billing uses idempotency keys', hash: 'h-o', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', created_at: '2020-01-01T00:00:00Z' }, scope: 'project', projectId: PROJECT }]
+  const globalRows = [{ id: 'oldest-global', text: 'Keep PR diffs small and focused', hash: 'h-og', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', created_at: '2020-01-01T00:00:00Z' }, scope: 'global' }]
+  for (let i = 0; i < 250; i += 1) {
+    rows.push({ id: `filler-${i}`, text: `Filler project memory number ${i}`, hash: `h-f${i}`, vector: [0.1, 0.2, 0.97], payload: { user_id: USER, source: 'dsh' }, scope: 'project', projectId: PROJECT })
+    globalRows.push({ id: `gfiller-${i}`, text: `Filler global memory number ${i}`, hash: `h-g${i}`, vector: [0.1, 0.2, 0.97], payload: { user_id: USER, source: 'dsh' }, scope: 'global' })
+  }
+  store.insert([...rows, ...globalRows])
+  const sync = createMem0Sync({ config, client })
+  assert.deepEqual(await sync.recordDecision({ decisionId: 'dec-old', projectId: PROJECT, text: 'Billing uses idempotency keys' }), { ok: true, event: 'DEDUP', id: 'oldest' })
+  assert.equal(store.get('oldest').metadata.slate_decision_id, 'dec-old')
+  const promoted = await sync.promoteRule({ ruleId: 'rule-old', text: 'Keep PR diffs small and focused', sourceProjects: [PROJECT], confirmedByUser: true })
+  assert.deepEqual(promoted, { ok: true, event: 'DEDUP', id: 'oldest-global' })
+  assert.equal(store.get('oldest-global').metadata.slate_rule_id, 'rule-old')
+})
+
+test('gap: when a rule ref and a decision ref both match, kind picks which one is marked', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  store.insert([
+    { id: 'by-rule', text: 'Rule text', hash: 'h-br', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_rule_id: 'both-1' }, scope: 'project', projectId: PROJECT },
+    { id: 'by-decision', text: 'Decision text', hash: 'h-bd', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'both-1' }, scope: 'project', projectId: PROJECT },
+  ])
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ decisionId: 'both-1', kind: 'decision', oldSummary: 'Zebra quokka marmalade' }))
+  await lc.supersededQueue
+  assert.equal(store.get('by-decision').superseded, true)
+  assert.equal(store.get('by-rule').superseded, undefined)
+})
+
+// ---- Review round 2 (PR #121) regressions ----
+
+test('r2-1: promoteRule answers { ok: false, reason: "error" } when linking the ref fails, and never rejects with the raw error', async (t) => {
+  const { config } = makeNative(t)
+  const row = { id: 'same-rule', memory: 'Keep PR diffs small and focused', scope: 'global', metadata: {} }
+  const secret = new Error('echo: Keep PR diffs small and focused api_key=sk-test-999')
+  const sync = createMem0Sync({
+    config,
+    client: {
+      listPartition: async () => ({ results: [row] }),
+      list: async () => ({ results: [row] }),
+      search: async () => ({ results: [] }),
+      linkMetadata: async () => { throw secret },
+      addMetadata: async () => { throw secret },
+      add: async () => ({ results: [{ id: 'x' }] }),
+    },
+  })
+  const res = await sync.promoteRule({ ruleId: 'rule-f', text: 'Keep PR diffs small and focused', sourceProjects: [PROJECT], confirmedByUser: true })
+  assert.deepEqual(res, { ok: false, reason: 'error' })
+})
+
+test('r2-2: a ref conflict writes nothing at all (no project tag added next to another rule id)', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([promotedRow('old-rule', 'Keep PR diffs small and focused', 'rule-1', {}, null)])
+  const res = await createMem0Sync({ config, client }).promoteRule({ ruleId: 'rule-2', text: 'Keep PR diffs small and focused', sourceProjects: ['p-b'], confirmedByUser: true })
+  assert.deepEqual(res, { ok: true, event: 'DEDUP', id: 'old-rule' })
+  const meta = store.get('old-rule').metadata
+  assert.equal(meta.slate_rule_id, 'rule-1')
+  assert.equal(meta.slate_projects, undefined, 'no partial write')
+
+  // B's event for rule-1 must not mark it (it has no project of B).
+  const { store: store2, client: client2, config: config2 } = makeNative(t, { slateSupersedeGlobal: true })
+  store2.insert([promotedRow('old-rule', 'Keep PR diffs small and focused', 'rule-1', {}, null)])
+  await createMem0Sync({ config: config2, client: client2 }).promoteRule({ ruleId: 'rule-2', text: 'Keep PR diffs small and focused', sourceProjects: ['p-b'], confirmedByUser: true })
+  const lc = makeLifecycle(t, client2, config2)
+  lc.onSlateSuperseded(event({ projectId: 'p-b', decisionId: 'rule-1' }))
+  await lc.supersededQueue
+  assert.equal(store2.get('old-rule').superseded, undefined)
+})
+
+test('r2-3: global ownership follows the matched ref: slate_projects for a rule, slate_project_id for a decision', async (t) => {
+  const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+  const mixed = (id) => ({
+    id,
+    text: `Shared text ${id}`,
+    hash: `h-${id}`,
+    vector: [0.6, 0.6, 0.529],
+    payload: { user_id: USER, source: 'dsh', slate_decision_id: `dec-${id}`, slate_project_id: 'p-a', slate_rule_id: `rule-${id}`, slate_projects: ['p-b'] },
+    scope: 'global',
+  })
+  store.insert([mixed('m1'), mixed('m2'), mixed('m3')])
+  const lc = makeLifecycle(t, client, config)
+  // B's rule event marks it (rule → slate_projects ['p-b']).
+  lc.onSlateSuperseded(event({ projectId: 'p-b', decisionId: 'rule-m1', kind: 'rule' }))
+  // A's rule event does not (A is only the decision's project).
+  lc.onSlateSuperseded(event({ projectId: 'p-a', decisionId: 'rule-m2', kind: 'rule' }))
+  // A's decision event marks it (decision → slate_project_id 'p-a').
+  lc.onSlateSuperseded(event({ projectId: 'p-a', decisionId: 'dec-m3', kind: 'decision' }))
+  await lc.supersededQueue
+  assert.equal(store.get('m1').superseded, true)
+  assert.equal(store.get('m2').superseded, undefined)
+  assert.equal(store.get('m3').superseded, true)
+})
+
+test('r2-4: a memory moved or edited after the lookup gets no ref; the decision or rule is stored separately', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([
+    { id: 'will-move', text: 'Billing uses idempotency keys', hash: 'h-wm', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'project', projectId: PROJECT },
+    { id: 'will-edit', text: 'Keep PR diffs small and focused', hash: 'h-we', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'global' },
+  ])
+  // Moves / edits the memory right after the lookup, before the link.
+  const racing = {
+    listPartition: async (options) => {
+      const res = await client.listPartition(options)
+      if (options.scope === 'project') store.setScope('will-move', { scope: 'global' })
+      else store.update('will-edit', { text: 'Keep PR diffs tiny', hash: 'h-edited', updatedAt: '2026-12-19 00:00:00' })
+      return res
+    },
+    listByMetadata: (...a) => client.listByMetadata(...a),
+    linkMetadata: (...a) => client.linkMetadata(...a),
+    addMetadata: (...a) => (client.addMetadata ? client.addMetadata(...a) : undefined),
+    list: (...a) => client.list(...a),
+    search: async () => ({ results: [] }),
+    add: (...a) => client.add(...a),
+  }
+  const sync = createMem0Sync({ config, client: racing })
+  const dec = await sync.recordDecision({ decisionId: 'dec-race', projectId: PROJECT, text: 'Billing uses idempotency keys' })
+  assert.equal(dec.event, 'ADD')
+  assert.equal(store.get('will-move').metadata.slate_decision_id, undefined)
+  const rule = await sync.promoteRule({ ruleId: 'rule-race', text: 'Keep PR diffs small and focused', sourceProjects: [PROJECT], confirmedByUser: true })
+  assert.equal(rule.event, 'ADD')
+  assert.equal(store.get('will-edit').metadata.slate_rule_id, undefined)
+})
+
+test('r2-5: expired memories are left out of exact de-duplication and lookups', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([
+    { id: 'expired-same', text: 'Billing uses idempotency keys', hash: 'h-ex', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', expiration_date: '2020-01-01' }, scope: 'project', projectId: PROJECT },
+    { id: 'expired-ref', text: 'Old decision', hash: 'h-er', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'dec-exp', expiration_date: '2020-01-01' }, scope: 'project', projectId: PROJECT },
+  ])
+  const sync = createMem0Sync({ config, client })
+  const res = await sync.recordDecision({ decisionId: 'dec-new', projectId: PROJECT, text: 'Billing uses idempotency keys' })
+  assert.equal(res.event, 'ADD')
+  assert.notEqual(res.id, 'expired-same')
+  const again = await sync.recordDecision({ decisionId: 'dec-exp', projectId: PROJECT, text: 'A fresh decision text' })
+  assert.equal(again.event, 'ADD')
+  assert.deepEqual(store.listByMetadata('slate_decision_id', 'dec-exp').map((row) => row.id), [again.id])
+})
+
+// ---- Review round 3 (PR #121) regressions ----
+
+test('r3-1: a ref held only by an expired memory still settles the event: the summary match does not mark a similar valid memory', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  store.insert([
+    { id: 'expired-decision', text: 'Orders list uses offset pagination', hash: 'h-ed', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'dec-gone', expiration_date: '2020-01-01' }, scope: 'project', projectId: PROJECT },
+    { id: 'valid-similar', text: 'Orders list uses offset pagination parameter', hash: 'h-vs', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, scope: 'project', projectId: PROJECT },
+  ])
+  const lc = makeLifecycle(t, client, config)
+  assert.equal(lc.onSlateSuperseded(event({ decisionId: 'dec-gone', kind: 'decision', oldSummary: 'Orders list uses offset pagination', keywords: ['offset'] })), true)
+  await lc.supersededQueue
+  assert.equal(store.get('valid-similar').superseded, undefined)
+  assert.equal(store.get('expired-decision').superseded, undefined, 'the expired one is not marked again')
+})
+
+test('r3-2: promoteRule on the server does not link or DEDUP an expired same-text memory returned by /search', async (t) => {
+  const expired = { id: 'srv-expired', memory: 'Keep PR diffs small and focused', user_id: USER, expiration_date: '2020-01-01', metadata: { dsh_scope: 'global' } }
+  const memories = { 'srv-expired': expired }
+  const server = withServer(t, memories, {
+    extra: (u) => (u.pathname === '/search' ? new Response(JSON.stringify({ results: [{ ...expired, score: 1 }] }), { status: 200 }) : null),
+  })
+  const res = await createMem0Sync({ config: server.config, client: server.client }).promoteRule({ ruleId: 'rule-exp', text: 'Keep PR diffs small and focused', sourceProjects: [PROJECT], confirmedByUser: true })
+  assert.equal(res.event, 'ADD')
+  assert.notEqual(res.id, 'srv-expired')
+  assert.equal(memories['srv-expired'].metadata.slate_rule_id, undefined)
+  assert.deepEqual(server.puts, [])
+})
