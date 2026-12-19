@@ -19,10 +19,12 @@ import { SqliteStore } from '../lib/store-sqlite.js'
 const USER = 'test-user-supersede'
 const PROJECT = 'p-supersede-test'
 
-function makeTempDir(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-supersede-global-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
-  return dir
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-supersede-global-'))
+}
+
+function removeDir(dir) {
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 }
 
 // Local embedder stub: every text gets the same unit vector.
@@ -38,7 +40,7 @@ function noFetch() {
 }
 
 function makeNative(t, overrides = {}) {
-  const dir = makeTempDir(t)
+  const dir = makeTempDir()
   const storePath = path.join(dir, 'memory.sqlite')
   const store = new SqliteStore({ filePath: storePath })
   const config = resolveConfig({
@@ -67,9 +69,11 @@ function makeNative(t, overrides = {}) {
     }),
   })
   store.open()
+  // One hook: close the database before removing its folder (Windows).
   t.after(() => {
     client.dispose()
     store.close()
+    removeDir(dir)
   })
   return { store, client, config }
 }
