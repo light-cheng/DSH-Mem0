@@ -9,13 +9,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { redactSecrets } from '../lib/redact.js'
 import * as redact from '../lib/redact.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { MemoryLifecycle, captureConversation, recallLine, toRecallPreview } from '../lib/memory-lifecycle.js'
 import { buildProfile } from '../lib/memory-maintenance.js'
-import { groupRecords } from '../lib/memory-review.js'
-import { summaryInput } from '../lib/scope-summary.js'
+import { buildReviewPrompt, groupRecords } from '../lib/memory-review.js'
+import { buildSummaryPrompt, summaryInput } from '../lib/scope-summary.js'
 import { cleanCloudContext } from '../lib/assist-prompts.js'
 import { classifyWithMagpie } from '../lib/magpie-decision.js'
 import { probeServer } from '../lib/server-probe.js'
@@ -23,6 +24,9 @@ import { failureOf } from '../lib/setup-wizard.js'
 import { detectForbiddenSecretArgs } from '../lib/setup-apply.js'
 import { buildExtractionMessages, parseMessages } from '../lib/extraction.js'
 import { createMem0Tools } from '../lib/tools.js'
+import { rerank } from '../lib/rerank.js'
+import { buildKindMessages } from '../lib/kind-classifier.js'
+import { buildSuggestPrompt } from '../lib/kind-suggest.js'
 
 const USER = 'dsh-mem0-redact-test-user'
 const AGENT = 'dsh-mem0-test'
@@ -42,8 +46,8 @@ const clean = (value, what) => assert.doesNotMatch(typeof value === 'string' ? v
 
 // ---- the real path ---------------------------------------------------------------
 
-/** What stands under "New Messages" in an extraction request, wherever the request holds it. */
-function newMessagesOf(request) {
+/** The extraction prompt, wherever the request holds it. */
+function promptOf(request) {
   const texts = []
   const walk = (value) => {
     if (typeof value === 'string') texts.push(value)
@@ -52,12 +56,14 @@ function newMessagesOf(request) {
   walk(request)
   const prompt = texts.find((text) => text.startsWith('## Summary\n') && text.includes('\n## New Messages\n'))
   assert.ok(prompt, 'the request holds the extraction prompt')
-  return prompt.split('\n## New Messages\n').at(-1).split('\n## Observation Date\n')[0].trim()
+  return prompt
 }
+
+const newMessagesOf = (request) => promptOf(request).split('\n## New Messages\n').at(-1).split('\n## Observation Date\n')[0].trim()
 
 const echo = (request) => JSON.stringify({ memory: [{ id: '0', text: newMessagesOf(request), attributed_to: 'user' }] })
 
-function setup(t, provider) {
+function setup(t, provider, reply = echo) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-redact-'))
   const file = path.join(dir, 'memory.sqlite')
   const sent = { llm: [], embed: [] }
@@ -72,7 +78,7 @@ function setup(t, provider) {
     prepareCall: async (config, _signal, choose) => ({ config: choose(config, { reasoning: { efforts: [] } }), stream: (options) => llm.stream(options) }),
     async *stream(options) {
       sent.llm.push(options)
-      yield { type: 'text-delta', text: echo(options) }
+      yield { type: 'text-delta', text: reply(options) }
       yield { type: 'finish', reason: { kind: 'stop' } }
     },
   }
@@ -91,7 +97,7 @@ function setup(t, provider) {
       }
       if (!url.endsWith('/chat/completions')) throw new Error(`unexpected url ${url}`)
       sent.llm.push(body)
-      return new Response(JSON.stringify({ choices: [{ message: { content: echo(body) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 })
+      return new Response(JSON.stringify({ choices: [{ message: { content: reply(body) }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200 })
     },
     logger: { info() {}, warn() {}, debug() {} },
     warmUpOnStart: false,
@@ -115,7 +121,7 @@ function setup(t, provider) {
     breaker: { isOpen: () => false, recordSuccess() {}, recordFailure() {} },
     activity,
   })
-  return { client, sent, engine, activity, onDisk, dispose }
+  return { client, sent, engine, activity, onDisk, dispose, file }
 }
 
 async function until(done, what) {
@@ -188,6 +194,95 @@ test('mem0_add and mem0_update: the text is stored and embedded without its secr
   await call('mem0_update', { id: first.id, memory_id: first.id, content: `Tool note ${kept}, changed:\n${FORMS.yaml}`, text: `Tool note ${kept}, changed:\n${FORMS.yaml}` })
   assert.match((await run.client.get(first.id)).memory, /, changed:/)
   await assertClean(run, { stored: Object.keys(FORMS).length, marker: 'Tool note', llmCalls: 0 })
+})
+
+// ---- text saved by an earlier version, secrets and all -------------------------------
+
+/** One part of the extraction prompt, by its heading and the next one. */
+const part = (request, heading, next) => promptOf(request).split(`## ${heading}\n`)[1].split(`\n\n## ${next}\n`)[0]
+const shownMemories = (request) => JSON.parse(part(request, 'Existing Memories', 'New Messages'))
+
+for (const provider of ['openai', 'dsh']) {
+  test(`old memories, recent messages and Slate facts (${provider}): redacted for the model only, and not stored again`, async (t) => {
+    const names = Object.keys(FORMS)
+    let parrot = false
+    // Gives back every memory, message and fact it was shown, each as a fact of its own.
+    const run = setup(t, provider, (request) => {
+      if (!parrot) return '{"memory": []}'
+      const shown = shownMemories(request)
+      return JSON.stringify({
+        memory: [
+          ...shown.map((item) => ({ id: item.id, text: item.text, attributed_to: 'user' })),
+          { id: 'last', text: part(request, 'Last k Messages', 'Recently Extracted Memories').trim(), attributed_to: 'user', linked_memory_ids: shown.map((item) => item.id) },
+        ],
+      })
+    })
+    const scope = { userId: USER, agentId: AGENT }
+    // The turn that makes the row of recent messages; the texts are then put in as an old version left them.
+    await run.client.add([{ role: 'user', content: 'hello' }, { role: 'assistant', content: 'hi' }], { ...scope, infer: true })
+    const old = new Map()
+    for (const name of names) {
+      const text = `Old note ${name}:\n${FORMS[name]}\nfor staging`
+      const { results } = await run.client.add([{ role: 'user', content: text }], { ...scope, infer: false })
+      old.set(results[0].id, text)
+    }
+    const db = new DatabaseSync(run.file)
+    const [row] = db.prepare('SELECT session_scope, created_at FROM recent_messages').all()
+    const insert = db.prepare('INSERT INTO recent_messages (session_scope, role, content, created_at) VALUES (?, ?, ?, ?)')
+    for (const name of names) insert.run(row.session_scope, 'user', `Recent ${name}:\n${FORMS[name]}\nend`, row.created_at)
+    db.close()
+
+    run.sent.llm.length = 0
+    run.sent.embed.length = 0
+    parrot = true
+    const { summary } = await run.client.add([{ role: 'user', content: 'What did we set up for staging?' }], { ...scope, infer: true, externalFacts: names.map((name) => `Slate ${name}: ${FORMS[name]}`) })
+
+    const [request] = run.sent.llm
+    clean(request, 'sent to the model')
+    const shown = shownMemories(request)
+    assert.equal(shown.length, names.length * 2, 'every old memory and every Slate fact is shown')
+    for (const name of names) {
+      assert.ok(shown.some((item) => item.text.startsWith(`Old note ${name}:`)), name)
+      assert.ok(shown.some((item) => item.text.startsWith(`Slate ${name}:`)), name)
+      assert.ok(promptOf(request).includes(`Recent ${name}:`), name)
+    }
+    clean(run.sent.embed, 'sent to the embedder')
+
+    // Memories and Slate facts given back are repeats; only the messages make a new memory.
+    assert.equal(summary.add, 1, JSON.stringify(summary))
+    const rows = (await run.client.list({ user_id: USER }, { limit: 100 })).results
+    assert.equal(rows.length, names.length + 1)
+    for (const row of rows) {
+      if (old.has(row.id)) assert.equal(row.memory, old.get(row.id), 'the stored text is not rewritten')
+      else clean(row, 'the new memory')
+    }
+    // The numbers the model saw still name the same memories.
+    assert.equal(summary.linked, names.length)
+    assert.equal(summary.linksDropped, names.length, 'Slate facts cannot be linked')
+    for (const item of shown.filter(({ id }) => /^\d+$/.test(id))) assert.ok([...old.values()].some((text) => redactSecrets(text) === item.text))
+  })
+}
+
+test('other ways an old memory reaches a model: review, summary, kinds, category names, reranker', async () => {
+  for (const [name, form] of Object.entries(FORMS)) {
+    const text = `Old note ${name}:\n${form}\nfor staging`
+    const memory = { id: 'm1', memory: text, created_at: '2026-01-01T00:00:00Z' }
+    clean(buildReviewPrompt(groupRecords([memory])), `${name}: review`)
+    clean(buildSummaryPrompt(summaryInput([memory]).records, { label: 'global', maxTokens: 500 }), `${name}: summary`)
+    clean(buildKindMessages([{ id: 'm1', text }]), `${name}: kinds`)
+    clean(buildSuggestPrompt([text, text]), `${name}: category names`)
+    let sent
+    const ranked = await rerank({ provider: 'openai', baseUrl: 'http://127.0.0.1:43113/v1', model: 'm' }, `about ${form}`, [text, 'Likes tea'], {
+      fetchImpl: async (_url, init) => {
+        sent = JSON.parse(init.body)
+        return new Response(JSON.stringify({ results: [{ index: 1, relevance_score: 0.9 }, { index: 0, relevance_score: 0.1 }] }), { status: 200 })
+      },
+    })
+    assert.equal(ranked.length, 2)
+    assert.equal(sent.documents.length, 2)
+    assert.equal(sent.documents[1], 'Likes tea')
+    clean(sent, `${name}: reranker`)
+  }
 })
 
 // ---- places that fold, cut or pick a line ------------------------------------------
