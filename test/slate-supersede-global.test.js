@@ -241,7 +241,7 @@ test('server backend, switch on: a promoted rule is marked by exact slate_rule_i
   assert.match(meta.dsh_superseded_at, /^2026-12-18T08:00:\d\d/)
   assert.equal(meta.slate_superseded_ref, 'rule-7')
   assert.equal(meta.slate_rule_id, 'rule-7', 'existing metadata kept')
-  assert.equal(puts[0].body.text, 'Keep PR diffs small and focused', 'text unchanged')
+  assert.equal('text' in puts[0].body, false, 'the text is not sent')
 
   const read = await client.get('srv-rule')
   assert.equal(read.superseded, true)

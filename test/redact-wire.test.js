@@ -259,8 +259,9 @@ test('a Mem0 server gets new text and queries without secrets', async (t) => {
       await client.search(`note ${form}`, { user_id: USER }, { topK: 3 })
       await client.update('m1', { text: `note ${form}` })
     }
-    assert.equal(net.requests.length, 3 * COUNT, mode)
-    for (const request of net.requests) {
+    // A server's record is read before its text changes, to keep its metadata.
+    assert.equal(net.requests.length, (mode === 'server' ? 4 : 3) * COUNT, mode)
+    for (const request of net.requests.filter((item) => item.raw)) {
       clean(request.raw, `${mode} ${request.url}`)
       assert.match(request.raw, /note .*\[REDACTED\]/)
     }

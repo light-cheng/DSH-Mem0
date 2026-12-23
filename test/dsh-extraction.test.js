@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
+import { hold } from './fixtures/hold.mjs'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { resolveNativeSettings } from '../lib/oss-config.js'
 import { draftFields, testLlm, runSelfTest } from '../lib/setup-wizard.js'
@@ -201,21 +202,20 @@ test('an answer cut off at max tokens is truncated; the retry asks for twice the
 })
 
 test('a model changed in DSH during an extraction applies to the next one', async (t) => {
-  let release
-  const gate = new Promise((resolve) => { release = resolve })
+  const model = hold(t)
   const dsh = fakeDsh({
     answer: async (options, n) => {
-      if (n === 1) await gate
+      if (n === 1) await model.wait()
       return [{ type: 'text-delta', text: facts(n === 1 ? 'User likes tea' : 'User speaks English') }]
     },
   })
   const { client } = setup(t, dsh)
   const first = client.add([{ role: 'user', content: 'I like tea' }], { userId: USER, agentId: AGENT })
-  while (dsh.calls.length === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+  await model.reached()
   dsh.select(PRO)
   // The status shows the new model at once; the running call keeps its own.
   assert.equal(client.status().dshModel, 'deepseek/deepseek-reasoner')
-  release()
+  model.release()
   await first
   assert.equal(dsh.calls[0].model, FLASH.model)
   assert.equal(client.status().lastExtraction.model, 'deepseek/deepseek-chat')

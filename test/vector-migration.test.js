@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
+import { hold, until } from './fixtures/hold.mjs'
 import { SqliteStore, displayPath } from '../lib/store-sqlite.js'
 import { parseRetryAfterMs, postJson, ProviderError } from '../lib/providers.js'
 import { Mem0NativeClient, isRetryableReembedError, reembedRetryDelayMs } from '../lib/native-client.js'
@@ -343,10 +344,7 @@ test('setup-routes reembedPreflight, reembed execution, and anti-reentrancy lock
   assert.equal(pre.storePath, displayPath(storePath))
 
   // 2. Start reembed job with a gate on the first batch so we can verify anti-reentrancy lock
-  let releaseBatch
-  const batchGate = new Promise((resolve) => { releaseBatch = resolve })
-  let batchStarted
-  const batchStartedPromise = new Promise((resolve) => { batchStarted = resolve })
+  const batch = hold(t)
   let sawBatch = false
 
   const gatedFetch = fakeEmbedFetch({
@@ -354,8 +352,7 @@ test('setup-routes reembedPreflight, reembed execution, and anti-reentrancy lock
     handler: async (_url, body) => {
       if (Array.isArray(body.input) && body.input.length > 1 && !sawBatch) {
         sawBatch = true
-        batchStarted()
-        await batchGate
+        await batch.wait()
       }
       return null
     },
@@ -368,7 +365,7 @@ test('setup-routes reembedPreflight, reembed execution, and anti-reentrancy lock
   })
   assert.equal(started.ok, true)
   assert.ok(started.job?.id)
-  await batchStartedPromise
+  await batch.reached()
 
   // Re-entering reembed returns the already-running job
   const dup = await handleSetupAction(ctx, runtime, { action: 'reembed' }, { fetchImpl: fakeEmbedFetch({ dims: 8 }) })
@@ -389,20 +386,18 @@ test('setup-routes reembedPreflight, reembed execution, and anti-reentrancy lock
   assert.equal(blockedSave.code, 'REEMBED_IN_PROGRESS')
 
   // Release batch and wait for job completion
-  releaseBatch()
+  batch.release()
   let finalJob
-  for (let i = 0; i < 100; i += 1) {
+  await until(() => {
     finalJob = jobStatus(started.job.id)
-    if (finalJob?.state !== 'running') break
-    await new Promise((r) => setTimeout(r, 15))
-  }
+    return finalJob?.state !== 'running'
+  }, 'the job ended')
   assert.equal(finalJob?.state, 'done')
   assert.equal(finalJob.result.updated, 35)
   assert.equal(finalJob.result.model, 'new-embed')
   assert.equal(finalJob.result.dims, 8)
   assert.match(finalJob.result.backupPath, /memory\.sqlite\.bak-/)
-  await new Promise((r) => setTimeout(r, 80))
-  assert.equal(restarted, true)
+  await until(() => restarted, 'the store was restarted')
 })
 
 test('client.js EMBEDDER_MISMATCH one-click banner, DiagnosticsTab button, and ReembedDialog bilingual rendering', () => {

@@ -12,6 +12,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import './file-limit.mjs'
 
 if (!process.env.DSH_MEM0_TEST_HOME) {
   const realHome = os.homedir()

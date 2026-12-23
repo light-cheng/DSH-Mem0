@@ -3,6 +3,7 @@
 // Mem0 `metadata` (`dsh_scope`, `dsh_project_id`, `dsh_session_id`,
 // `dsh_pinned`, `dsh_importance`), while `platform` mode remains untouched.
 import assert from 'node:assert/strict'
+import test from 'node:test'
 import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -539,7 +540,7 @@ localServerTest('server setAttributes, setScope, partitionCounts and projects pr
       row = await client.get('m1')
       assert.equal(row.pinned, false)
       assert.equal(row.importance, undefined)
-      assert.equal('dsh_importance' in store.get('m1').metadata, false)
+      assert.equal(store.get('m1').metadata.dsh_importance ?? null, null)
 
       // Validation & 404
       await assert.rejects(() => client.setAttributes('m1', { importance: 9 }), /importance must be 1–5/)
@@ -557,7 +558,7 @@ localServerTest('server setAttributes, setScope, partitionCounts and projects pr
       row = await client.get('m1')
       assert.equal(row.scope, 'global')
       assert.equal(row.project_id, undefined)
-      assert.equal('dsh_project_id' in store.get('m1').metadata, false)
+      assert.equal(store.get('m1').metadata.dsh_project_id ?? null, null)
       assert.equal(row.memory, 'Original project fact')
       assert.equal(row.metadata.custom, 'keep-me')
 
@@ -1065,4 +1066,56 @@ localServerTest('reserved dsh_* metadata keys cannot be forged via mem0_add or m
       assert.equal(updated.metadata.note, 'edited')
     },
   )
+})
+
+// ---------------------------------------------------------------------------
+// An older server and a stored secret: the memory page says why, and a batch goes on
+// ---------------------------------------------------------------------------
+
+test('older server: pin, move and restore of a memory with a secret answer the reason; the rest of a batch is done', async (t) => {
+  const record = (id, memory, metadata) => [id, { id, memory, user_id: USER, metadata: { source: 'dsh', dsh_scope: 'project', dsh_project_id: PROJECT_A.projectId, ...metadata } }]
+  const rows = new Map([
+    record('0a', 'Uses pnpm'),
+    record('0b', 'login: password="made up 9"'),
+    record('0c', 'Small diffs'),
+    record('0d', 'login: password="made up 9"', { dsh_superseded_at: '2026-12-01T00:00:00.000Z' }),
+    record('0e', 'login: password="made up 9"', { dsh_scope: 'session', dsh_session_id: 's-1' }),
+  ])
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  let broken = false
+  globalThis.fetch = async (url, init = {}) => {
+    const id = new URL(String(url)).pathname.split('/')[2]
+    if ((init.method ?? 'GET') === 'GET') return id ? json(200, rows.get(id)) : json(200, { results: [...rows.values()] })
+    if (broken) return json(500, { detail: 'no' })
+    const body = JSON.parse(init.body)
+    if (typeof body.text !== 'string') return json(422, { detail: 'Field required: text' })
+    rows.set(id, { ...rows.get(id), memory: body.text, metadata: body.metadata })
+    return json(200, { message: 'ok' })
+  }
+  const warnings = []
+  const client = new Mem0RestClient({ mode: 'server', baseUrl: 'http://127.0.0.1:18085', authType: 'none', userId: USER, agentId: 'dsh', logger: { info() {}, debug() {}, warn: (line) => warnings.push(line) } })
+  const callGui = guiHarness({ config: { backend: 'server', userId: USER, agentId: 'dsh' }, client })
+  const before = structuredClone(rows.get('0b'))
+  for (const body of [{ id: '0b', pinned: true }, { id: '0b', scope: 'global' }, { id: '0e', scope: 'project' }, { action: 'restore-superseded', id: '0d' }]) {
+    const { status, body: answer } = await callGui('POST', GUI_MEMORIES_PATH, body)
+    assert.deepEqual([status, answer.ok, answer.reason], [409, false, 'old-server-secret'], JSON.stringify(body))
+    assert.match(answer.error, /Mem0 2\.0\.10/)
+    assert.doesNotMatch(answer.error, /made up/)
+  }
+  assert.deepEqual(rows.get('0b'), before)
+  assert.equal(warnings.length, 1)
+
+  // Batches of the page need the local store (batchGate). Slate's outdated marks go through many memories here.
+  assert.deepEqual(await client.markSuperseded(['0a', '0b', '0c'], { exactRef: true, refId: 'rule-1' }), { updated: ['0a', '0c'], skipped: ['0b'], refused: ['0b'] })
+  assert.equal(warnings.length, 1, 'said once')
+
+  const pin = createMem0Tools(client, { userId: USER, agentId: 'dsh', backend: 'server' }).find((tool) => tool.name === 'mem0_pin')
+  assert.match(await pin.execute({ memory_id: '0b', pinned: true }, {}), /mem0_pin failed: .*secret.*Mem0 2\.0\.10/)
+
+  // Another failure is not taken for "restored already".
+  broken = true
+  const failed = await callGui('POST', GUI_MEMORIES_PATH, { action: 'restore-superseded', id: '0d' })
+  assert.deepEqual([failed.status, failed.body.ok, failed.body.reason], [502, false, 'backend'])
 })

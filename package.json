@@ -33,7 +33,7 @@
     "NOTICE"
   ],
   "scripts": {
-    "test": "node --import ./test/fixtures/isolate-home.mjs --test",
+    "test": "node --import ./test/fixtures/isolate-home.mjs --test --test-timeout=60000",
     "check": "node scripts/check-syntax.mjs",
     "lint": "eslint .",
     "smoke": "node scripts/smoke-native.mjs",
