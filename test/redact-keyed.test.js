@@ -381,6 +381,8 @@ test('looking for named values is linear in names, repeats and one long value', 
 test('the older rules are linear too: long names, unclosed quotes, key blocks and tokens over and over', () => {
   assertLinear(redactSecrets, (n) => ({
     dots: 'a.'.repeat(n / 2),
+    underscores: 'a_'.repeat(n / 2),
+    'underscores, then a value': `${'a_'.repeat(n / 2)}password=aaa`,
     'pluses, unclosed': `password='${'a+'.repeat(n / 2)}`,
     'dots before one address': `${'a.'.repeat(n / 2)}://u:p@h`,
     'addresses without a password': 'a://b:c '.repeat(n / 8),
