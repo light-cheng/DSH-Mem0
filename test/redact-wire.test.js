@@ -16,6 +16,8 @@ import { Mem0NativeClient, md5 } from '../lib/native-client.js'
 import { Mem0RestClient } from '../lib/rest-client.js'
 import { embedTexts } from '../lib/providers.js'
 import { createMem0Tools } from '../lib/tools.js'
+import { memoryProvenance, sanitizeRecallText } from '../lib/mem0-recall.js'
+import { cleanBackground } from '../lib/mem0-context.js'
 import { parseSuggestAnswer } from '../lib/kind-suggest.js'
 
 const USER = 'dsh-mem0-redact-wire-user'
@@ -267,4 +269,13 @@ test('a category name a model makes up is kept without secrets', () => {
   const answer = parseSuggestAnswer(JSON.stringify({ coherent: true, name: 'token="zqname9 zqname9"', description: `Uses ${FORMS.yaml}`, same_as: null }))
   assert.ok(answer)
   clean(answer)
+})
+
+test('what Slate reads: memories, their purpose and the project background hold no secret', () => {
+  for (const [name, form] of Object.entries(FORMS)) {
+    clean(sanitizeRecallText(`Old note\n${form}`), `${name}: memory`)
+    clean(cleanBackground(`Summary\n${form}`), `${name}: background`)
+    clean(memoryProvenance({ metadata: { purpose: `for ${form}` }, session_id: 's1' }), `${name}: purpose`)
+  }
+  assert.deepEqual(memoryProvenance({ metadata: { purpose: ' release notes ' }, session_id: 's1' }), { purpose: 'release notes', sessionId: 's1' })
 })
