@@ -80,6 +80,15 @@ function setup(t, { llm, dims, embedModel = 'test-embed', provider = 'openai', a
 
 const facts = (...texts) => JSON.stringify({ memory: texts.map((text) => ({ id: '0', text, attributed_to: 'user' })) })
 
+/** Until a stub was reached. After a fixed wait alone a slow machine is not there yet, and an add never released keeps dispose() waiting for good. */
+async function until(ready) {
+  const deadline = Date.now() + 30_000
+  while (!ready()) {
+    assert.ok(Date.now() < deadline, 'the stub was never reached')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
 test('sessionScope and md5 follow the reference mem0', () => {
   assert.equal(sessionScope({ user_id: 'u', agent_id: 'a', run_id: 'r' }), 'agent_id=a&run_id=r&user_id=u')
   assert.equal(sessionScope({ user_id: 'a&b=c%d' }), 'user_id=a%26b%3Dc%25d')
@@ -375,7 +384,7 @@ test('dispose waits for an add in flight', async (t) => {
     }),
   })
   const pending = client.add([{ role: 'user', content: 'I like tea' }])
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await until(() => release)
   let disposed = false
   const disposing = client.dispose().then(() => {
     disposed = true
@@ -401,7 +410,7 @@ test('dispose while a search waits on the embedder: no connection is opened agai
   assert.ok(store.db)
   gate = true
   const searching = ctx.client.search('tea', { user_id: USER }).catch((value) => value)
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await until(() => release)
   await ctx.client.dispose()
   assert.equal(store.db, undefined, 'closed when dispose() returned')
   release()
@@ -426,6 +435,7 @@ test('an add waiting behind another add of the same scope gets its full time bud
   const second = ctx.client.add([{ role: 'user', content: 'coffee notes' }], { infer: false, timeoutMs: 300 })
   // The first add holds the queue for longer than the second's budget.
   await new Promise((resolve) => setTimeout(resolve, 400))
+  await until(() => releaseLlm)
   releaseLlm()
   assert.equal((await first).summary.add, 1)
   const result = await second
