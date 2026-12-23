@@ -324,3 +324,24 @@ test('4. an unsupported embedder provider: the banner says the settings are wron
   assert.equal(client.notConnectedReason(tEn, data, ''), client.en.bannerReasonEmbedderConfig)
   assert.equal(client.notConnectedReason(tEn, { ...data, embedder: { ...data.embedder, code: 'ECONNREFUSED' } }, ''), 'the embedding service (BAAI/bge-m3) does not answer')
 })
+
+test('r2-3. reloading after setup keeps the search and filters, on page 1', () => {
+  const state = { query: 'pnpm', facets: { kind: 'preference' }, page: 3, order: 'newest' }
+  const libraryRequest = (overrides = {}) => ({ ...state, ...overrides })
+  const request = client.libraryReloadRequest(libraryRequest)
+  assert.equal(request.query, 'pnpm')
+  assert.deepEqual(plain(request.facets), { kind: 'preference' })
+  assert.equal(request.page, 1)
+})
+
+test('r2-4. wording matches the screen: hygiene says only "not set up"; Diagnostics with earlier failures says so', () => {
+  assert.ok(!/nothing to clean up/i.test(client.en.hygieneUnconfigured), client.en.hygieneUnconfigured)
+  assert.ok(!/没有可清理/.test(client.zh.hygieneUnconfigured), client.zh.hygieneUnconfigured)
+  const failures = [{ at: '2026-12-01T00:00:00.000Z', kind: 'recall', backend: 'oss', message: 'embedder timed out' }]
+  const withFailures = client.DiagnosticsTab({ t, data: { ...UNCONFIGURED, backend: 'oss', unconfigured: 'no-embedder', failures }, status: { phase: 'ready' }, diagnostics: {}, diagnose: {}, onOpenReembed() {}, onDeleteFailure() {}, onClearFailures() {} })
+  assert.ok(texts(withFailures).includes('diagUnconfiguredLeadFailures'), texts(withFailures).join('|'))
+  assert.ok(!texts(withFailures).includes('diagUnconfiguredLead'))
+  const none = client.DiagnosticsTab({ t, data: UNCONFIGURED, status: { phase: 'ready' }, diagnostics: {}, diagnose: {}, onOpenReembed() {}, onDeleteFailure() {}, onClearFailures() {} })
+  assert.ok(texts(none).includes('diagUnconfiguredLead'))
+  assert.ok(client.en.diagUnconfiguredLeadFailures && client.zh.diagUnconfiguredLeadFailures)
+})

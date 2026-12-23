@@ -227,3 +227,47 @@ test('12b. a dsh-strata fold is not stored while memory is not configured', asyn
   assert.equal(ctx.adds.length, 0)
   assert.deepEqual(ctx.failures, [])
 })
+
+test('r2-1. mem0_status and mem0_check status use the runtime\'s answer: a key found later is not "not configured yet"', async (t) => {
+  blockNetwork(t)
+  const ctx = fakeContext()
+  t.after(() => ctx.close())
+  const tools = []
+  ctx.tools = { register: (tool) => { tools.push(tool); return () => {} } }
+  let lookups = 0
+  const credentials = { resolve: async () => (++lookups === 1 ? undefined : { value: 'm0-review-test-key', source: 'file' }) }
+  const baseGet = ctx.get
+  ctx.get = (key) => (key === 'credentials' ? credentials : baseGet(key))
+  await apply(ctx, { userId: USER })
+  const runtime = latestRuntime()
+  runtime.unconfigured()
+  await tick(40)
+  assert.equal(runtime.unconfigured(), null, 'the key was found')
+  const status = tools.find((tool) => tool.name === 'mem0_status')
+  const text = JSON.stringify(await status.execute({}, {}))
+  assert.ok(!/setup: not configured yet/.test(text), text)
+  const { runCheck } = await import('../lib/diagnose-tools.js')
+  const check = JSON.stringify(await runCheck(ctx, runtime, { target: 'status' }))
+  assert.ok(!/setup: not configured yet/.test(check), check)
+})
+
+test('r2-2. no key anywhere: the background lookup waits 30 s after a miss', async () => {
+  let lookups = 0
+  let clock = 1_000_000
+  const { createSetupGate } = await import('../lib/setup-state.js')
+  const config = resolveConfig({}, { ossConfigPath: absent })
+  const gate = createSetupGate({ config: () => config, lookupKey: async () => { lookups += 1; return undefined }, now: () => clock })
+  for (let i = 0; i < 50; i += 1) {
+    assert.equal(gate(), 'no-backend')
+    await tick(1)
+  }
+  assert.equal(lookups, 1, 'one lookup, then a pause')
+  clock += 29_000
+  gate()
+  await tick(1)
+  assert.equal(lookups, 1)
+  clock += 2_000
+  gate()
+  await tick(1)
+  assert.equal(lookups, 2, 'looked up again after 30 s')
+})

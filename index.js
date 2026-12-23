@@ -426,6 +426,7 @@ export async function apply(ctx, rawConfig) {
     projects: toolProjects,
     sessionScopes,
     slateContext: () => slateContextFor(ctx),
+    unconfigured: () => runtime.unconfigured(),
     onExplicitAdd: (session, rows) => lifecycle.noteExplicitAdd(session, rows),
     applySetup: (args) => executeApplySetup(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
     testEmbedderTool: (args) => executeTestEmbedder(args, { ctx, getRuntime: () => latestRuntime() ?? runtime, tokens: setupTokens }),
