@@ -41,3 +41,24 @@ The wording changed: hygiene now says only "not set up yet", and Diagnostics wit
 | zh-dark-hygiene.png | PASS | new wording |
 | en-light-hygiene.png | PASS | new wording |
 | en-dark-hygiene.png | PASS | new wording |
+
+## Re-shot after item 5 (head 89e606d)
+
+With a local backend chosen and only the embedder missing (`no-embedder`), the card title and header hint now ask for an embedding model. All 12 memories, diag and hygiene images were re-shot and checked one by one.
+
+Affected-image check: the first matrix (page, diag, probing, found, failed, dialog, dock) and README `28-first-run(-dark)` use the fresh-install state (`no-backend`: the Memories tab shows the "once set up" empty state), so their wording is unchanged. `broken-*` and `review-*-unsupported-*` are configured-but-broken and show no card. None of these needed a re-shoot.
+
+| file | result | note |
+|---|---|---|
+| review-zh-light-memories.png | PASS | no-embedder title/header |
+| review-zh-dark-memories.png | PASS | no-embedder title/header |
+| review-en-light-memories.png | PASS | no-embedder title/header |
+| review-en-dark-memories.png | PASS | no-embedder title/header |
+| review-zh-light-diag.png | PASS | no-embedder title/header |
+| review-zh-dark-diag.png | PASS | no-embedder title/header |
+| review-en-light-diag.png | PASS | no-embedder title/header |
+| review-en-dark-diag.png | PASS | no-embedder title/header |
+| review-zh-light-hygiene.png | PASS | no-embedder title/header |
+| review-zh-dark-hygiene.png | PASS | no-embedder title/header |
+| review-en-light-hygiene.png | PASS | no-embedder title/header |
+| review-en-dark-hygiene.png | PASS | no-embedder title/header |
