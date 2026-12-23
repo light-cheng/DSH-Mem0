@@ -40,6 +40,7 @@ import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/
 import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
 import { createMem0Sync, MEM0_SYNC_SERVICE, SLATE_DECISION_SUPERSEDED_EVENT } from './lib/slate-sync.js'
 import { mem0Family, slateContextFor, strataBudgetFor } from './lib/family-status.js'
+import { createSetupGate, unconfiguredReason } from './lib/setup-state.js'
 
 export const name = 'dsh-mem0'
 export const inject = ['tools', 'systemPrompt']
@@ -207,6 +208,9 @@ export async function apply(ctx, rawConfig) {
     maintenance: undefined,
     localizer,
     activity,
+    // Why memory is not configured yet ('no-backend' / 'no-embedder'), or
+    // null (lib/setup-state.js). Live once the client exists (below).
+    unconfigured: () => unconfiguredReason(config),
   }
   // mem0_setting_set waits for the runtime of the reloaded plugin.
   setLatestRuntime(runtime)
@@ -286,10 +290,23 @@ export async function apply(ctx, rawConfig) {
   const client = createClient(ctx, config, logger, resolveApiKey, () => configGuard.markWorking(), () => llmServices.current)
   if (config.backend !== 'oss') configGuard.markWorking()
   const breaker = new CircuitBreaker()
+  // Not configured yet: recall, capture and hygiene wait (no failures). The
+  // local backend re-reads oss.json, so an embedder saved later starts
+  // memory without a restart, with the start-up hygiene check then.
+  let maintenance
+  runtime.unconfigured = createSetupGate({
+    config: () => config,
+    settings: config.backend === 'oss' && typeof client.settings === 'function' ? () => client.settings() : undefined,
+    onConfigured: () => {
+      void maintenance?.maybeRun('startup')
+    },
+  })
+  const paused = () => Boolean(runtime.unconfigured())
   const maintenanceState = new MaintenanceState(dataDir ? path.join(dataDir, 'maintenance.json') : undefined, logger)
-  const maintenance = new MemoryMaintenance({
+  maintenance = new MemoryMaintenance({
     client,
     config,
+    paused,
     state: maintenanceState,
     logger,
     activity,
@@ -339,6 +356,7 @@ export async function apply(ctx, rawConfig) {
     sessions: () => ctx.get?.('sessions') ?? ctx.sessions,
     // No automatic recall or capture in diagnosis sessions.
     skipSession: inDiagnosis,
+    paused,
     sessionScopes,
     sessionTitles,
     slateContext: () => slateContextFor(ctx),
