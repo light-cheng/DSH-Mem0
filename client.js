@@ -200,6 +200,7 @@ window.__ModuleLoader__.load({
       hygieneScanLimited: 'Only the first {limit} memories were scanned (this backend lists one page); the safety limit is checked on the local backend only.',
       hygieneBusy: 'A hygiene pass is running. Try again when it has finished.',
       hygieneModelStarting: 'The model service is still starting. Please try again shortly.',
+      hygieneUnconfigured: 'Mem0 is not set up yet, so there is nothing to clean up. Set it up with the card at the top first.',
       hygieneOverLimit: 'More than {limit} memories are stored (the safety limit). Nothing was deleted for size; review them in the memory list.',
       hygieneMergeDetails: 'Merges',
       hygieneImportanceDetails: 'Importance',
@@ -1604,6 +1605,7 @@ window.__ModuleLoader__.load({
       hygieneScanLimited: '只扫描了前 {limit} 条（这个后端一次只列一页）；安全上限的提醒只在本地后端有效。',
       hygieneBusy: '巡检正在进行，请等它结束后再试。',
       hygieneModelStarting: '模型服务还在启动，请稍后再试。',
+      hygieneUnconfigured: 'Mem0 还没配置，暂时没有可清理的记忆。先用顶部的卡片配好。',
       hygieneOverLimit: '记忆超过 {limit} 条（安全上限）。不会因为条数多而删除，请在记忆列表里自行查看。',
       hygieneMergeDetails: '合并明细',
       hygieneImportanceDetails: '重要度',
@@ -10324,6 +10326,47 @@ window.__ModuleLoader__.load({
      * a time, an answer kept for `ttlMs`, a failure not kept. `post` asks the
      * plugin (`/gui/setup` action `probe`); listeners hear each new state.
      */
+    /** Each visit to a not-configured page asks the probe; its cache (60 s, done only) and de-duplication decide. */
+    function probeOnEnter(probe, unconfigured) {
+      if (unconfigured) void probe.run()
+    }
+
+    /**
+     * What the library does when the status changes: reload the tree and the
+     * first page once memory leaves "not configured" (or a local store
+     * appears), so an old request error is not left behind. `prev` and
+     * `next` are the unconfigured reason or 'configured'; null is unknown.
+     */
+    function libraryLoadAction(prev, next) {
+      if (!prev || !next || prev === next) return null
+      return prev === 'configured' ? null : 'reload'
+    }
+
+    /** A request from the composer that the page carries out later; a newer request or a cancel voids it. */
+    function createIntentTicket() {
+      let current = 0
+      return {
+        issue: () => ++current,
+        cancel: () => {
+          current += 1
+        },
+        valid: (n) => n === current,
+      }
+    }
+
+    /** Open the assist dialog only if the request still stands and memory is still not configured. */
+    function assistIntentStillWanted(ticket, n, unconfigured) {
+      return Boolean(unconfigured) && ticket.valid(n)
+    }
+
+    /** The hygiene line for a failed request; "not set up yet" is a plain note, not an error. */
+    function hygieneErrorView(t, { reason, message } = {}) {
+      if (reason === 'unconfigured') return { state: 'cancelled', text: t('hygieneUnconfigured') }
+      if (reason === 'busy') return { state: 'error', text: t('hygieneBusy') }
+      if (reason === 'model-starting') return { state: 'error', text: t('hygieneModelStarting') }
+      return { state: 'error', text: message || t('hygieneFailed') }
+    }
+
     function createLocalProbe({ post, now = () => Date.now(), ttlMs = LOCAL_PROBE_TTL_MS } = {}) {
       let state = { phase: 'idle' }
       let at = 0
@@ -13744,19 +13787,40 @@ window.__ModuleLoader__.load({
         setSaveMessage('')
       }
 
+      // A composer "Let DSH set it up" waits for the probe; moving on voids it.
+      const assistTicket = useRef(null)
+      if (!assistTicket.current) assistTicket.current = createIntentTicket()
+      useEffect(() => () => assistTicket.current.cancel(), [tab])
+
       // Opens the one setup wizard, on the maintenance tab.
       const openWizard = () => {
+        assistTicket.current.cancel()
         setSwitchPrompt(null)
         setWizardOpen(true)
         setTab('maintenance')
         setScrollTarget('mem0-wizard')
       }
 
-      // Not configured: probe quietly once, so the card shows the right button.
+      // Not configured: probe quietly on each visit, so the card shows the
+      // right button (the probe's own cache keeps this to one request a minute).
       const unconfigured = status.data?.unconfigured ?? null
+      const unconfiguredRef = useRef(unconfigured)
+      unconfiguredRef.current = unconfigured
       useEffect(() => {
-        if (unconfigured && localProbe.current().phase === 'idle') void localProbe.run()
+        probeOnEnter(localProbe, unconfigured)
       }, [unconfigured])
+      // Setup finished (or a local store appeared): load the library again.
+      const libraryGate = status.data ? (status.data.unconfigured ?? 'configured') : null
+      const libraryGateRef = useRef(null)
+      useEffect(() => {
+        if (!libraryGate) return
+        const action = libraryLoadAction(libraryGateRef.current, libraryGate)
+        libraryGateRef.current = libraryGate
+        if (action === 'reload') {
+          void loadTree()
+          void loadMemories({})
+        }
+      }, [libraryGate])
       // The card's "Let DSH …": install when nothing runs, else use what runs.
       const openGuideAssist = (view) => (view?.primary?.kind === ASSIST_SWITCH_EMBEDDER ? existingAssist : installAssist).open(view?.before ?? [])
       // What the composer's panel asked, once the status is known.
@@ -13770,7 +13834,10 @@ window.__ModuleLoader__.load({
           setScrollTarget('mem0-diagnostics')
         } else if (intent === 'assist' && status.data.unconfigured) {
           const data = status.data
+          const ticket = assistTicket.current.issue()
           void localProbe.run().then((answer) => {
+            // The user may have opened the wizard, changed tab, left, or finished setup meanwhile.
+            if (!assistIntentStillWanted(assistTicket.current, ticket, unconfiguredRef.current)) return
             const view = guideCardView(t, { probe: answer, data })
             if (view.primary.kind) void openGuideAssist(view)
           })
@@ -14450,7 +14517,7 @@ window.__ModuleLoader__.load({
             current.data ? { ...current, data: { ...current.data, maintenance: response.maintenance } } : current,
           )
         }
-        if (!response?.ok) throw new Error(response?.reason === 'busy' ? t('hygieneBusy') : response?.reason === 'model-starting' ? t('hygieneModelStarting') : response?.error || t('hygieneFailed'))
+        if (!response?.ok) throw Object.assign(new Error(response?.error || ''), { reason: response?.reason })
         return response.report ?? {}
       }
 
@@ -14495,8 +14562,9 @@ window.__ModuleLoader__.load({
           void loadTree()
           void reloadLibrary()
         } catch (error) {
-          setHygieneState('error')
-          setHygieneMessage(error.reason === 'busy' ? t('hygieneBusy') : error.reason === 'model-starting' ? t('hygieneModelStarting') : error.message || t('hygieneFailed'))
+          const view = hygieneErrorView(t, { reason: error.reason, message: error.message })
+          setHygieneState(view.state)
+          setHygieneMessage(view.text)
         }
       }
 
@@ -14854,6 +14922,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason, memoriesTabView, libraryEmptyKey } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason, memoriesTabView, libraryEmptyKey, probeOnEnter, libraryLoadAction, createIntentTicket, assistIntentStillWanted, hygieneErrorView } }
   },
 })

@@ -250,3 +250,70 @@ test('Memories tab: no embedder yet but memories in the store are listed; only n
   assert.equal(client.libraryEmptyKey({ filtered: true, unconfigured: 'no-embedder' }), 'memoryEmpty')
   assert.equal(client.libraryEmptyKey({ filtered: false, unconfigured: null }), 'libraryEmpty')
 })
+
+test('7. every visit to a not-configured page asks the probe; its own cache and de-duplication decide', async () => {
+  let posts = 0
+  let answer = 'fail'
+  let clock = 0
+  const probe = client.createLocalProbe({ post: async () => { posts += 1; if (answer === 'fail') throw new Error('probe failed'); return { ok: true, services: NOTHING } }, now: () => clock })
+  client.probeOnEnter(probe, 'no-embedder')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(probe.current().phase, 'failed')
+  // The settings page opened again: a failed probe is tried again.
+  answer = 'ok'
+  client.probeOnEnter(probe, 'no-embedder')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(posts, 2)
+  assert.equal(probe.current().phase, 'done')
+  // Within the 60 s cache: no new request.
+  client.probeOnEnter(probe, 'no-embedder')
+  assert.equal(posts, 2)
+  clock += 61_000
+  client.probeOnEnter(probe, 'no-embedder')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(posts, 3)
+  // Configured: no probe.
+  client.probeOnEnter(probe, null)
+  clock += 61_000
+  client.probeOnEnter(probe, null)
+  assert.equal(posts, 3)
+})
+
+test('8. the library reloads when memory goes from not configured to configured, never otherwise', () => {
+  assert.equal(client.libraryLoadAction(null, 'no-backend'), null, 'first status: the mount load already ran')
+  assert.equal(client.libraryLoadAction('no-backend', 'no-backend'), null)
+  assert.equal(client.libraryLoadAction('no-backend', 'configured'), 'reload')
+  assert.equal(client.libraryLoadAction('no-embedder', 'configured'), 'reload')
+  assert.equal(client.libraryLoadAction('no-backend', 'no-embedder'), 'reload', 'a local store appeared')
+  assert.equal(client.libraryLoadAction('configured', 'configured'), null)
+  assert.equal(client.libraryLoadAction('configured', 'no-embedder'), null)
+  assert.equal(client.libraryLoadAction('no-embedder', null), null, 'status unknown for a moment')
+})
+
+test('9. a composer request to set up is dropped when the user moved on before the probe answered', () => {
+  const ticket = client.createIntentTicket()
+  const first = ticket.issue()
+  assert.equal(ticket.valid(first), true)
+  ticket.cancel()
+  assert.equal(ticket.valid(first), false, 'opened the wizard, switched tabs or left the page')
+  const second = ticket.issue()
+  const third = ticket.issue()
+  assert.equal(ticket.valid(second), false, 'a newer request replaces it')
+  assert.equal(ticket.valid(third), true)
+  // And only while still not configured.
+  assert.equal(client.assistIntentStillWanted(ticket, third, 'no-embedder'), true)
+  assert.equal(client.assistIntentStillWanted(ticket, third, null), false, 'configured meanwhile')
+  ticket.cancel()
+  assert.equal(client.assistIntentStillWanted(ticket, third, 'no-embedder'), false)
+})
+
+test('10. manual hygiene while not configured: a plain "not set up yet" line in both languages, not an error', () => {
+  assert.equal(client.hygieneErrorView(tEn, { reason: 'unconfigured' }).state, 'cancelled')
+  assert.match(client.hygieneErrorView(tEn, { reason: 'unconfigured' }).text, /not set up/i)
+  assert.match(client.hygieneErrorView(tZh, { reason: 'unconfigured' }).text, /还没配置/)
+  assert.equal(client.hygieneErrorView(tEn, { reason: 'busy' }).text, client.en.hygieneBusy)
+  assert.equal(client.hygieneErrorView(tEn, { reason: 'busy' }).state, 'error')
+  assert.equal(client.hygieneErrorView(tEn, { reason: 'model-starting' }).text, client.en.hygieneModelStarting)
+  assert.equal(client.hygieneErrorView(tEn, { message: 'boom' }).text, 'boom')
+  assert.equal(client.hygieneErrorView(tEn, {}).text, client.en.hygieneFailed)
+})
