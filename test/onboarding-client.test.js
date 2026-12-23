@@ -1,0 +1,229 @@
+// Onboarding direction A, settings page and composer (client.js): a fresh
+// install shows "Not configured" in grey and one setup card, not errors.
+// The card's "Let DSH …" button follows a quiet local probe (probing / no
+// service / a service / the probe failed). The Diagnostics tab holds no
+// second card. The composer says "Memory not set up" with the same two
+// ways forward. A configured-but-broken backend keeps its banner, now with
+// a reason after the colon. No port is bound: the probe is a stub.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import vm from 'node:vm'
+
+function loadClient() {
+  let registered
+  const window = { __ModuleLoader__: { load: (entry) => { registered = entry } } }
+  vm.runInNewContext(fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8'), { window, URL, setTimeout, clearTimeout })
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    Fragment: 'fragment',
+    useCallback: (fn) => fn,
+    useEffect() {},
+    useLayoutEffect() {},
+    useMemo: (fn) => fn(),
+    useRef: (value) => ({ current: value }),
+    useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
+  }
+  return registered.factory((name) => {
+    if (name === 'react') return react
+    throw new Error(`unexpected require ${name}`)
+  }).__test__
+}
+
+const client = loadClient()
+const plain = (value) => JSON.parse(JSON.stringify(value))
+const t = (key) => key
+const tEn = (key) => client.en[key] ?? key
+const tZh = (key) => client.zh[key] ?? key
+
+function texts(node) {
+  if (node === null || node === undefined || node === false) return []
+  if (typeof node === 'string' || typeof node === 'number') return [String(node)]
+  if (Array.isArray(node)) return node.flatMap(texts)
+  return [...(typeof node.type === 'function' ? [] : []), ...(node.children ?? []).flatMap(texts)]
+}
+
+function find(node, predicate) {
+  if (!node || typeof node !== 'object') return []
+  if (Array.isArray(node)) return node.flatMap((child) => find(child, predicate))
+  return [...(predicate(node) ? [node] : []), ...(node.children ?? []).flatMap((child) => find(child, predicate))]
+}
+
+const UNCONFIGURED = { ok: false, backend: 'platform', backendSource: 'auto-default', endpoint: 'https://api.mem0.ai', unconfigured: 'no-backend', failures: [], upgradeNotices: [] }
+const OLLAMA = { id: 'ollama', label: 'Ollama', baseUrl: 'http://127.0.0.1:11434', ok: true, models: ['bge-m3'], embeddingModels: ['bge-m3'] }
+const NOTHING = [{ id: 'ollama', label: 'Ollama', ok: false }, { id: 'lmstudio', label: 'LM Studio', ok: false }]
+
+test('header: grey "Not configured", a plain hint, and no Platform address', () => {
+  const view = client.headerStatusView(t, { phase: 'ready', data: UNCONFIGURED, enabled: true })
+  assert.equal(view.state, 'unconfigured')
+  assert.equal(view.label, 'statusUnconfigured')
+  assert.deepEqual(plain(view.parts), ['statusUnconfiguredHint'])
+  assert.equal(view.where, null)
+  // Configured but broken stays "Not connected".
+  assert.equal(client.headerStatusView(t, { phase: 'ready', data: { ok: false, backend: 'oss' }, enabled: true }).state, 'error')
+  assert.equal(tZh('statusUnconfigured'), '未配置')
+  assert.equal(tEn('statusUnconfigured'), 'Not configured')
+})
+
+test('banners: none for a fresh install (the card speaks instead); an upgrade notice is folded into the card', () => {
+  assert.deepEqual(plain(client.bannerItems(t, UNCONFIGURED, { phase: 'ready' })), [])
+  const upgraded = { ...UNCONFIGURED, backend: 'oss', unconfigured: 'no-embedder', upgradeNotices: [{ code: 'noLocalConfig' }] }
+  assert.deepEqual(plain(client.bannerItems(t, upgraded, { phase: 'ready' })).map((item) => item.code), [])
+  assert.deepEqual(plain(client.guideCardView(t, { probe: { phase: 'done', services: NOTHING }, data: upgraded }).notes), ['upgradeNoLocalConfig'])
+  // A Qdrant notice is about data, not setup: it keeps its banner.
+  const qdrant = { ...upgraded, upgradeNotices: [{ code: 'legacyQdrant', endpoint: '127.0.0.1:6333', collection: 'demo' }] }
+  assert.deepEqual(plain(client.bannerItems(t, qdrant, { phase: 'ready' })).map((item) => item.code), ['legacyQdrant'])
+})
+
+test('"Not connected to the memory backend:" always says why (the colon is never left empty)', () => {
+  const text = (data, options = {}) => plain(client.bannerItems(tZh, data, { phase: 'ready', ...options })).find((item) => item.code === 'notConnected')?.text
+  const embedderDown = { ok: false, backend: 'oss', embedder: { ok: false, model: 'demo-embed', error: 'connect ECONNREFUSED 127.0.0.1:18799' } }
+  const sentence = text({ ...embedderDown, upgradeNotices: [] }, {})
+  // The local backend's banner goes to the wizard; it carries a reason.
+  const oss = plain(client.bannerItems(tZh, embedderDown, { phase: 'ready' }))
+  assert.equal(oss.length, 1)
+  assert.match(oss[0].text, /：\S/, oss[0].text)
+  assert.ok(!/：$/.test(oss[0].text), oss[0].text)
+  assert.match(oss[0].text, /embedding/i)
+  assert.equal(sentence, oss[0].text)
+  // Nothing to say at all: a whole sentence without a colon.
+  const bare = text({ ok: false, backend: 'server' })
+  assert.ok(bare && !/[:：]\s*$/.test(bare), bare)
+  assert.equal(bare, tZh('bannerNotConnectedNoReason'))
+  assert.ok(!/[:：]\s*$/.test(plain(client.bannerItems(tEn, { ok: false, backend: 'server' }, { phase: 'ready' }))[0].text))
+  // A message from the request itself still shows.
+  assert.match(text({ ok: false, backend: 'server' }, { phase: 'error', message: 'timeout' }), /timeout/)
+  // The store and the LLM name themselves too.
+  assert.match(text({ ok: false, backend: 'server', store: { ok: false, error: 'locked' } }), /：\S/)
+})
+
+test('diagnostics meta: not configured is not an issue', () => {
+  const view = client.diagnosticsMeta(t, { data: UNCONFIGURED, banners: [], phase: 'ready' })
+  assert.deepEqual(plain(view), { issue: false, text: 'diagMetaUnconfigured' })
+})
+
+test('the card after the quiet probe: probing, no service, a service, the probe failed', () => {
+  const probing = client.guideCardView(t, { probe: { phase: 'probing' }, data: UNCONFIGURED })
+  assert.equal(probing.primary.kind, null)
+  assert.equal(probing.primary.disabled, true)
+  assert.equal(probing.primary.label, 'guideProbing')
+  assert.equal(probing.secondary, 'wizard')
+
+  const none = client.guideCardView(t, { probe: { phase: 'done', services: NOTHING }, data: UNCONFIGURED })
+  assert.equal(none.primary.kind, client.ASSIST_LOCAL_EMBEDDER)
+  assert.equal(none.primary.label, 'asstInstallButton')
+  assert.equal(none.primary.tag, 'guideEasiest')
+  assert.deepEqual(plain(none.before), [])
+
+  const found = client.guideCardView(tEn, { probe: { phase: 'done', services: [OLLAMA, ...NOTHING] }, data: UNCONFIGURED })
+  assert.equal(found.primary.kind, client.ASSIST_SWITCH_EMBEDDER)
+  assert.match(found.primary.label, /Ollama/)
+  assert.equal(found.primary.tag, 'Easiest')
+  assert.deepEqual(plain(found.before), ['ollama'])
+  assert.match(found.lead, /Ollama/)
+
+  // A failed probe offers the install: the session checks what runs first.
+  for (const probe of [{ phase: 'failed', message: 'timeout' }, { phase: 'done', services: null }]) {
+    const failed = client.guideCardView(t, { probe, data: UNCONFIGURED })
+    assert.equal(failed.primary.kind, client.ASSIST_LOCAL_EMBEDDER)
+    assert.equal(failed.primary.tag, 'guideEasiest')
+    assert.ok(failed.notes.includes('guideProbeFailed'), JSON.stringify(failed.notes))
+  }
+})
+
+test('"Easiest" on the card, never "Recommended" (the wizard\'s cloud tab keeps that)', () => {
+  assert.equal(tZh('guideEasiest'), '最省事')
+  assert.equal(tEn('guideEasiest'), 'Easiest')
+  const guideKeys = Object.keys(client.zh).filter((key) => key.startsWith('guide'))
+  assert.ok(guideKeys.length >= 6)
+  for (const key of guideKeys) {
+    assert.ok(!/推荐/.test(client.zh[key]), `${key}: ${client.zh[key]}`)
+    assert.ok(!/recommend/i.test(client.en[key]), `${key}: ${client.en[key]}`)
+  }
+})
+
+test('GuideCard draws the view: title, lead, the tag, Open the setup wizard, and the Platform / Server link', () => {
+  const calls = []
+  const view = client.guideCardView(t, { probe: { phase: 'done', services: NOTHING }, data: UNCONFIGURED })
+  const card = client.GuideCard({ t, view, assist: { busy: false, notice: null }, onAssist: () => calls.push('assist'), onWizard: () => calls.push('wizard'), onOther: () => calls.push('other') })
+  const words = texts(card)
+  for (const key of ['guideTitle', 'guideLead', 'asstInstallButton', 'guideEasiest', 'bannerWizard', 'guideOther']) assert.ok(words.some((word) => word.includes(key)), `${key} in ${words.join('|')}`)
+  const buttons = find(card, (node) => node.type === 'button')
+  for (const button of buttons) button.props.onClick?.()
+  assert.deepEqual(calls, ['assist', 'wizard', 'other'])
+  // While probing the main button waits; the wizard is there at once.
+  const waiting = client.GuideCard({ t, view: client.guideCardView(t, { probe: { phase: 'probing' }, data: UNCONFIGURED }), assist: {}, onAssist() {}, onWizard() {}, onOther() {} })
+  const first = find(waiting, (node) => node.type === 'button')[0]
+  assert.equal(first.props.disabled, true)
+  assert.ok(texts(waiting).includes('guideProbing'))
+})
+
+test('the quiet probe: one request for the card and the composer, cached, failures kept apart', async () => {
+  let calls = 0
+  let answer = { ok: true, services: [OLLAMA] }
+  const probe = client.createLocalProbe({ post: async () => { calls += 1; if (answer instanceof Error) throw answer; return answer }, now: () => 1000, ttlMs: 60_000 })
+  assert.deepEqual(plain(probe.current()), { phase: 'idle' })
+  const first = probe.run()
+  assert.equal(probe.current().phase, 'probing')
+  const [a, b] = await Promise.all([first, probe.run()])
+  assert.equal(calls, 1)
+  assert.equal(a.phase, 'done')
+  assert.deepEqual(plain(a), plain(b))
+  await probe.run()
+  assert.equal(calls, 1, 'cached')
+  // Failed: a refusal and a thrown request are both "failed", and retried next time.
+  const failing = client.createLocalProbe({ post: async () => { calls += 1; return { ok: false, error: 'refused' } }, now: () => 1000 })
+  assert.equal((await failing.run()).phase, 'failed')
+  answer = new Error('network')
+  const thrown = client.createLocalProbe({ post: async () => { throw answer } })
+  const result = await thrown.run()
+  assert.equal(result.phase, 'failed')
+  assert.equal(result.message, 'network')
+  const before = calls
+  await failing.run()
+  assert.equal(calls, before + 1, 'a failure is not cached')
+  // `force` probes again (the "check again" button).
+  await probe.run({ force: true })
+  assert.equal(calls, before + 2)
+})
+
+test('Diagnostics tab while not configured: no second card, no red error, "no failures recorded" with why', () => {
+  const tab = client.DiagnosticsTab({ t, data: UNCONFIGURED, status: { phase: 'ready' }, diagnostics: { issue: false, text: 'diagMetaUnconfigured' }, diagnose: {}, onOpenReembed() {}, onDeleteFailure() {}, onClearFailures() {} })
+  assert.equal(find(tab, (node) => node.type === client.GuideCard).length, 0, 'the page keeps its one card above the tabs')
+  assert.equal(find(tab, (node) => node.props?.className === 'mem0-error').length, 0)
+  assert.ok(texts(tab).includes('diagUnconfiguredNoFailures'), texts(tab).join('|'))
+  assert.equal(find(tab, (node) => node.type === client.FailureList).length, 0)
+  // Configured: the failure list as before.
+  const broken = client.DiagnosticsTab({ t, data: { ok: false, backend: 'oss', error: 'boom', failures: [] }, status: { phase: 'ready' }, diagnostics: {}, diagnose: {}, onOpenReembed() {}, onDeleteFailure() {}, onClearFailures() {} })
+  assert.equal(find(broken, (node) => node.type === client.FailureList).length, 1)
+})
+
+test('composer: "Memory not set up" in blue, never "Memory failed"; its panel offers the two ways and opens the page', () => {
+  const data = { ok: true, enabled: true, unconfigured: 'no-backend', activity: { recall: null, capture: null }, failures: [] }
+  const chip = client.dockChip(tZh, { data })
+  assert.equal(chip.kind, 'unconfigured')
+  assert.equal(chip.state, 'setup')
+  assert.equal(chip.label, '记忆未配置')
+  assert.equal(chip.sticky, false)
+  assert.notEqual(chip.label, tZh('dockError'))
+  const intents = []
+  const panel = client.DockPanel({ t, chip: client.dockChip(t, { data }), recent: [], expanded: null, onExpand() {}, onSettings() {}, onIntent: (intent) => intents.push(intent) })
+  assert.ok(texts(panel).includes('dockSetupTitle'))
+  for (const button of find(panel, (node) => node.type === 'button' && node.props?.['data-intent'])) button.props.onClick()
+  assert.deepEqual(intents, ['assist', 'wizard'])
+  // Broken: "View diagnostics" next to "Open settings".
+  const failed = { ok: true, enabled: true, activity: { recall: { status: 'error', error: 'down', at: '2026-12-23T08:00:00Z' }, capture: null }, failures: [] }
+  const errorPanel = client.DockPanel({ t, chip: client.dockChip(t, { data: failed }), recent: [], expanded: null, onExpand() {}, onSettings() {}, onIntent: (intent) => intents.push(intent) })
+  for (const button of find(errorPanel, (node) => node.type === 'button' && node.props?.['data-intent'])) button.props.onClick()
+  assert.deepEqual(intents, ['assist', 'wizard', 'diagnostics'])
+})
+
+test('page intents: the composer asks, the page does it once', () => {
+  const store = client.createPageIntents()
+  assert.equal(store.take(), null)
+  store.ask('assist')
+  assert.equal(store.take(), 'assist')
+  assert.equal(store.take(), null)
+  store.ask('nonsense')
+  assert.equal(store.take(), null)
+})

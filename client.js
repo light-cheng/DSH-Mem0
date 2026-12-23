@@ -1049,6 +1049,31 @@ window.__ModuleLoader__.load({
       tabMaintenance: 'Maintenance',
       tabDiagnostics: 'Diagnostics',
       bannerNotConnected: 'Not connected to the memory backend: {error}',
+      bannerNotConnectedNoReason: 'Not connected to the memory backend. Diagnostics has the details.',
+      bannerReasonEmbedder: 'the embedding service ({model}) does not answer',
+      bannerReasonEmbedderNoModel: 'the embedding service does not answer',
+      bannerReasonStore: 'the local memory file could not be opened',
+      bannerReasonLlm: 'the extraction model is not available',
+      statusUnconfigured: 'Not configured',
+      statusUnconfiguredHint: 'choose where memories are kept; conversations work as usual',
+      diagMetaUnconfigured: 'Not configured yet',
+      diagUnconfiguredLead: 'Mem0 is not set up yet, so there is nothing to diagnose. Use the card above to set it up.',
+      diagUnconfiguredNoFailures: 'No failures recorded. Until Mem0 is set up it does not recall, save or run hygiene, so nothing is recorded as failed.',
+      libraryUnconfigured: 'Once Mem0 is set up, the memories it keeps show here.',
+      guideTitle: 'One step left: choose where memories are kept',
+      guideLead: 'Mem0 is installed but does not know which embedding model to use yet. Until then conversations work as usual; they are just not recalled or saved.',
+      guideLeadFound: '{service} is already running on this computer: Mem0 can use it, nothing to install.',
+      guideUseService: 'Let DSH set it up with {service}',
+      guideEasiest: 'Easiest',
+      guideProbing: 'Checking this computer…',
+      guideProbeFailed: 'Could not check which model services run on this computer. DSH checks again in the conversation before it installs anything.',
+      guideOther: 'I have Mem0 Platform / a self-hosted server ›',
+      dockUnconfigured: 'Memory not set up',
+      dockShortUnconfigured: 'Not set up',
+      dockSetupTitle: 'Mem0 is not set up yet',
+      dockSetupText: 'This conversation is not recalled or saved. Once Mem0 is set up it starts on its own.',
+      dockSetupAssist: 'Let DSH set it up',
+      dockViewDiagnostics: 'View diagnostics',
       bannerCircuit: 'Automatic memory is paused after repeated failures.',
       bannerFailuresOne: '{count} memory problem not recovered yet.',
       bannerFailuresMany: '{count} memory problems not recovered yet.',
@@ -2428,6 +2453,31 @@ window.__ModuleLoader__.load({
       tabMaintenance: '维护',
       tabDiagnostics: '诊断',
       bannerNotConnected: '还没连上记忆后端：{error}',
+      bannerNotConnectedNoReason: '还没连上记忆后端，详情见「诊断」。',
+      bannerReasonEmbedder: 'embedding 服务（{model}）没有响应',
+      bannerReasonEmbedderNoModel: 'embedding 服务没有响应',
+      bannerReasonStore: '本地记忆文件打不开',
+      bannerReasonLlm: '抽取模型不可用',
+      statusUnconfigured: '未配置',
+      statusUnconfiguredHint: '还没选记忆存在哪，对话照常可用',
+      diagMetaUnconfigured: '还没配置',
+      diagUnconfiguredLead: 'Mem0 还没配置，所以这里没有可诊断的内容。用上方的卡片选一种方式配好。',
+      diagUnconfiguredNoFailures: '没有失败记录。未配置时不做召回、保存和巡检，也就不会记成失败。',
+      libraryUnconfigured: '配好以后，Mem0 记下的记忆会显示在这里。',
+      guideTitle: '还差一步：选好记忆存在哪',
+      guideLead: 'Mem0 已经装好，但还不知道该用哪个嵌入模型。配好之前，对话照常进行，只是不会召回和保存记忆。',
+      guideLeadFound: '这台电脑上已经有 {service} 在运行，Mem0 可以直接用它，不用再装。',
+      guideUseService: '让 DSH 用 {service} 帮我配',
+      guideEasiest: '最省事',
+      guideProbing: '正在检查本机的模型服务…',
+      guideProbeFailed: '没能检查本机有哪些模型服务。DSH 会在会话里先查一遍，再决定要不要装。',
+      guideOther: '我有 Mem0 Platform / 自建 Server ›',
+      dockUnconfigured: '记忆未配置',
+      dockShortUnconfigured: '未配置',
+      dockSetupTitle: 'Mem0 还没配置',
+      dockSetupText: '这轮对话不会召回或保存记忆。配好以后自动生效。',
+      dockSetupAssist: '让 DSH 帮我配好',
+      dockViewDiagnostics: '查看诊断',
       bannerCircuit: '连续失败后，自动记忆暂时停用。',
       bannerFailuresOne: '有 {count} 个记忆问题还没恢复。',
       bannerFailuresMany: '有 {count} 个记忆问题还没恢复。',
@@ -2947,6 +2997,7 @@ window.__ModuleLoader__.load({
       @keyframes mem0-dock-in{from{opacity:0}to{opacity:1}}
       @media (prefers-reduced-motion: reduce){.mem0-dock-text{animation:none}}
       .mem0-dock[data-dock-tone="error"]{color:var(--dsw-alias-state-error-primary)}
+      .mem0-dock[data-dock-tone="setup"]{color:var(--dsw-alias-brand-primary,#2563eb)}
       .mem0-dock-panel{gap:4px}
       .mem0-dock-pop-now{color:var(--dsw-alias-label-primary);word-break:break-word}
       .mem0-dock-pop-now.is-error{color:var(--dsw-alias-state-error-primary)}
@@ -3121,6 +3172,17 @@ window.__ModuleLoader__.load({
       .mem0-banners{display:flex;flex-direction:column;gap:8px}
       .mem0-banner{display:flex;align-items:center;gap:10px;border:1px solid var(--dsw-alias-state-warn-primary,#d97706);background:var(--dsw-alias-state-warn-tertiary);color:var(--dsw-alias-label-primary);border-radius:10px;padding:8px 12px;font-size:12px}
       .mem0-banner-text{flex:1;min-width:0;word-break:break-word}
+      .mem0-guide{border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#2563eb) 35%,transparent);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#2563eb) 7%,transparent);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+      .mem0-guide-title{margin:0;font-size:14px;font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-guide-lead,.mem0-guide-note{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .mem0-guide-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:2px}
+      .mem0-guide-tag{font-size:11px;line-height:1;padding:3px 6px;border-radius:5px;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary,#2563eb) 45%,transparent);color:var(--dsw-alias-brand-primary,#2563eb)}
+      .mem0-guide-other{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--dsw-alias-brand-primary,#2563eb);cursor:pointer}
+      .mem0-guide-other:hover{text-decoration:underline}
+      .mem0-diag-empty{border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;padding:14px;text-align:center;font-size:12px;color:var(--dsw-alias-label-tertiary)}
+      .mem0-dock-setup{display:flex;flex-direction:column;gap:6px;margin:4px 0 2px}
+      .mem0-dock-setup-title{font-weight:600;color:var(--dsw-alias-label-primary)}
+      .mem0-dock-setup-row{display:flex;gap:6px;flex-wrap:wrap}
       .mem0-tabs{display:flex;gap:2px;border-bottom:1px solid var(--dsw-alias-border-l2);position:sticky;top:0;z-index:5;background:var(--mem0-page-bg)}
       .mem0-tab{border:0;background:transparent;padding:9px 14px 8px;cursor:pointer;color:var(--dsw-alias-label-tertiary);font:inherit;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;align-items:center;gap:5px}
       .mem0-tab:hover{color:var(--dsw-alias-label-primary)}
@@ -4580,7 +4642,7 @@ window.__ModuleLoader__.load({
      * Orb state per dock state: recall searches, capture thinks (set on the
      * view itself), success draws dissolve's done check, failures error.
      */
-    const DOCK_ORB = { idle: 'idle', success: 'done', error: 'error' }
+    const DOCK_ORB = { idle: 'idle', setup: 'idle', success: 'done', error: 'error' }
 
     function dockViewState(t, { data, failed = false, fetchError = '', failedAt = '' } = {}, now = Date.now()) {
       if (failed) {
@@ -4592,6 +4654,8 @@ window.__ModuleLoader__.load({
       const capture = data?.activity?.capture ?? null
       const recall = data?.activity?.recall ?? null
       if (data && data.enabled === false) return { state: 'idle', kind: 'disabled', label: t('dockDisabled'), details: null }
+      // Not configured yet (lib/setup-state.js): a neutral word, never "Memory failed".
+      if (data?.unconfigured) return { state: 'setup', kind: 'unconfigured', label: t('dockUnconfigured'), details: null }
       if (capture?.status === 'saving') return { state: 'active', orb: 'thinking', kind: 'busy', label: t('dockCaptureSaving'), details: null }
       if (capture?.status === 'queued') return { state: 'active', orb: 'thinking', kind: 'busy', label: t('dockCaptureQueued'), details: null }
       if (capture?.status === 'extracting') return { state: 'active', orb: 'thinking', kind: 'busy', label: t('dockCaptureExtracting'), details: null }
@@ -4802,6 +4866,7 @@ window.__ModuleLoader__.load({
       else if (view.kind === 'circuit') notice = of('paused')
       else if (view.kind === 'ok' || (view.kind === 'idle' && view.label !== t('dockIdle'))) notice = of('recall', 'capture', 'nothing', 'skipped')
       else if (view.kind === 'disabled') short = t('dockShortDisabled')
+      else if (view.kind === 'unconfigured') short = t('dockShortUnconfigured')
       else if (view.kind === 'idle' && view.label === t('dockIdle')) short = t('dockShortIdle')
       else if (view.kind === 'busy') {
         const key = Object.keys(DOCK_BUSY_SHORT).find((name) => t(name) === view.label)
@@ -4909,7 +4974,7 @@ window.__ModuleLoader__.load({
       else if (dwell && chip.state !== 'active') [text, mode] = [dwell.full, 'dwell']
       else [text, mode] = [chip.short, 'short']
       const aria = mode === 'dwell' ? dwell.full : chip.full
-      return { text, mode, aria, tone: mode === 'dwell' ? dwell.tone : chip.state === 'error' ? 'error' : chip.state === 'success' ? 'ok' : 'idle' }
+      return { text, mode, aria, tone: mode === 'dwell' ? dwell.tone : chip.state === 'error' ? 'error' : chip.state === 'success' ? 'ok' : chip.state === 'setup' ? 'setup' : 'idle' }
     }
 
     // Per conversation, in memory only: a remount keeps the last five.
@@ -5536,6 +5601,11 @@ window.__ModuleLoader__.load({
                 expanded,
                 onExpand: (key) => setExpanded((current) => (current === key ? null : key)),
                 onSettings: openSettings,
+                // Not configured / broken: the page opens and does it (its card probes first).
+                onIntent: (name) => {
+                  pageIntents.ask(name)
+                  openSettings()
+                },
                 id: popId,
                 popRef,
                 style: { left: `${open.left}px`, bottom: `${open.bottom}px`, maxWidth: `${open.width}px` },
@@ -5552,7 +5622,28 @@ window.__ModuleLoader__.load({
      * each opens its details), then "Click an entry for details · Open
      * settings".
      */
-    function DockPanel({ t, chip, recent, expanded, onExpand, onSettings, id, popRef, style }) {
+    function DockPanel({ t, chip, recent, expanded, onExpand, onSettings, onIntent, id, popRef, style }) {
+      const intent = (name) => () => onIntent?.(name)
+      if (chip.kind === 'unconfigured') {
+        // Not configured yet: what that means, and the page's two ways forward.
+        return h(
+          'div',
+          { className: 'mem0-dock-pop mem0-dock-panel', role: 'dialog', 'aria-label': t('dockSetupTitle'), id, ref: popRef, style },
+          h(
+            'div',
+            { className: 'mem0-dock-setup' },
+            h('div', { className: 'mem0-dock-setup-title' }, t('dockSetupTitle')),
+            h('div', { className: 'mem0-dock-pop-line' }, t('dockSetupText')),
+            h(
+              'div',
+              { className: 'mem0-dock-setup-row' },
+              h('button', { type: 'button', className: 'mem0-primary mem0-sm', 'data-intent': 'assist', onClick: intent('assist') }, `✦ ${t('dockSetupAssist')}`),
+              h('button', { type: 'button', className: 'mem0-secondary mem0-sm', 'data-intent': 'wizard', onClick: intent('wizard') }, t('bannerWizard')),
+            ),
+          ),
+        )
+      }
+      const broken = chip.state === 'error' && chip.kind !== 'status'
       return h(
         'div',
         { className: 'mem0-dock-pop mem0-dock-panel', role: 'dialog', 'aria-label': t('dockPopTitle'), id, ref: popRef, style },
@@ -5591,6 +5682,8 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'mem0-dock-pop-foot' },
           h('span', null, `${t('dockPopFooter')} · `),
+          broken ? h('button', { type: 'button', className: 'mem0-dock-pop-link', 'data-intent': 'diagnostics', onClick: intent('diagnostics') }, t('dockViewDiagnostics')) : null,
+          broken ? h('span', null, ' · ') : null,
           h('button', { type: 'button', className: 'mem0-dock-pop-link', onClick: onSettings }, t('dockPopSettings')),
         ),
       )
@@ -9702,6 +9795,8 @@ window.__ModuleLoader__.load({
      * backend, memory count, where memories are stored. Pure.
      */
     function headerStatusView(t, { phase, data, enabled, memoryCount }) {
+      // Not configured yet: grey, no backend or address (auto's Platform fallback is not a choice).
+      if (enabled && data?.unconfigured) return { state: 'unconfigured', label: t('statusUnconfigured'), parts: [t('statusUnconfiguredHint')], where: null }
       const state = !enabled ? 'off' : phase === 'loading' && !data ? 'checking' : phase === 'ready' && data?.ok ? 'ok' : 'error'
       const label = { off: t('statusOff'), checking: t('checking'), ok: t('statusReady'), error: t('statusDegraded') }[state]
       const parts = []
@@ -9847,7 +9942,8 @@ window.__ModuleLoader__.load({
       for (const notice of notices) {
         if (notice?.code === 'legacyQdrant') {
           items.push({ code: 'legacyQdrant', text: template(t('upgradeLegacyQdrant'), { endpoint: String(notice.endpoint ?? ''), collection: String(notice.collection ?? '') }), action: 'wizard' })
-        } else if (notice?.code === 'noLocalConfig') {
+        } else if (notice?.code === 'noLocalConfig' && !data?.unconfigured) {
+          // While not configured, the setup card carries this line instead (guideCardView).
           items.push({ code: 'noLocalConfig', text: t('upgradeNoLocalConfig'), action: 'wizard' })
         }
       }
@@ -9859,10 +9955,12 @@ window.__ModuleLoader__.load({
           : t('bannerEmbedderMismatchGeneric')
         items.push({ code: 'embedderMismatch', text, action: 'reembed', secondary: 'wizard' })
       }
-      if (enabled && (phase === 'error' || data?.ok === false) && !items.some((item) => item.action === 'wizard' || item.code === 'embedderMismatch')) {
+      if (enabled && !data?.unconfigured && (phase === 'error' || data?.ok === false) && !items.some((item) => item.action === 'wizard' || item.code === 'embedderMismatch')) {
+        const reason = notConnectedReason(t, data, message)
         items.push({
           code: 'notConnected',
-          text: template(t('bannerNotConnected'), { error: data?.error ?? message ?? '' }),
+          // Never "…backend:" with nothing after it.
+          text: reason ? template(t('bannerNotConnected'), { error: reason }) : t('bannerNotConnectedNoReason'),
           action: data?.backend === 'oss' ? 'wizard' : 'settings',
         })
       }
@@ -9886,6 +9984,23 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Why the backend is not connected, for the banner: the status error,
+     * else the part that failed (embedder, store, extraction model), else
+     * the request's own message; '' when nothing says. Pure.
+     */
+    function notConnectedReason(t, data, message) {
+      const text = (value) => (typeof value === 'string' ? value.trim() : '')
+      if (text(data?.error)) return text(data.error)
+      if (data?.embedder && data.embedder.ok === false) {
+        const model = text(data.embedder.model)
+        return model ? template(t('bannerReasonEmbedder'), { model }) : t('bannerReasonEmbedderNoModel')
+      }
+      if (data?.store && data.store.ok === false) return t('bannerReasonStore')
+      if (data?.llm && text(data.llm.error)) return t('bannerReasonLlm')
+      return text(message)
+    }
+
+    /**
      * Failures that have not recovered (no later success of their kind) and
      * are newer than the one the user acknowledged with "Got it". Pure.
      */
@@ -9905,6 +10020,7 @@ window.__ModuleLoader__.load({
      * recovered failures still listed. Pure.
      */
     function diagnosticsMeta(t, { data, banners = [], phase } = {}) {
+      if (data?.unconfigured && !banners.some((item) => item.action === 'diagnostics')) return { issue: false, text: t('diagMetaUnconfigured') }
       const issue = banners.some((item) => item.action === 'diagnostics') || phase === 'error' || data?.ok === false
       if (issue) return { issue: true, text: t('diagMetaIssue') }
       const failures = Array.isArray(data?.failures) ? data.failures : []
@@ -10190,6 +10306,150 @@ window.__ModuleLoader__.load({
           meta ? h('span', { className: metaWarn ? 'mem0-hint mem0-warn-text' : 'mem0-hint' }, meta) : null,
         ),
         h('div', { className: 'mem0-section' }, children),
+      )
+    }
+
+    // ---- "Not configured yet": the setup card (onboarding direction A) ------
+    //
+    // One card above the tabs while Mem0 is not configured (lib/setup-state.js),
+    // the Diagnostics tab included (it holds no second one). Its "Let DSH …"
+    // button follows a quiet probe of the local model services, as the
+    // wizard's local page does (12-06: "install" only when none runs).
+
+    /** How long the quiet probe's answer is kept (the card and the composer share it). */
+    const LOCAL_PROBE_TTL_MS = 60 * 1000
+
+    /**
+     * The quiet local probe the card and the composer share: one request at
+     * a time, an answer kept for `ttlMs`, a failure not kept. `post` asks the
+     * plugin (`/gui/setup` action `probe`); listeners hear each new state.
+     */
+    function createLocalProbe({ post, now = () => Date.now(), ttlMs = LOCAL_PROBE_TTL_MS } = {}) {
+      let state = { phase: 'idle' }
+      let at = 0
+      let pending = null
+      const listeners = new Set()
+      const set = (next) => {
+        state = next
+        for (const listener of listeners) {
+          try {
+            listener(state)
+          } catch {
+            // a listener never breaks the probe
+          }
+        }
+        return state
+      }
+      const run = ({ force = false } = {}) => {
+        if (pending) return pending
+        if (!force && state.phase === 'done' && now() - at < ttlMs) return Promise.resolve(state)
+        set({ phase: 'probing' })
+        pending = (async () => {
+          try {
+            const answer = await post()
+            if (answer?.ok === false) return set({ phase: 'failed', message: String(answer.error ?? 'refused') })
+            at = now()
+            return set({ phase: 'done', services: Array.isArray(answer?.services) ? answer.services : null })
+          } catch (error) {
+            return set({ phase: 'failed', message: String(error?.message ?? error) })
+          } finally {
+            pending = null
+          }
+        })()
+        return pending
+      }
+      return {
+        current: () => state,
+        run,
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      }
+    }
+
+    const localProbe = createLocalProbe({
+      post: () => fetchJson(SETUP_PATH, { method: 'POST', retry: false, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'probe' }) }),
+    })
+
+    /** What the composer asked the page to do once it opens: 'assist', 'wizard' or 'diagnostics'. */
+    const PAGE_INTENTS = ['assist', 'wizard', 'diagnostics']
+    function createPageIntents() {
+      let pending = null
+      const listeners = new Set()
+      return {
+        ask(intent) {
+          if (!PAGE_INTENTS.includes(intent)) return
+          pending = intent
+          for (const listener of listeners) {
+            try {
+              listener(intent)
+            } catch {
+              // ignore
+            }
+          }
+        },
+        take() {
+          const intent = pending
+          pending = null
+          return intent
+        },
+        subscribe(listener) {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      }
+    }
+    const pageIntents = createPageIntents()
+
+    /**
+     * The setup card from the probe: while probing, the main button waits;
+     * no service (or the probe failed) → "Let DSH install it"; a service runs
+     * → "Let DSH set it up with Ollama" (the switch prompt: nothing to
+     * install). Either is "Easiest"; "Recommended" stays the wizard's cloud
+     * tab's. A failed probe still offers the install: the session checks what
+     * runs before it installs anything. Pure.
+     */
+    function guideCardView(t, { probe, data } = {}) {
+      const notes = []
+      if (data?.unconfigured && (data.upgradeNotices ?? []).some((notice) => notice?.code === 'noLocalConfig')) notes.push(t('upgradeNoLocalConfig'))
+      const view = { title: t('guideTitle'), lead: t('guideLead'), secondary: 'wizard', before: [], notes }
+      if (!probe || probe.phase === 'idle' || probe.phase === 'probing') {
+        return { ...view, primary: { kind: null, label: t('guideProbing'), disabled: true, tag: null } }
+      }
+      const services = probe.phase === 'done' ? probe.services : null
+      if (Array.isArray(services) && showSwitchHelp(services)) {
+        const service = probeAutofill(services, null) ?? services.find((item) => item?.ok || item?.needsKey || item?.running)
+        const name = String(service?.label ?? service?.id ?? '')
+        return {
+          ...view,
+          lead: template(t('guideLeadFound'), { service: name }),
+          before: runningServiceIds(services),
+          primary: { kind: ASSIST_SWITCH_EMBEDDER, label: template(t('guideUseService'), { service: name }), disabled: false, tag: t('guideEasiest') },
+        }
+      }
+      if (!Array.isArray(services)) notes.push(t('guideProbeFailed'))
+      return { ...view, before: runningServiceIds(services), primary: { kind: ASSIST_LOCAL_EMBEDDER, label: t('asstInstallButton'), disabled: false, tag: t('guideEasiest') } }
+    }
+
+    /** The setup card. `assist`: the useAssist of the primary button's kind (busy, notice). */
+    function GuideCard({ t, view, assist, onAssist, onWizard, onOther }) {
+      const primary = view.primary
+      return h(
+        'div',
+        { className: 'mem0-guide', role: 'region', 'aria-label': view.title },
+        h('p', { className: 'mem0-guide-title' }, view.title),
+        h('p', { className: 'mem0-guide-lead' }, view.lead),
+        ...view.notes.map((note, index) => h('p', { key: `n${index}`, className: 'mem0-guide-note' }, note)),
+        h(
+          'div',
+          { className: 'mem0-guide-row' },
+          h('button', { type: 'button', className: 'mem0-primary', disabled: Boolean(primary.disabled || assist?.busy), onClick: onAssist }, primary.kind ? `✦ ${primary.label}` : primary.label),
+          primary.tag ? h('span', { className: 'mem0-guide-tag' }, primary.tag) : null,
+          h('button', { type: 'button', className: 'mem0-secondary', onClick: onWizard }, t('bannerWizard')),
+          h('button', { type: 'button', className: 'mem0-guide-other', onClick: onOther }, t('guideOther')),
+        ),
+        assist?.notice ? h('p', { className: assist.notice.phase === 'error' ? 'mem0-error' : 'mem0-hint', role: 'status' }, assist.notice.message) : null,
       )
     }
 
@@ -12634,6 +12894,16 @@ window.__ModuleLoader__.load({
      * change in diagnosticsMeta.
      */
     function DiagnosticsTab({ t, data, status, diagnostics, diagnose, onOpenReembed, onDeleteFailure, onClearFailures }) {
+      if (data?.unconfigured) {
+        // The page's one setup card sits above the tabs; nothing failed here.
+        return h(
+          Card,
+          { id: 'mem0-diagnostics', title: t('diagTitle'), meta: diagnostics?.text ?? t('diagMetaUnconfigured'), hint: t('diagHint') },
+          h('p', { className: 'mem0-hint' }, t('diagUnconfiguredLead')),
+          h('div', { className: 'mem0-activity-head', style: { marginTop: '12px' } }, h('span', { className: 'mem0-activity-title' }, t('failuresTitle'))),
+          h('div', { className: 'mem0-diag-empty' }, t('diagUnconfiguredNoFailures')),
+        )
+      }
       const mismatch = isEmbedderMismatch(data)
       return h(
         Card,
@@ -12896,6 +13166,14 @@ window.__ModuleLoader__.load({
       const diagnose = useDiagnose(ctx, t, (action) => onBannerAction(action))
       // Self-hosted server "Let DSH set it up" dialog (shares AssistDialog / useAssist).
       const serverAssist = useAssist(ctx, t, ASSIST_SELF_HOSTED_SERVER)
+      // The setup card while not configured: its two "Let DSH …" kinds, the
+      // quiet probe it shares with the composer, and what the composer asked.
+      const installAssist = useAssist(ctx, t, ASSIST_LOCAL_EMBEDDER)
+      const existingAssist = useAssist(ctx, t, ASSIST_SWITCH_EMBEDDER)
+      const [probe, setProbe] = useState(() => localProbe.current())
+      useEffect(() => localProbe.subscribe(setProbe), [])
+      const [intent, setIntent] = useState(() => pageIntents.take())
+      useEffect(() => pageIntents.subscribe(() => setIntent(pageIntents.take())), [])
       const [saveState, setSaveState] = useState('idle')
       const [saveMessage, setSaveMessage] = useState('')
       const [testState, setTestState] = useState('idle')
@@ -13457,6 +13735,31 @@ window.__ModuleLoader__.load({
         setTab('maintenance')
         setScrollTarget('mem0-wizard')
       }
+
+      // Not configured: probe quietly once, so the card shows the right button.
+      const unconfigured = status.data?.unconfigured ?? null
+      useEffect(() => {
+        if (unconfigured && localProbe.current().phase === 'idle') void localProbe.run()
+      }, [unconfigured])
+      // The card's "Let DSH …": install when nothing runs, else use what runs.
+      const openGuideAssist = (view) => (view?.primary?.kind === ASSIST_SWITCH_EMBEDDER ? existingAssist : installAssist).open(view?.before ?? [])
+      // What the composer's panel asked, once the status is known.
+      useEffect(() => {
+        if (!intent || !status.data) return
+        setIntent(null)
+        if (intent === 'wizard') {
+          openWizard()
+        } else if (intent === 'diagnostics') {
+          setTab('diagnostics')
+          setScrollTarget('mem0-diagnostics')
+        } else if (intent === 'assist' && status.data.unconfigured) {
+          const data = status.data
+          void localProbe.run().then((answer) => {
+            const view = guideCardView(t, { probe: answer, data })
+            if (view.primary.kind) void openGuideAssist(view)
+          })
+        }
+      }, [intent, status.data])
 
       const pollReembedJob = async (jobId, runToken) => {
         setReembedDialog((current) => ({ ...current, open: true, phase: 'running', jobId, cancellable: true, cancelling: false, error: '' }))
@@ -14261,6 +14564,8 @@ window.__ModuleLoader__.load({
         cancel: cancelProfileEdit,
         reset: resetProfile,
       }
+      const guideView = data?.unconfigured && initial?.enabled !== false ? guideCardView(t, { probe, data }) : null
+      const guideAssist = guideView?.primary?.kind === ASSIST_SWITCH_EMBEDDER ? existingAssist : installAssist
       const onBannerAction = (action, item) => {
         if (action === 'wizard') return openWizard()
         if (action === 'reembed') return void openReembed()
@@ -14411,6 +14716,9 @@ window.__ModuleLoader__.load({
             },
           },
         })
+      } else if (tab === 'memories' && data?.unconfigured) {
+        // Nothing to read yet: no request error in English, just what comes here.
+        body = h(Card, { id: 'mem0-library', title: t('tabMemories') }, h('div', { className: 'mem0-diag-empty' }, t('libraryUnconfigured')))
       } else if (tab === 'diagnostics') {
         body = h(DiagnosticsTab, { t, data, status, diagnostics: diagnosticsView, diagnose, onOpenReembed: () => void openReembed(), onDeleteFailure: (failure) => void deleteFailure(failure), onClearFailures: () => void clearFailures() })
       } else {
@@ -14454,10 +14762,17 @@ window.__ModuleLoader__.load({
           view: headerView,
           enabled: draft.enabled,
           onToggleEnabled: (value) => setField('enabled', value),
-          onCheck: () => void refreshStatus(),
+          onCheck: () => {
+            if (data?.unconfigured) void localProbe.run({ force: true })
+            void refreshStatus()
+          },
           checking: status.phase === 'loading',
         }),
         h(Banners, { t, items: banners, onAction: onBannerAction }),
+        // The one setup card, above the tabs (the Diagnostics tab has none of its own).
+        guideView
+          ? h(GuideCard, { t, view: guideView, assist: guideAssist, onAssist: () => void openGuideAssist(guideView), onWizard: openWizard, onOther: () => onBannerAction('settings') })
+          : null,
         data?.appliedSetup && !wizardOpen ? h(AppliedSetupBanner, { t, applied: data.appliedSetup, onDismiss: (at) => void dismissApplied(at) }) : null,
         h(TabBar, { t, tab, onSelect: setTab, memoryCount, maintenanceIssue, diagnosticsIssue }),
         !snapshot.writable ? h('p', { className: 'mem0-error' }, t('readOnly')) : null,
@@ -14469,6 +14784,8 @@ window.__ModuleLoader__.load({
         h(ReembedDialog, { t, dialog: reembedDialog, onConfirm: () => void startReembed(), onCancelJob: () => void cancelReembed(), onRetry: () => void openReembed({ pending: reembedDialog.pending === true }), onClose: closeReembed }),
         h(DiagnoseDialog, { t, dialog: diagnose.dialog, on: diagnose.on }),
         h(AssistDialog, { t, dialog: serverAssist.dialog, on: serverAssist.on }),
+        h(AssistDialog, { t, dialog: installAssist.dialog, on: installAssist.on }),
+        h(AssistDialog, { t, dialog: existingAssist.dialog, on: existingAssist.on }),
       )
     }
 
@@ -14520,6 +14837,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason } }
   },
 })

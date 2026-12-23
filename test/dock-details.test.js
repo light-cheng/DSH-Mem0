@@ -326,7 +326,8 @@ test('the panel: title, current sentence, recent entries with times, details on 
   assert.ok(text.startsWith('Mem0 · 最近一轮'))
   assert.ok(text.includes(chip.full))
   assert.ok(text.includes('最近 5 条'))
-  assert.ok(text.includes('点一条看详情 · 打开设置'))
+  // A failure adds "View diagnostics" before "Open settings" (onboarding A §2.0).
+  assert.ok(text.includes('点一条看详情 · 查看诊断 · 打开设置'))
   let items = 0
   walk(closed, (node) => { if (node.props.className === 'mem0-dock-item') items += 1 })
   assert.equal(items, 2)
