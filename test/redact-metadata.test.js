@@ -157,8 +157,33 @@ test("the plugin's own fields are stored and sent as they are, and found again b
   assert.deepEqual(stored(id), { ...OWN, ...DSH })
   assert.deepEqual((await client.listByMetadata('slate_rule_id', OWN.slate_rule_id, { userId: USER })).results.map((item) => item.id), [id])
   assert.deepEqual((await client.listByMetadata('slate_decision_id', OWN.slate_decision_id, { userId: USER })).results.map((item) => item.id), [id])
+  // The formats these ids really have (this plugin, DSH sessions, dsh-slate).
+  const uuid = 'faf875b6-5d4c-4735-a520-6aa2eeb4a602'
+  for (const id of [uuid, `session-${uuid}`, 'session-1a2b3c4d5e', 'p0123456789abcdef', '0123456789abcdef0123456789abcdef', `cand-${uuid.slice(0, 12)}`, `fb-${uuid.slice(0, 12)}`, `run-${uuid.slice(0, 12)}`, 'td_0123456789', 'rule_rem_0123456789', 'ho_0123456789ab', 'e0123456789abcdef', '2026-12-23T08:00:00.000Z', '2026-12-23', '2026-12-23T08:00:00.000000+00:00', 'strata://archive/s1/f1', 'task-0123456789abcdef']) {
+    for (const key of Object.keys({ ...OWN, ...DSH, hash: 1, user_id: 1, actor_id: 1, role: 1, expiration_date: 1 })) {
+      assert.deepEqual(redactMetadata({ [key]: id, slate_restored_by_ref: { [id]: { at: id } } }), key === 'slate_restored_by_ref' ? { slate_restored_by_ref: { [id]: { at: id } } } : { [key]: id, slate_restored_by_ref: { [id]: { at: id } } }, `${key}: ${id}`)
+    }
+  }
   // Free text in one of them is no id, and the name counts only at the top.
   assert.deepEqual(redactMetadata({ session: 'password=zqown9 x', a: { source: 'token="zqown9"' } }), { session: `password=${R} x`, a: { source: `token="${R}"` } })
+})
+
+test("a key or an address with a password is no id: hidden in the plugin's own fields too", async (t) => {
+  const jwt = ['eyJ'+ 'zqhead9aa', 'eyJ' + 'zqbody9aa', 'zqsign9aa'].join('.')
+  const shapes = { [FAKE_KEY]: R, [['ghp', 'zqgit9'.repeat(6)].join('_')]: R, [jwt]: R, 'https://u:zqurl9@h/x': `https://u:${R}@h/x` }
+  const keys = ['role', 'hash', 'session', 'session_id', 'fold', 'tier', 'restored_from', 'slate_rule_id', 'slate_project_id', 'slate_decision_id', 'user_id', 'actor_id', 'expiration_date', 'dsh_project_id', 'source']
+  for (const [value, want] of Object.entries(shapes)) {
+    for (const key of keys) assert.deepEqual(redactMetadata({ [key]: value }), { [key]: want }, key)
+    clean(redactMetadata({ merged_from: [value], slate_projects: [value], slate_restored_by_ref: { [value]: { at: 'x' } } }))
+  }
+  // As a model could pass them in.
+  const { client, stored, requests } = local(t)
+  const add = createMem0Tools(client, { userId: USER, agentId: AGENT, backend: 'oss' }).find((tool) => tool.name === 'mem0_add')
+  await add.execute({ content: 'Uses pnpm', metadata: Object.fromEntries(keys.map((key) => [key, FAKE_KEY])) }, {})
+  const [memory] = (await client.list({ user_id: USER })).results
+  clean(memory)
+  clean(stored(memory.id))
+  for (const request of requests) clean(request.raw)
 })
 
 test('metadata without a secret is stored as the same JSON as before', async (t) => {
