@@ -26,3 +26,18 @@ Isolated DSH web (temp HOME/DSH_HOME, sandbox-exec deny for 3425/8000/11434/1543
 | en-dark-unsupported-diag.png | PASS | |
 
 Notes: the "2 memory problems not recovered yet" banner is the existing open-failures banner reacting to the seeded old failures. Unsupported-diag stat values are long English backend errors truncated with an ellipsis (existing design). Auto checks: 0 leaks, 0 English UI strings in zh, 0 external requests.
+
+## Re-shot after review round 2 (head 81a78df)
+
+The wording changed: hygiene now says only "not set up yet", and Diagnostics with earlier failures says "Below are failures recorded before". The diag and hygiene rows above were replaced and re-checked one by one.
+
+| file | result | note |
+|---|---|---|
+| zh-light-diag.png | PASS | new wording |
+| zh-dark-diag.png | PASS | new wording |
+| en-light-diag.png | PASS | new wording |
+| en-dark-diag.png | PASS | new wording |
+| zh-light-hygiene.png | PASS | new wording |
+| zh-dark-hygiene.png | PASS | new wording |
+| en-light-hygiene.png | PASS | new wording |
+| en-dark-hygiene.png | PASS | new wording |
