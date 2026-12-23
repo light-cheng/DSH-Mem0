@@ -317,3 +317,10 @@ test('10. manual hygiene while not configured: a plain "not set up yet" line in 
   assert.equal(client.hygieneErrorView(tEn, { message: 'boom' }).text, 'boom')
   assert.equal(client.hygieneErrorView(tEn, {}).text, client.en.hygieneFailed)
 })
+
+test('4. an unsupported embedder provider: the banner says the settings are wrong, not that the service is silent', () => {
+  const data = { ok: false, backend: 'oss', embedder: { ok: false, model: 'BAAI/bge-m3', provider: 'huggingface', code: 'CONFIG_INVALID', error: 'embedder provider "huggingface" in oss.json is not supported' } }
+  assert.equal(client.notConnectedReason(tZh, data, ''), client.zh.bannerReasonEmbedderConfig)
+  assert.equal(client.notConnectedReason(tEn, data, ''), client.en.bannerReasonEmbedderConfig)
+  assert.equal(client.notConnectedReason(tEn, { ...data, embedder: { ...data.embedder, code: 'ECONNREFUSED' } }, ''), 'the embedding service (BAAI/bge-m3) does not answer')
+})

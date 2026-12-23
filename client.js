@@ -1053,6 +1053,7 @@ window.__ModuleLoader__.load({
       bannerNotConnectedNoReason: 'Not connected to the memory backend. Diagnostics has the details.',
       bannerReasonEmbedder: 'the embedding service ({model}) does not answer',
       bannerReasonEmbedderNoModel: 'the embedding service does not answer',
+      bannerReasonEmbedderConfig: 'the embedding settings are not valid (see Diagnostics)',
       bannerReasonStore: 'the local memory file could not be opened',
       bannerReasonLlm: 'the extraction model is not available',
       statusUnconfigured: 'Not configured',
@@ -2458,6 +2459,7 @@ window.__ModuleLoader__.load({
       bannerNotConnectedNoReason: '还没连上记忆后端，详情见「诊断」。',
       bannerReasonEmbedder: 'embedding 服务（{model}）没有响应',
       bannerReasonEmbedderNoModel: 'embedding 服务没有响应',
+      bannerReasonEmbedderConfig: 'embedding 设置有误（详见诊断）',
       bannerReasonStore: '本地记忆文件打不开',
       bannerReasonLlm: '抽取模型不可用',
       statusUnconfigured: '未配置',
@@ -9994,6 +9996,8 @@ window.__ModuleLoader__.load({
       const text = (value) => (typeof value === 'string' ? value.trim() : '')
       if (text(data?.error)) return text(data.error)
       if (data?.embedder && data.embedder.ok === false) {
+        // A settings problem (an unsupported provider, say) is not a silent service.
+        if (/^CONFIG_/.test(text(data.embedder.code))) return t('bannerReasonEmbedderConfig')
         const model = text(data.embedder.model)
         return model ? template(t('bannerReasonEmbedder'), { model }) : t('bannerReasonEmbedderNoModel')
       }
