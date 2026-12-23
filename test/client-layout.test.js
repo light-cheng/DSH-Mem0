@@ -958,3 +958,11 @@ test('library navigation: long rows wrap, they are never cut with an ellipsis', 
   assert.doesNotMatch(css[0], /ellipsis|nowrap|overflow:hidden/)
   assert.match(css[0], /overflow-wrap:anywhere/)
 })
+
+test('the summary card says when only the first memories were read', () => {
+  for (const [lang, pattern] of [[client.en, /first 1001 memories/], [client.zh, /前 1001 条记忆/]]) {
+    const text = (profile) => client.profileMetaFor((key) => lang[key] ?? key, { profile }).join(' ')
+    assert.match(text({ items: 3, scanLimit: 1001 }), pattern)
+    assert.doesNotMatch(text({ items: 3 }), /1001|undefined/)
+  }
+})

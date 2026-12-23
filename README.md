@@ -129,7 +129,7 @@ The **Memory maintenance** section separates several budgets that are easy to co
 
 - **Memory summary budget**: upper bound for the `<mem0-user-profile>` block, 1375 tokens by default.
 - **Recall memory budget**: upper bound for the `<mem0-relevant-memories>` block, 2200 tokens by default.
-- **Safety limit** (`storeSafetyLimit`, default 20000 memories): above it hygiene warns in the report and the log. Nothing is ever deleted for size. The warning works on the local backend only: the Platform and server backends list one page of 1000 memories, and the report then says the scan stopped there.
+- **Safety limit** (`storeSafetyLimit`, default 20000 memories): above it hygiene warns in the report and the log. Nothing is ever deleted for size. The local backend and Platform (read 200 memories a page) are scanned up to just above this limit. A self-hosted server returns 1000 memories at most, in no particular order, so the warning does not work there. Whenever a scan did not reach every memory, the hygiene report and the memory summary say how many were read. If a page fails, the whole pass fails and nothing is deleted.
 - **Importance weight in recall** (`importanceWeight`, default 0.2): recall scores are multiplied by 0.8 (importance 1) up to 1.2 (importance 5, or pinned).
 
 Hygiene runs every 7 days by default and can be set to 1–90 days. It runs once at plugin startup if due, then checks hourly. It deletes only among memories this plugin wrote (`metadata.source: "dsh"`, set by auto-capture and `mem0_add`), never pinned ones. Memories written by other apps under the same `userId` are read into the summary and shown to the model for context, but never deleted, merged or rated.
