@@ -29,7 +29,9 @@ const FORMS = {
   quoted: 'password="zqquoted9\nzqquoted9"',
   yaml: 'db:\n  password: |\n    zqyaml9\n    zqyaml9 zqyaml9\n  port: 5432',
   json: '{"db_password": "zqjson9 zqjson9"}',
+  chinese: '数据库密码="zqchinese9\nzqchinese9" 口令=zqkouling9 {"密码": "zqchinese9 zqchinese9"}',
 }
+const COUNT = Object.keys(FORMS).length
 /** A bare key, taken apart so no scanner takes it for a real one: redaction leaves nothing else of it. */
 const BARE_KEY = ['sk', 'zqbare9'.repeat(5)].join('-')
 
@@ -164,7 +166,7 @@ for (const provider of ['openai', 'dsh']) {
     // Straight to the client, as a caller that forgot to redact would.
     const messages = [{ role: 'user', content: `We use\n${FORMS.yaml}\nhere` }, { role: 'assistant', content: `Noted: ${FORMS.quoted}` }]
     const { results, summary } = await run.client.add(messages, { ...run.scope, infer: true })
-    assert.deepEqual([summary.facts, summary.add, summary.none], [7, 4, 3])
+    assert.deepEqual([summary.facts, summary.add, summary.none], [COUNT + 4, COUNT + 1, 3])
     clean(results, 'the answer')
     const expected = [...Object.entries(FORMS).map(([name, form]) => `Learned ${name}: ${redactSecrets(form)}`), 'Likes green tea']
     assert.deepEqual(run.check().map((row) => row.text).sort(), expected.sort())
@@ -183,9 +185,9 @@ test('search and reranker: query and candidates are sent without secrets', async
   const run = await setup(t, { reranker: true })
   for (const form of Object.values(FORMS)) {
     const { results } = await run.client.search(`staging note, where is ${form}`, { user_id: USER }, { topK: 5, threshold: -1 })
-    assert.equal(results.length, 3)
+    assert.equal(results.length, COUNT)
   }
-  assert.equal(run.net.to('/v1/rerank').length, 3)
+  assert.equal(run.net.to('/v1/rerank').length, COUNT)
   for (const request of run.net.to('/v1/rerank')) assert.ok(JSON.parse(request.raw).documents.some((text) => text.startsWith('Old note yaml:')))
   run.check()
 })
@@ -231,9 +233,9 @@ test('recomputing every vector: texts go out redacted; rows, counts and a retrie
   await run.client.reembed({ batchSize: 2, retryBaseMs: 1, retryMaxMs: 2, onProgress: (done, total) => progress.push([done, total]) })
   assert.equal(failed, 503)
   assert.deepEqual(run.rows(), before, 'texts and hashes stay')
-  assert.deepEqual([run.client.lastReembed.computed, run.client.lastReembed.reused, run.client.lastReembed.retries], [5, 0, 1])
-  assert.deepEqual(progress.at(-1), [5, 5])
-  assert.equal(run.net.inputs().length, 5 + 2, 'only the failed batch was sent twice')
+  assert.deepEqual([run.client.lastReembed.computed, run.client.lastReembed.reused, run.client.lastReembed.retries], [COUNT + 2, 0, 1])
+  assert.deepEqual(progress.at(-1), [COUNT + 2, COUNT + 2])
+  assert.equal(run.net.inputs().length, COUNT + 2 + 2, 'only the failed batch was sent twice')
   assert.ok(run.net.inputs().some((text) => text.startsWith('Old note yaml:')))
   run.check()
 })
@@ -257,7 +259,7 @@ test('a Mem0 server gets new text and queries without secrets', async (t) => {
       await client.search(`note ${form}`, { user_id: USER }, { topK: 3 })
       await client.update('m1', { text: `note ${form}` })
     }
-    assert.equal(net.requests.length, 9, mode)
+    assert.equal(net.requests.length, 3 * COUNT, mode)
     for (const request of net.requests) {
       clean(request.raw, `${mode} ${request.url}`)
       assert.match(request.raw, /note .*\[REDACTED\]/)

@@ -1,7 +1,7 @@
 // Secrets by the name of their key: quoted values on one line and over several,
 // JSON inside a string, values without quotes, YAML block scalars; and what
 // must stay as it is around them. The tables are those of DSH-Slate
-// (plugin/test/redact-multiline.test.mjs, d790268), so both plugins redact
+// (plugin/test/redact-multiline.test.mjs, a9582c2), so both plugins redact
 // alike; MEM0_DIFFERS lists where Mem0's own rules give another text.
 // Every secret here is made up.
 import test from 'node:test'
@@ -99,6 +99,37 @@ for (const key of ['token', 'user_token', 'auth_token', 'authToken', 'id_token',
   BARE[`${key}=`] = [`a ${key}=aaa b`, `a ${key}=[REDACTED] b`]
 }
 
+// `密码` / `口令` at the end of a name, after any prefix.
+const CHINESE = {
+  'equals sign': ['密码=x', '密码=[REDACTED]'],
+  'equals sign, spaces': ['密码 = x', '密码 = [REDACTED]'],
+  'other word': ['口令=x 口令 = x', '口令=[REDACTED] 口令 = [REDACTED]'],
+  'other word, quotes': ['口令="x" {"口令": "x"}', '口令="[REDACTED]" {"口令": "[REDACTED]"}'],
+  quotes: ['密码="x" b', '密码="[REDACTED]" b'],
+  'single quotes, spaces': ["密码 = 'a b' c", "密码 = '[REDACTED]' c"],
+  'quoted key': ['{"密码": "x", "用户": "bob"}', '{"密码": "[REDACTED]", "用户": "bob"}'],
+  'quoted key, single': ["{'密码':'x'}", "{'密码':'[REDACTED]'}"],
+  'quoted key, no quotes on the value': ['{"密码": abcd1234}', '{"密码": [REDACTED]}'],
+  prefixed: ['数据库密码=x', '数据库密码=[REDACTED]'],
+  'prefixed, quoted key': ['{"数据库密码": "x"}', '{"数据库密码": "[REDACTED]"}'],
+  'prefixed, Latin': ['db密码=x mysql_密码="x" {"Wi-Fi 密码": "x"}', 'db密码=[REDACTED] mysql_密码="[REDACTED]" {"Wi-Fi 密码": "[REDACTED]"}'],
+  'after other words': ['先登录，密码=x，再试', '先登录，密码=[REDACTED]，再试'],
+  escaped: [raw`{\"密码\": \"x\", \"用户\": \"bob\"}`, raw`{\"密码\": \"[REDACTED]\", \"用户\": \"bob\"}`],
+  'escaped, prefixed': [raw`{\"数据库密码\":\"a\\\"b\"}`, raw`{\"数据库密码\":\"[REDACTED]\"}`],
+  'escaped, one more layer': [raw`{\\\"密码\\\": \\\"x\\\"}`, raw`{\\\"密码\\\": \\\"[REDACTED]\\\"}`],
+  lines: ['密码="aaa\nbbb" b', '密码="[REDACTED]" b'],
+  'lines, quoted key': ['{"数据库密码": "aaa\nbbb"}', '{"数据库密码": "[REDACTED]"}'],
+  'digits, letters, short': ['密码=1 密码 = 123456 密码 = abcdef', '密码=[REDACTED] 密码 = [REDACTED] 密码 = [REDACTED]'],
+  'Chinese and more': ['密码=小明123 密码 = 小明a', '密码=[REDACTED] 密码 = [REDACTED]'],
+  'more than a variable': ['密码=$DB_PWD-9x b', '密码=[REDACTED] b'],
+  // The copied rules, as before.
+  'copied: full-width colon': ['密码：x b', '密码：[REDACTED] b'],
+  'copied: colon and quotes': ['密码: "x" b', '密码: [REDACTED] b'],
+  'copied: 是, 为': ['密码是 x 口令为 x', '密码是 [REDACTED] 口令为 [REDACTED]'],
+  'copied: prefixed': ['数据库密码：x', '数据库密码：[REDACTED]'],
+  'copied: YAML': ['数据库密码：|\n  aaa\n用户: bob', '数据库密码：[REDACTED]\n用户: bob'],
+}
+
 const YAML = {
   literal: ['password: |\n  aaa\n  bbb\nuser: bob', 'password: [REDACTED]\nuser: bob'],
   folded: ['password: >\n  aaa\nuser: bob', 'password: [REDACTED]\nuser: bob'],
@@ -174,6 +205,13 @@ const UNTOUCHED = {
   'words after the keyword': same('passwordless="x" token_count="5" password_hint="x" dbPasswordHint: "x" "db_password_hint": "x"'),
   'words after the keyword, lines': same('token_count="5\n6" db_password_hint="x\ny" "user_token_id": "x\ny"'),
   'a sentence in quotes, not a key': same('ok ? "enter the password" : "cancel"'),
+  'Chinese, prose': same('密码是什么 密码管理器 忘记密码怎么办 "忘记密码"怎么办'),
+  'Chinese, value in Chinese only': same('密码=空 密码 = 无，口令=未设置（默认） 数据库密码 = 见文档'),
+  'Chinese, not the end of the name': same('密码强度="高" 密码长度=12 {"密码强度": "高"} 口令长度 = 12'),
+  'Chinese, not the end of the name, escaped': same(raw`{\"密码强度\": \"高\"}`),
+  'Chinese, variables and calls': same('密码=$DB_PWD 密码=${DB_PWD} 密码 = null，密码=getPwd() 密码=config.db.pwd'),
+  'Chinese, comparisons': same('if (密码 == x) if (密码 === "x") 密码 => x'),
+  'Chinese, nothing after it': same('密码=\nabc 口令 =\n\nabc'),
   'other keys': same('note: |\n  aaa\n  bbb\nuser: bob'),
   'table cells': same('| token: | note |\n| --- | --- |\n| a | b |'),
   'table, last cell, indented rows': same('| x | token: |\n  | --- | --- |\n  | a | b |'),
@@ -211,10 +249,15 @@ test('values without quotes are redacted when they look like one', () => {
   for (const [name, [input, want]] of Object.entries(BARE)) assert.equal(redactSecrets(input), want, name)
 })
 
+test('a Chinese key name counts like an English one', () => {
+  for (const [name, [input, want]] of Object.entries(CHINESE)) assert.equal(redactSecrets(input), want, name)
+})
+
 test('what the copied rules redact stays as it was', () => {
   assert.equal(redactSecrets('password: string;'), 'password: [REDACTED]')
   assert.equal(redactSecrets('accessToken: string;'), 'accessToken: [REDACTED]')
   assert.equal(redactSecrets('access_token: 1200'), 'access_token: [REDACTED]')
+  assert.equal(redactSecrets('密码：至少 8 位'), '密码：[REDACTED] 8 位')
 })
 
 test('YAML block secrets go up to the end of their indentation, and no further', () => {
@@ -244,7 +287,7 @@ test('a quoted value past the limits is left as it was, not half redacted', () =
 })
 
 test('redacting twice changes nothing more', () => {
-  for (const [name, [input]] of Object.entries({ ...QUOTED, ...PREFIXED, ...ESCAPED, ...BARE, ...YAML, ...UNTOUCHED })) {
+  for (const [name, [input]] of Object.entries({ ...QUOTED, ...PREFIXED, ...ESCAPED, ...BARE, ...CHINESE, ...YAML, ...UNTOUCHED })) {
     const once = redactSecrets(input)
     assert.equal(redactSecrets(once), once, name)
   }
@@ -318,6 +361,15 @@ test('looking for named values is linear in names, repeats and one long value', 
     'paths': 'pwd=/'.repeat(n / 5),
     'variables': 'token=$a'.repeat(n / 8),
     'open braces': 'token={a.'.repeat(n / 9),
+    'Chinese keywords': '密码'.repeat(n / 2),
+    'Chinese keywords, quoted': `"${'密码'.repeat(n / 2)}`,
+    'Chinese keywords, a quote before each': '"密码'.repeat(n / 3),
+    '密码= repeated': '密码='.repeat(n / 3),
+    '密码 = repeated': '密码 = '.repeat(n / 5),
+    '密码=x lines': '密码=x\n'.repeat(n / 5),
+    'long Chinese text': '这是一段很长的普通中文文字'.repeat(n / 13),
+    'long Chinese text, quoted': `"${'这是一段很长的普通中文文字'.repeat(n / 13)}`,
+    'one long Chinese value': `密码=${'空'.repeat(n)}`,
     'one long variable': `token=${'$'}{${'a.'.repeat(n / 2)}`,
     'one long value': `token=${'a'.repeat(n)}`,
     'one long value, spaces': `token = ${'a'.repeat(n)}1`,
@@ -343,4 +395,8 @@ test('known over-redaction: a null password', () => {
 
 test('known over-redaction: the first word of the line under "password:"', () => {
   assert.equal(redactSecrets('password:\n  explain how to reset it'), 'password:\n  [REDACTED] how to reset it')
+})
+
+test('known limit: a Chinese name, a colon and a quoted value with spaces lose only the first part', () => {
+  assert.equal(redactSecrets("密码: 'aaa bbb'"), "密码: [REDACTED] bbb'")
 })
