@@ -33,6 +33,10 @@ After installation, open **Plugins** in the DSH sidebar and open **Mem0 Memory**
 
 ![Plugin manager page](assets/screenshots/en/01-plugin-page.png)
 
+**First run.** Until a backend is chosen, the header says **Not configured** instead of showing an error, and one setup card sits above the tabs. **Let DSH install it** (marked *Easiest*) first checks quietly which model services run on this computer: when one is found, the button becomes **Let DSH set it up with <service>** and nothing is installed; when the check itself fails, the button stays and the conversation checks again before it installs anything. **Open setup wizard** and *I have Mem0 Platform / a self-hosted server* sit next to it. While Mem0 is not configured it does not recall, save or run hygiene, and nothing is recorded as a failure; the composer bar shows **Not set up**, with the same choices on hover. Once a backend is set, memory starts without restarting DSH.
+
+![First run: Not configured, and the setup card with Let DSH install it](assets/screenshots/en/28-first-run.png)
+
 ![Automatic detection and connection status](assets/screenshots/en/02-settings-auto.png)
 
 Each backend has its own fields and guidance:

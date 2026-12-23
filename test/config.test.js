@@ -363,7 +363,8 @@ test('upgrade notices: old memories still in Qdrant (config only), and no local 
   // No oss.json at all: auto falls back to the Platform; say why.
   const nothing = resolveConfig({}, { ossConfigPath: path.join(path.dirname(ossPath), 'absent.json') })
   assert.equal(nothing.backendSource, 'auto-default')
-  assert.deepEqual(upgradeNotices(nothing).map((notice) => notice.code), ['noLocalConfig'])
+  // A brand-new install is "not configured yet" (lib/setup-state.js), not an upgrade.
+  assert.deepEqual(upgradeNotices(nothing).map((notice) => notice.code), [])
   // backend oss without an embedder: the same notice.
   const empty = resolveConfig({ backend: 'oss' }, { ossConfigPath: tempOss(t, {}) })
   assert.deepEqual(upgradeNotices(empty, { memoryCount: 0 }).map((notice) => notice.code), ['noLocalConfig'])
