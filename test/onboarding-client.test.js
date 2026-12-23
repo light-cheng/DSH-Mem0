@@ -227,3 +227,26 @@ test('page intents: the composer asks, the page does it once', () => {
   store.ask('nonsense')
   assert.equal(store.take(), null)
 })
+
+test('not configured but with failures from before: the Diagnostics tab lists them, never "no failures recorded"', () => {
+  const failures = [{ at: '2026-12-01T00:00:00.000Z', kind: 'recall', backend: 'oss', message: 'embedder timed out' }]
+  const data = { ...UNCONFIGURED, backend: 'oss', unconfigured: 'no-embedder', failures }
+  const tab = client.DiagnosticsTab({ t, data, status: { phase: 'ready' }, diagnostics: { issue: false, text: 'diagMetaUnconfigured' }, diagnose: {}, onOpenReembed() {}, onDeleteFailure() {}, onClearFailures() {} })
+  const list = find(tab, (node) => node.type === client.FailureList)
+  assert.equal(list.length, 1, 'the earlier failures are listed')
+  assert.deepEqual(plain(list[0].props.failures), failures)
+  assert.ok(!texts(tab).includes('diagUnconfiguredNoFailures'), texts(tab).join('|'))
+  assert.equal(find(tab, (node) => node.type === client.GuideCard).length, 0)
+  assert.equal(find(tab, (node) => node.props?.className === 'mem0-error').length, 0)
+})
+
+test('Memories tab: no embedder yet but memories in the store are listed; only no backend at all shows the setup empty state', () => {
+  assert.equal(client.memoriesTabView({ ...UNCONFIGURED, unconfigured: 'no-backend' }), 'setup')
+  assert.equal(client.memoriesTabView({ ...UNCONFIGURED, backend: 'oss', unconfigured: 'no-embedder' }), 'library')
+  assert.equal(client.memoriesTabView({ ok: true, backend: 'oss' }), 'library')
+  assert.equal(client.memoriesTabView(null), 'library')
+  // The library's empty line: "once set up" only while not configured and nothing is stored.
+  assert.equal(client.libraryEmptyKey({ filtered: false, unconfigured: 'no-embedder' }), 'libraryUnconfigured')
+  assert.equal(client.libraryEmptyKey({ filtered: true, unconfigured: 'no-embedder' }), 'memoryEmpty')
+  assert.equal(client.libraryEmptyKey({ filtered: false, unconfigured: null }), 'libraryEmpty')
+})

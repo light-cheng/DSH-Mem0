@@ -297,6 +297,9 @@ export async function apply(ctx, rawConfig) {
   runtime.unconfigured = createSetupGate({
     config: () => config,
     settings: config.backend === 'oss' && typeof client.settings === 'function' ? () => client.settings() : undefined,
+    // A key the start-up lookup missed (it timed out or failed) is looked up
+    // again in the background, so Platform users do not stay "not configured".
+    lookupKey: resolveApiKey,
     onConfigured: () => {
       void maintenance?.maybeRun('startup')
     },

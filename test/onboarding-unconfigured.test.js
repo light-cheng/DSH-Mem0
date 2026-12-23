@@ -241,3 +241,79 @@ test('upgrade users: oss.json without an embedder and the Qdrant notices are unc
   // A brand-new install: nothing.
   assert.deepEqual(upgradeNotices(resolveConfig({}, { ossConfigPath: path.join(dir, 'absent.json') })), [])
 })
+
+test('a Platform key the start-up lookup missed (credentials timed out once): found later, memory resumes without a restart', async (t) => {
+  const calls = blockNetwork(t)
+  const ctx = fakeContext()
+  t.after(() => ctx.close())
+  let lookups = 0
+  const credentials = {
+    resolve: async () => {
+      lookups += 1
+      // The first lookup (at start-up) times out; the store answers after.
+      return lookups === 1 ? undefined : { value: 'm0-onboarding-test-key', source: 'file' }
+    },
+  }
+  const baseGet = ctx.get
+  ctx.get = (key) => (key === 'credentials' ? credentials : baseGet(key))
+  await apply(ctx, { userId: USER })
+  const runtime = latestRuntime()
+  assert.equal(runtime.config.backendSource, 'auto-default', 'the start-up lookup missed the key')
+  await oneTurn(ctx, 's-first')
+  await tick(40)
+  assert.ok(lookups >= 2, `the key was looked up again (${lookups})`)
+  assert.equal(runtime.unconfigured(), null, 'the key was found: configured')
+  await oneTurn(ctx, 's-second')
+  assert.ok(calls.some((url) => /api\.mem0\.ai/.test(url)), `the Platform was asked: ${calls.join(', ')}`)
+  assert.equal(ctx.restarts, 0, 'no restart was needed')
+})
+
+test('no key anywhere: lookups run one at a time and nothing is recorded as failed', async (t) => {
+  const calls = blockNetwork(t)
+  const ctx = fakeContext()
+  t.after(() => ctx.close())
+  let lookups = 0
+  let inFlight = 0
+  let maxInFlight = 0
+  const credentials = {
+    resolve: async () => {
+      lookups += 1
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await tick(20)
+      inFlight -= 1
+      return undefined
+    },
+  }
+  const baseGet = ctx.get
+  ctx.get = (key) => (key === 'credentials' ? credentials : baseGet(key))
+  await apply(ctx, { userId: USER })
+  const runtime = latestRuntime()
+  for (let i = 0; i < 5; i += 1) assert.equal(runtime.unconfigured(), 'no-backend')
+  await oneTurn(ctx)
+  assert.equal(maxInFlight, 1)
+  assert.ok(lookups >= 1)
+  assert.equal(runtime.unconfigured(), 'no-backend')
+  assert.deepEqual(runtime.failures.list(), [])
+  assert.deepEqual(calls, [])
+})
+
+test('not configured with failures from before: the status route still lists them', async (t) => {
+  blockNetwork(t)
+  const ctx = fakeContext()
+  t.after(() => ctx.close())
+  const { FailureHistory } = await import('../lib/failure-history.js')
+  const old = new FailureHistory({ filePath: path.join(ctx.dir, 'dsh-mem0', 'failures.json'), backend: 'oss' })
+  old.record({ kind: 'recall', message: 'embedder timed out (from an earlier version)' })
+  const storePath = path.join(ctx.dir, 'store', 'memory.sqlite')
+  const ossPath = path.join(process.env.DSH_HOME, 'mem0', 'oss.json')
+  fs.mkdirSync(path.dirname(ossPath), { recursive: true })
+  t.after(() => fs.rmSync(ossPath, { force: true }))
+  fs.writeFileSync(ossPath, JSON.stringify({ dsh_mem0: {} }))
+  await apply(ctx, { backend: 'oss', userId: USER, storePath, hygieneEnabled: false })
+  const runtime = latestRuntime()
+  const body = await readStatus(runtime, { translate: false })
+  assert.equal(body.unconfigured, 'no-embedder')
+  assert.equal(body.failures.length, 1)
+  assert.match(body.failures[0].message, /earlier version/)
+})
