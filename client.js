@@ -7664,10 +7664,18 @@ window.__ModuleLoader__.load({
               // the job's own record would read as a failed save.
               if (key === 'save' && done) setResults((current) => ({ ...current, save: editedSince() ? null : saveJobOutcome(done) }))
               if (done?.state === 'done') void load()
+              if (key === 'save' && saveJobOutcome(done)?.ok) void refreshPageStatus()
             })
           }
         })
       }, [load])
+
+      // The settings were saved: the page reads its status again (Diagnostics names the embedding model).
+      // The plugin reloads itself just after a save; before that the status still has the old settings.
+      const refreshPageStatus = async () => {
+        await delay(800)
+        onAppliedChange?.()
+      }
 
       const post = async (action, extra = {}) => {
         setBusy(action)
@@ -8458,6 +8466,8 @@ window.__ModuleLoader__.load({
           const other = await pollJob(outcome.job.id, 'save')
           record('save', editedSince() ? null : { ok: false, step: 'save', code: 'SAVE_OTHER_DONE', error: other?.state === 'done' ? '' : other?.error?.message ?? '' })
           await load({ background: true })
+          // The other save did change the settings.
+          if (saveJobOutcome(other)?.ok) await refreshPageStatus()
           return
         }
         if (outcome?.ok && outcome.job?.id) {
@@ -8474,7 +8484,7 @@ window.__ModuleLoader__.load({
           // Only the keys that were saved are cleared; one typed meanwhile stays.
           setKeys((current) => ({ embedder: current.embedder === sentKeys.embedder ? '' : current.embedder, llm: current.llm === sentKeys.llm ? '' : current.llm }))
           if (backend !== 'oss') await onEnable?.()
-          await delay(800)
+          await refreshPageStatus()
           const fresh = await load()
           if (fresh) {
             baselineDraftRef.current = emptyWizardDraft(fresh)
