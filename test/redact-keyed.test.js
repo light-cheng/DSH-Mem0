@@ -339,7 +339,6 @@ test('cost grows with the length of the text, not with its square', () => {
 })
 
 test('looking for named values is linear in names, repeats and one long value', () => {
-  // On its own: URL and env patterns, older than this step, are slow on long names.
   assertLinear(redact.redactNamedValues, (n) => ({
     'one word': 'a'.repeat(n),
     'one word, quoted': `"${'a'.repeat(n)}`,
@@ -377,6 +376,50 @@ test('looking for named values is linear in names, repeats and one long value', 
     'one long number': `token=${'1'.repeat(n)}`,
     'one long quoted value': `token="${'a'.repeat(n)}`,
   }))
+})
+
+test('the older rules are linear too: long names, unclosed quotes, key blocks and tokens over and over', () => {
+  assertLinear(redactSecrets, (n) => ({
+    dots: 'a.'.repeat(n / 2),
+    'pluses, unclosed': `password='${'a+'.repeat(n / 2)}`,
+    'dots before one address': `${'a.'.repeat(n / 2)}://u:p@h`,
+    'addresses without a password': 'a://b:c '.repeat(n / 8),
+    'curly, unclosed': `${'password=“a'.repeat(n / 11)}\n`,
+    'curly, unclosed, at the end': 'password=“a'.repeat(n / 11),
+    'curly, escaped': `${'password=“\\”'.repeat(n / 12)}\n`,
+    'curly, single': `${'password=‘a '.repeat(n / 12)}\n`,
+    'key blocks without an end': '-----BEGIN PRIVATE KEY-----'.repeat(n / 27),
+    'first part of a JWT': 'eyJaaaaaaaa-'.repeat(n / 12),
+    'two parts of a JWT': '-eyJaaaaaaaa.eyJaaaaaaaa'.repeat(n / 24),
+  }))
+})
+
+test('1 MB of the slowest inputs takes a moment, not minutes; 4 MB about four times that', () => {
+  for (const unit of ['a.', 'password=“a', '-----BEGIN PRIVATE KEY-----', 'eyJaaaaaaaa-']) {
+    const time = (size) => {
+      const text = `${unit.repeat(size / unit.length)}\n`
+      const start = performance.now()
+      redactSecrets(text)
+      return performance.now() - start
+    }
+    const [one, four] = [time(1e6), time(4e6)]
+    assert.ok(four < 20_000, `${unit}: ${one.toFixed()} ms, then ${four.toFixed()} ms`)
+  }
+})
+
+test('the older rules keep their results where names, quotes and blocks overlap', () => {
+  const cases = {
+    'postgres://u:p@h/db a.b.http://u:p@h': 'postgres://u:[REDACTED]@h/db a.b.http://u:[REDACTED]@h',
+    '1a://u:p@h -a+b://u:p@h': '1a://u:p@h -a+b://u:[REDACTED]@h',
+    "secret='password'='x": "secret='[REDACTED]'='x",
+    'password=“a password=“b” c”': 'password=“[REDACTED]” c”',
+    'password=“a\npassword=“b”': 'password=[REDACTED]\npassword=“[REDACTED]”',
+    "password='O'Neil' b": "password='[REDACTED]' b",
+    '-----BEGIN PRIVATE KEY-----\n-----BEGIN PRIVATE KEY-----\na\n-----END PRIVATE KEY-----\nb -----BEGIN PRIVATE KEY-----': '[REDACTED]\nb -----BEGIN PRIVATE KEY-----',
+    'x-eyJaaaaaaaa-eyJbbbbbbbb.eyJcccccccc.dddddddd e': 'x-[REDACTED] e',
+    'eyJaaaaaaaa.eyJbbbbbbbb.eyJcccccccc.dddddddd': '[REDACTED].dddddddd',
+  }
+  for (const [input, want] of Object.entries(cases)) assert.equal(redactSecrets(input), want, input)
 })
 
 test('curly quotes: a value already redacted between them is left alone', () => {
