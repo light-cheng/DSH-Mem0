@@ -12,7 +12,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { redactSecrets } from '../lib/redact.js'
 import * as redact from '../lib/redact.js'
-import { Mem0NativeClient } from '../lib/native-client.js'
+import { Mem0NativeClient, md5 } from '../lib/native-client.js'
 import { MemoryLifecycle, captureConversation, recallLine, toRecallPreview } from '../lib/memory-lifecycle.js'
 import { buildProfile } from '../lib/memory-maintenance.js'
 import { buildReviewPrompt, groupRecords } from '../lib/memory-review.js'
@@ -223,11 +223,12 @@ for (const provider of ['openai', 'dsh']) {
     const old = new Map()
     for (const name of names) {
       const text = `Old note ${name}:\n${FORMS[name]}\nfor staging`
-      const { results } = await run.client.add([{ role: 'user', content: text }], { ...scope, infer: false })
+      const { results } = await run.client.add([{ role: 'user', content: `placeholder ${name}` }], { ...scope, infer: false })
       old.set(results[0].id, text)
     }
     const db = new DatabaseSync(run.file)
     const [row] = db.prepare('SELECT session_scope, created_at FROM recent_messages').all()
+    for (const [id, text] of old) db.prepare('UPDATE memories SET text = ?, hash = ? WHERE id = ?').run(text, md5(text), id)
     const insert = db.prepare('INSERT INTO recent_messages (session_scope, role, content, created_at) VALUES (?, ?, ?, ?)')
     for (const name of names) insert.run(row.session_scope, 'user', `Recent ${name}:\n${FORMS[name]}\nend`, row.created_at)
     db.close()
