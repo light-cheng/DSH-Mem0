@@ -326,3 +326,12 @@ test('looking for named values is linear in names, repeats and one long value', 
     'one long quoted value': `token="${'a'.repeat(n)}`,
   }))
 })
+
+test('curly quotes: a value already redacted between them is left alone', () => {
+  for (const text of ['password=‘[REDACTED]’', 'password=“[REDACTED]” b', 'token: “[REDACTED]”']) assert.equal(redactSecrets(text), text)
+  for (const text of ['password=“aaa bbb” c', 'user_token=‘aaa’ b']) {
+    const once = redactSecrets(text)
+    assert.doesNotMatch(once, /aaa/)
+    assert.equal(redactSecrets(once), once)
+  }
+})
