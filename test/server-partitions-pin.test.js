@@ -539,7 +539,7 @@ localServerTest('server setAttributes, setScope, partitionCounts and projects pr
       row = await client.get('m1')
       assert.equal(row.pinned, false)
       assert.equal(row.importance, undefined)
-      assert.equal('dsh_importance' in store.get('m1').metadata, false)
+      assert.equal(store.get('m1').metadata.dsh_importance ?? null, null)
 
       // Validation & 404
       await assert.rejects(() => client.setAttributes('m1', { importance: 9 }), /importance must be 1–5/)
@@ -557,7 +557,7 @@ localServerTest('server setAttributes, setScope, partitionCounts and projects pr
       row = await client.get('m1')
       assert.equal(row.scope, 'global')
       assert.equal(row.project_id, undefined)
-      assert.equal('dsh_project_id' in store.get('m1').metadata, false)
+      assert.equal(store.get('m1').metadata.dsh_project_id ?? null, null)
       assert.equal(row.memory, 'Original project fact')
       assert.equal(row.metadata.custom, 'keep-me')
 

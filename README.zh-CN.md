@@ -299,7 +299,7 @@ config:
 
 ![自建 Server 分步引导：4 步 Docker Compose 清单与让 DSH 帮我搭](assets/screenshots/15-server-wizard.png)
 
-自建 `server` 模式现已通过 `metadata` 模拟支持项目分区（`ProjectResolver`、`projectRecallBoost`）、`mem0_pin` 与重要度权重（`importanceWeight`）：写入时在 `metadata` 中记录 `dsh_scope`、`dsh_project_id`、`dsh_session_id`、`dsh_pinned`、`dsh_importance`，读出（`get` / `list` / `search`）时归一化为顶层属性。受限于 Mem0 REST 接口，列表类能力（记忆库、`partitionCounts`、巡检全量扫描）仍受单页 1000 条上限限制，且不包含本地 SQLite 的 `memory_links` 与 FTS5 混合检索。
+自建 `server` 模式现已通过 `metadata` 模拟支持项目分区（`ProjectResolver`、`projectRecallBoost`）、`mem0_pin` 与重要度权重（`importanceWeight`）：写入时在 `metadata` 中记录 `dsh_scope`、`dsh_project_id`、`dsh_session_id`、`dsh_pinned`、`dsh_importance`，读出（`get` / `list` / `search`）时归一化为顶层属性。受限于 Mem0 REST 接口，列表类能力（记忆库、`partitionCounts`、巡检全量扫描）仍受单页 1000 条上限限制，且不包含本地 SQLite 的 `memory_links` 与 FTS5 混合检索。Mem0 2.0.10 及以上，只改元数据（置顶、重要度、范围）时不会再发送记忆正文。更旧的服务端要求带正文；这时如果已存的正文或元数据里有密码，要先升级服务端或改掉那段内容，才能置顶或换范围。
 
 <a id="local-backend"></a>
 #### 本地后端（SQLite，不需要 Python）

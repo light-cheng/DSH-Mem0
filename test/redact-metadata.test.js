@@ -1,6 +1,6 @@
 // Metadata of a memory: secrets by look and by key name are gone before it is
 // stored (local) or sent (Mem0 server, Platform), the plugin's own fields stay
-// exact.
+// exact, and a change of metadata alone does not send the old text again.
 // Made-up secrets, a test user id, a temporary folder, no network.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -128,7 +128,7 @@ test('Mem0 server and Platform: metadata is sent redacted, on add and on update'
   await client.add([{ role: 'user', content: 'Uses pnpm' }], { userId: USER, metadata: SECRET })
   assert.deepEqual(requests[0].body.metadata, { ...REDACTED, dsh_scope: 'global' })
   await client.update('m1', { metadata: SECRET })
-  assert.deepEqual(puts()[0].body.metadata, { source: 'dsh', dsh_scope: 'global', ...REDACTED })
+  assert.deepEqual(puts()[0].body, { metadata: { source: 'dsh', dsh_scope: 'global', ...REDACTED } })
 
   const sent = stubFetch(t, () => reply(200, { results: [] }))
   const platform = new Mem0RestClient({ mode: 'platform', baseUrl: 'http://127.0.0.1:18084', apiKey: 'x', userId: USER, agentId: AGENT })
@@ -203,4 +203,78 @@ test('a circular or very deep object is saved, and quickly', async (t) => {
   const from = performance.now()
   redactMetadata(wide)
   assert.ok(performance.now() - from < 5_000)
+})
+
+test('Mem0 2.0.10 and later: a change of metadata alone sends no text and no old secret', async (t) => {
+  const { client, rows, puts } = server(t, { rows: { m1: row('login: password="zqold9 zqold9"', { db_password: 'zqoldmeta9', topic: 'billing' }) } })
+  await client.update('m1', { metadata: { note: 'x' } })
+  await client.setAttributes('m1', { pinned: true, importance: 4 })
+  await client.setScope('m1', { scope: 'project', projectId: 'p-1' })
+  await client.markSuperseded(['m1'], { refId: 'rule-1', exactRef: true })
+  assert.equal(puts().length, 3, 'a pinned memory is not marked')
+  for (const put of puts()) {
+    assert.equal('text' in put.body, false)
+    clean(put.raw)
+  }
+  assert.equal(rows.m1.memory, 'login: password="zqold9 zqold9"', 'the record is not rewritten')
+  assert.equal(rows.m1.metadata.db_password, 'zqoldmeta9')
+  assert.deepEqual([rows.m1.metadata.topic, rows.m1.metadata.note, rows.m1.metadata.dsh_pinned, rows.m1.metadata.dsh_project_id], ['billing', 'x', true, 'p-1'])
+  // A new text over old metadata with a secret: two requests, neither with the secret.
+  await client.update('m1', { text: 'Uses pnpm', metadata: { note: 'y' } })
+  for (const put of puts()) clean(put.raw)
+  assert.deepEqual([rows.m1.memory, rows.m1.metadata.note, rows.m1.metadata.db_password], ['Uses pnpm', 'y', 'zqoldmeta9'])
+})
+
+for (const [name, options] of Object.entries({
+  'before 2.0.7 (text required, metadata replaced)': { text: true, merges: false },
+  '2.0.7 and 2.0.8 (text required, metadata merged)': { text: true, merges: true },
+  '2.0.10 and later (text optional, metadata merged)': { text: false, merges: true },
+})) {
+  test(`Mem0 ${name}: fields are set, cleared and restored; the rest stays`, async (t) => {
+    const { client, rows, puts } = server(t, { ...options, rows: { m1: row('Uses pnpm', { topic: 'billing' }), m2: { ...row('Small diffs', { slate_rule_id: 'rule-1' }), id: 'm2' } } })
+    await client.setAttributes('m1', { pinned: true, importance: 4 })
+    await client.setScope('m1', { scope: 'session', sessionId: 's-1', projectId: 'p-1' })
+    let read = await client.get('m1')
+    assert.deepEqual([read.memory, read.pinned, read.importance, read.scope, read.session_id, read.project_id, read.metadata.topic], ['Uses pnpm', true, 4, 'session', 's-1', 'p-1', 'billing'])
+    await client.setAttributes('m1', { pinned: false, importance: null })
+    await client.setScope('m1', { scope: 'global' })
+    read = await client.get('m1')
+    assert.deepEqual([read.pinned, read.importance, read.scope, read.session_id, read.project_id, read.metadata.topic], [false, undefined, 'global', undefined, undefined, 'billing'])
+
+    assert.deepEqual((await client.markSuperseded(['m2'], { refId: 'rule-1', exactRef: true, reason: 'old password="zqreason9"' })).updated, ['m2'])
+    assert.equal((await client.get('m2')).superseded, true)
+    assert.deepEqual((await client.markSuperseded(['m2'], { superseded: false })).updated, ['m2'])
+    assert.equal((await client.get('m2')).superseded, undefined)
+    assert.deepEqual((await client.markSuperseded(['m2'], { superseded: false })).updated, [], 'nothing left to restore')
+    assert.ok(rows.m2.metadata.slate_restored_by_ref['rule-1'])
+    assert.deepEqual((await client.listByMetadata('slate_rule_id', 'rule-1', { userId: USER })).results.map((item) => item.id), ['m2'])
+    for (const put of puts()) clean(put.raw)
+    // Only the first try goes without the text when the server wants it.
+    assert.equal(puts().filter((put) => !('text' in put.body)).length, options.text ? 1 : puts().length)
+  })
+}
+
+test('Mem0 before 2.0.10: a memory that holds a secret is refused with a reason, not sent back', async (t) => {
+  for (const old of [row('login: password="zqold9"'), row('Uses pnpm', { db_password: 'zqold9' })]) {
+    const { client, rows, puts } = server(t, { text: true, merges: false, rows: { m1: structuredClone(old) } })
+    await assert.rejects(() => client.setAttributes('m1', { pinned: true }), (error) => error.code === 'METADATA_UPDATE_UNSUPPORTED' && error.status === 422 && /Mem0 2\.0\.10/.test(error.message))
+    await assert.rejects(() => client.update('m1', { metadata: { note: 'x' } }), { code: 'METADATA_UPDATE_UNSUPPORTED' })
+    assert.deepEqual(rows.m1, old, 'nothing changed')
+    for (const put of puts()) clean(put.raw)
+  }
+  // Replacing the text that holds it works.
+  const { client, rows } = server(t, { text: true, merges: false, rows: { m1: row('login: password="zqold9"', { topic: 'x' }) } })
+  await client.update('m1', { text: 'Uses pnpm', metadata: { note: 'x' } })
+  assert.deepEqual([rows.m1.memory, rows.m1.metadata.topic, rows.m1.metadata.note], ['Uses pnpm', 'x', 'x'])
+  await client.setAttributes('m1', { pinned: true })
+  assert.equal(rows.m1.metadata.dsh_pinned, true)
+})
+
+test('other errors of the server are passed on, without a second request', async (t) => {
+  for (const status of [400, 401, 404, 500]) {
+    const requests = stubFetch(t, ({ method }) => (method === 'GET' ? reply(200, row('login: password="zqold9"')) : reply(status, { detail: 'no' })))
+    const client = new Mem0RestClient({ mode: 'server', baseUrl: 'http://127.0.0.1:18083', authType: 'none', userId: USER, agentId: AGENT })
+    await assert.rejects(() => client.setAttributes('m1', { pinned: true }), (error) => error.status === status && error.code !== 'METADATA_UPDATE_UNSUPPORTED')
+    assert.equal(requests.filter((request) => request.method === 'PUT').length, 1)
+  }
 })
