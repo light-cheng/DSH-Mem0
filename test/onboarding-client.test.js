@@ -345,3 +345,21 @@ test('r2-4. wording matches the screen: hygiene says only "not set up"; Diagnost
   assert.ok(texts(none).includes('diagUnconfiguredLead'))
   assert.ok(client.en.diagUnconfiguredLeadFailures && client.zh.diagUnconfiguredLeadFailures)
 })
+
+test('r2-5. a local backend that only lacks an embedder asks for an embedding model; a fresh install keeps its wording', () => {
+  const fresh = { ...UNCONFIGURED, unconfigured: 'no-backend' }
+  const noEmbedder = { ...UNCONFIGURED, backend: 'oss', unconfigured: 'no-embedder' }
+  const probes = [{ phase: 'probing' }, { phase: 'done', services: NOTHING }, { phase: 'failed' }]
+  for (const [tr, title, hint, freshTitle, freshHint] of [
+    [tZh, '还差一步：选一个嵌入模型', '还没选嵌入模型，对话照常可用', '还差一步：选好记忆存在哪', '还没选记忆存在哪，对话照常可用'],
+    [tEn, 'One step left: choose an embedding model', 'choose an embedding model; conversations work as usual', 'One step left: choose where memories are kept', 'choose where memories are kept; conversations work as usual'],
+  ]) {
+    for (const probe of probes) {
+      assert.equal(client.guideCardView(tr, { probe, data: noEmbedder }).title, title)
+      assert.equal(client.guideCardView(tr, { probe, data: fresh }).title, freshTitle)
+      assert.equal(client.guideCardView(tr, { probe, data: noEmbedder }).lead, client.guideCardView(tr, { probe, data: fresh }).lead, 'the card text stays the same')
+    }
+    assert.deepEqual(plain(client.headerStatusView(tr, { phase: 'ready', data: noEmbedder, enabled: true }).parts), [hint])
+    assert.deepEqual(plain(client.headerStatusView(tr, { phase: 'ready', data: fresh, enabled: true }).parts), [freshHint])
+  }
+})

@@ -1058,12 +1058,14 @@ window.__ModuleLoader__.load({
       bannerReasonLlm: 'the extraction model is not available',
       statusUnconfigured: 'Not configured',
       statusUnconfiguredHint: 'choose where memories are kept; conversations work as usual',
+      statusNoEmbedderHint: 'choose an embedding model; conversations work as usual',
       diagMetaUnconfigured: 'Not configured yet',
       diagUnconfiguredLead: 'Mem0 is not set up yet, so there is nothing to diagnose. Use the card above to set it up.',
       diagUnconfiguredLeadFailures: 'Mem0 is not set up yet. Below are failures recorded before.',
       diagUnconfiguredNoFailures: 'No failures recorded. Until Mem0 is set up it does not recall, save or run hygiene, so nothing is recorded as failed.',
       libraryUnconfigured: 'Once Mem0 is set up, the memories it keeps show here.',
       guideTitle: 'One step left: choose where memories are kept',
+      guideTitleNoEmbedder: 'One step left: choose an embedding model',
       guideLead: 'Mem0 is installed but does not know which embedding model to use yet. Until then conversations work as usual; they are just not recalled or saved.',
       guideLeadFound: '{service} is already running on this computer: Mem0 can use it, nothing to install.',
       guideUseService: 'Let DSH set it up with {service}',
@@ -2465,12 +2467,14 @@ window.__ModuleLoader__.load({
       bannerReasonLlm: '抽取模型不可用',
       statusUnconfigured: '未配置',
       statusUnconfiguredHint: '还没选记忆存在哪，对话照常可用',
+      statusNoEmbedderHint: '还没选嵌入模型，对话照常可用',
       diagMetaUnconfigured: '还没配置',
       diagUnconfiguredLead: 'Mem0 还没配置，所以这里没有可诊断的内容。用上方的卡片选一种方式配好。',
       diagUnconfiguredLeadFailures: 'Mem0 还没配置。下面是之前的失败记录。',
       diagUnconfiguredNoFailures: '没有失败记录。未配置时不做召回、保存和巡检，也就不会记成失败。',
       libraryUnconfigured: '配好以后，Mem0 记下的记忆会显示在这里。',
       guideTitle: '还差一步：选好记忆存在哪',
+      guideTitleNoEmbedder: '还差一步：选一个嵌入模型',
       guideLead: 'Mem0 已经装好，但还不知道该用哪个嵌入模型。配好之前，对话照常进行，只是不会召回和保存记忆。',
       guideLeadFound: '这台电脑上已经有 {service} 在运行，Mem0 可以直接用它，不用再装。',
       guideUseService: '让 DSH 用 {service} 帮我配',
@@ -9802,7 +9806,7 @@ window.__ModuleLoader__.load({
      */
     function headerStatusView(t, { phase, data, enabled, memoryCount }) {
       // Not configured yet: grey, no backend or address (auto's Platform fallback is not a choice).
-      if (enabled && data?.unconfigured) return { state: 'unconfigured', label: t('statusUnconfigured'), parts: [t('statusUnconfiguredHint')], where: null }
+      if (enabled && data?.unconfigured) return { state: 'unconfigured', label: t('statusUnconfigured'), parts: [t(data.unconfigured === 'no-embedder' ? 'statusNoEmbedderHint' : 'statusUnconfiguredHint')], where: null }
       const state = !enabled ? 'off' : phase === 'loading' && !data ? 'checking' : phase === 'ready' && data?.ok ? 'ok' : 'error'
       const label = { off: t('statusOff'), checking: t('checking'), ok: t('statusReady'), error: t('statusDegraded') }[state]
       const parts = []
@@ -10467,7 +10471,7 @@ window.__ModuleLoader__.load({
     function guideCardView(t, { probe, data } = {}) {
       const notes = []
       if (data?.unconfigured && (data.upgradeNotices ?? []).some((notice) => notice?.code === 'noLocalConfig')) notes.push(t('upgradeNoLocalConfig'))
-      const view = { title: t('guideTitle'), lead: t('guideLead'), secondary: 'wizard', before: [], notes }
+      const view = { title: t(data?.unconfigured === 'no-embedder' ? 'guideTitleNoEmbedder' : 'guideTitle'), lead: t('guideLead'), secondary: 'wizard', before: [], notes }
       if (!probe || probe.phase === 'idle' || probe.phase === 'probing') {
         return { ...view, primary: { kind: null, label: t('guideProbing'), disabled: true, tag: null } }
       }
