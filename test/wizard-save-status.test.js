@@ -25,14 +25,14 @@ const setupState = (model, extra = {}) => ({
 })
 
 /** A plugin whose status shows a saved model only once it has reloaded. */
-function fakePlugin({ save, job, setup = {} }) {
+function fakePlugin({ save, job, setup = {}, status = () => ({}), other = () => ({ ok: true }) }) {
   const plugin = { model: 'old-embed', reloadAt: null }
   const saved = () => { plugin.reloadAt = browser.now() + RELOAD_MS }
   const live = () => (plugin.reloadAt !== null && browser.now() >= plugin.reloadAt ? 'new-embed' : 'old-embed')
   server.requests.length = 0
   server.handle = async (url, init) => {
     if (isStatus(url)) {
-      return { ok: true, backend: 'oss', embedder: { ok: true, model: live(), dimensions: 1536 }, activity: {}, failures: [], recentMemories: [] }
+      return { ok: true, backend: 'oss', embedder: { ok: true, model: live(), dimensions: 1536 }, activity: {}, failures: [], recentMemories: [], ...status(live()) }
     }
     if (isSetup(url) && url.includes('job=')) {
       const answer = job()
@@ -51,7 +51,7 @@ function fakePlugin({ save, job, setup = {} }) {
       return { ok: true }
     }
     if (isSetup(url)) return setupState(plugin.reloadAt === null ? 'old-embed' : 'new-embed', setup)
-    return { ok: true }
+    return other(url, live())
   }
   return { live }
 }
@@ -94,23 +94,27 @@ async function mountWizard(plugin) {
   return { ...driver(root), refreshed }
 }
 
+/** The whole settings page on the local backend. */
+async function mountPage() {
+  const { page } = loadClient({ form: fakeForm({ backend: 'oss', enabled: true }) })
+  const root = createRoot(() => page())
+  root.flush()
+  await settle(root)
+  const tab = async (id) => {
+    const node = findAll(root.tree(), (item) => item.props.role === 'tab' && item.props.key === id)[0]
+    assert.ok(node, `the ${id} tab`)
+    node.props.onClick()
+    await settle(root)
+  }
+  return { root, ui: driver(root), tab }
+}
+
 const done = { id: 'j1', state: 'done', result: { ok: true, reembedded: 5, written: { path: '/sample/oss.json' } } }
 const failed = { id: 'j1', state: 'failed', error: { step: 'reembed', code: 'CANCELLED', message: '' } }
 
 test('page: after a save the Diagnostics tab names the new embedding model, with the wizard still open', async () => {
   fakePlugin({ save: () => ({ ok: true, written: { path: '/sample/oss.json' } }) })
-  const { page } = loadClient({ form: fakeForm({ backend: 'oss', enabled: true }) })
-  const root = createRoot(() => page())
-  root.flush()
-  await settle(root)
-  const ui = driver(root)
-  const tab = async (id) => {
-    const node = findAll(root.tree(), (item) => item.props.role === 'tab' && item.props.key === id)[0]
-      ?? findAll(root.tree(), (item) => item.props.role === 'tab' && textOf(item).toLowerCase().includes(id))[0]
-    assert.ok(node, `the ${id} tab`)
-    node.props.onClick()
-    await settle(root)
-  }
+  const { root, ui, tab } = await mountPage()
   await tab('diagnostics')
   assert.match(ui.text(), /old-embed/)
   await tab('maintenance')
@@ -123,6 +127,44 @@ test('page: after a save the Diagnostics tab names the new embedding model, with
   await tab('diagnostics')
   assert.match(ui.text(), /new-embed/)
   assert.doesNotMatch(ui.text(), /old-embed/)
+})
+
+test('page: only the embedding model was missing; after the save the page leaves "not configured" by itself', async () => {
+  const PROJECT = 'paaaa000000000000'
+  const isLibrary = (url) => url.includes('gui/memories?') && url.includes('offset=')
+  fakePlugin({
+    save: () => ({ ok: true, written: { path: '/sample/oss.json' } }),
+    setup: { current: { embedder: null, llm: { provider: 'dsh' }, storePath: '' }, recommendations: { cloud: [{ baseUrl: 'https://api.example.test/v1', model: 'preset-embed', dims: 1536 }] } },
+    status: (model) => (model === 'new-embed' ? {} : { ok: false, unconfigured: 'no-embedder', memoryCount: 1, embedder: { ok: false, model: null, dimensions: null, error: null } }),
+    other: (url, model) => {
+      if (isLibrary(url)) return { ok: true, partitioned: true, total: 1, limit: 20, offset: 0, memories: [{ id: 'm1', memory: model === 'new-embed' ? 'ROW-AFTER' : 'ROW-BEFORE' }] }
+      if (url.includes('gui/memories')) return { ok: true, partitioned: true, total: 1, global: 0, sessions: [], projects: [{ id: PROJECT, name: 'sample-project', count: 1, sessions: [] }] }
+      return { ok: true }
+    },
+  })
+  const { root, ui, tab } = await mountPage()
+  const cards = () => findAll(root.tree(), (node) => node.props.className === 'mem0-guide').length
+  const loads = () => server.requests.map((item) => item.url).filter(isLibrary)
+  assert.equal(cards(), 1, 'the setup card')
+  await tab('memories')
+  await ui.click('sample-project')
+  assert.match(loads().at(-1), new RegExp(`partition=project%3A${PROJECT}(&|$)`), 'the project is picked')
+  assert.match(ui.text(), /ROW-BEFORE/)
+  await tab('maintenance')
+  await ui.click('wzOpen')
+  ui.change(ui.input('preset-embed'), 'new-embed')
+  const before = loads().length
+  await ui.save()
+  await settle(root, 400, 8)
+  assert.equal(cards(), 0, 'the setup card is gone')
+  const after = loads().slice(before)
+  assert.equal(after.length, 1, 'the library is loaded again, once')
+  assert.match(after[0], new RegExp(`partition=project%3A${PROJECT}(&|$)`), 'still the picked project')
+  assert.match(after[0], /offset=0&/)
+  await tab('memories')
+  assert.match(ui.text(), /ROW-AFTER/)
+  await tab('diagnostics')
+  assert.match(ui.text(), /new-embed/)
 })
 
 test('a save that recomputes vectors refreshes the status once, after the job is done', async () => {

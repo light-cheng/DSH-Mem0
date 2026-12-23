@@ -10341,14 +10341,14 @@ window.__ModuleLoader__.load({
     /** How long the quiet probe's answer is kept (the card and the composer share it). */
     const LOCAL_PROBE_TTL_MS = 60 * 1000
 
-    /**
-     * The quiet local probe the card and the composer share: one request at
-     * a time, an answer kept for `ttlMs`, a failure not kept. `post` asks the
-     * plugin (`/gui/setup` action `probe`); listeners hear each new state.
-     */
     /** Each visit to a not-configured page asks the probe; its cache (60 s, done only) and de-duplication decide. */
     function probeOnEnter(probe, unconfigured) {
       if (unconfigured) void probe.run()
+    }
+
+    /** The first page of the library under the current search and filters. Pure. */
+    function libraryReloadRequest(libraryRequest) {
+      return libraryRequest({ page: 1 })
     }
 
     /**
@@ -10357,11 +10357,6 @@ window.__ModuleLoader__.load({
      * appears), so an old request error is not left behind. `prev` and
      * `next` are the unconfigured reason or 'configured'; null is unknown.
      */
-    /** The first page of the library under the current search and filters. Pure. */
-    function libraryReloadRequest(libraryRequest) {
-      return libraryRequest({ page: 1 })
-    }
-
     function libraryLoadAction(prev, next) {
       if (!prev || !next || prev === next) return null
       return prev === 'configured' ? null : 'reload'
@@ -10392,6 +10387,11 @@ window.__ModuleLoader__.load({
       return { state: 'error', text: message || t('hygieneFailed') }
     }
 
+    /**
+     * The quiet local probe the card and the composer share: one request at
+     * a time, an answer kept for `ttlMs`, a failure not kept. `post` asks the
+     * plugin (`/gui/setup` action `probe`); listeners hear each new state.
+     */
     function createLocalProbe({ post, now = () => Date.now(), ttlMs = LOCAL_PROBE_TTL_MS } = {}) {
       let state = { phase: 'idle' }
       let at = 0
