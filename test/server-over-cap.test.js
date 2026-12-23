@@ -179,3 +179,83 @@ test('a small server too: the project partition is listed, so a decision is not 
   assert.deepEqual(await server.sync.recordDecision(decision('dec-2', 'billing uses  idempotency keys')), { ok: true, event: 'DEDUP', id: 'captured' })
   assert.equal(server.count('POST', '/search'), 0)
 })
+
+// ---- a pin made while the mark is written ----
+
+const isMark = (body) => typeof body.metadata?.dsh_superseded_at === 'string'
+const quiet = () => {
+  const lines = { debug: [], warn: [] }
+  return { lines, debug: (line) => lines.debug.push(String(line)), warn: (line) => lines.warn.push(String(line)), info() {}, error() {} }
+}
+
+test('a memory pinned between the read and the write of the mark: the mark is taken back, the pin stays', async (t) => {
+  for (const before of [{}, { dsh_pinned: false }]) {
+    const restored = { 'dec-1': { at: '2026-01-01T00:00:00Z', textHash: 'old' } }
+    const rows = [inProject('dec', TEXT, { slate_decision_id: 'dec-1', slate_restored_by_ref: restored, ...before })]
+    const server = fakeServer(t, rows, {
+      // The user's pin lands just before the mark does.
+      onPut: (row, body) => {
+        if (isMark(body)) row.metadata = { ...row.metadata, dsh_pinned: true }
+      },
+    })
+    const result = await server.client.markSuperseded(['dec'], { refId: 'dec-1', reason: TEXT, at: '2026-12-24T08:00:00Z', textHash: 'new', exactRef: true })
+    assert.deepEqual(result, { updated: [], skipped: ['dec'] })
+    const now = await server.client.get('dec')
+    assert.equal(now.pinned, true)
+    assert.equal(now.superseded, undefined)
+    assert.equal(rows[0].metadata.slate_superseded_ref ?? null, null)
+    assert.equal(rows[0].metadata.slate_superseded_reason ?? null, null)
+    assert.deepEqual(rows[0].metadata.slate_restored_by_ref, restored, 'as before the mark')
+    assert.equal(rows[0].memory, TEXT)
+    assert.equal(server.count('PUT', '/memories'), 2)
+  }
+})
+
+test('taking the mark back fails: one warning, one attempt, no text in the log', async (t) => {
+  const rows = [inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, rows, {
+    onPut: (row, body) => {
+      if (!isMark(body)) return { status: 503, body: { detail: TEXT } }
+      row.metadata = { ...row.metadata, dsh_pinned: true }
+    },
+  })
+  const logger = quiet()
+  server.client.logger = logger
+  const result = await server.client.markSuperseded(['dec'], { refId: 'dec-1', exactRef: true })
+  assert.deepEqual(result.updated, ['dec'], 'the mark is still there')
+  assert.equal(server.count('PUT', '/memories'), 2)
+  assert.equal(logger.lines.warn.length, 1)
+  assert.match(logger.lines.warn[0], /HTTP 503/)
+  assert.ok(!logger.lines.warn[0].includes(TEXT))
+})
+
+test('the read after the mark fails: the mark stays and nothing is retried', async (t) => {
+  const rows = [inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, rows)
+  const get = server.client.get.bind(server.client)
+  let reads = 0
+  server.client.get = async (...args) => {
+    reads += 1
+    if (reads > 1) throw Object.assign(new Error(TEXT), { status: 500, code: 'BACKEND_ERROR' })
+    return get(...args)
+  }
+  const logger = quiet()
+  server.client.logger = logger
+  assert.deepEqual((await server.client.markSuperseded(['dec'], { refId: 'dec-1', exactRef: true })).updated, ['dec'])
+  assert.equal(reads, 2)
+  assert.equal(server.count('PUT', '/memories'), 1)
+  assert.ok(logger.lines.debug.some((line) => line.includes('HTTP 500') && !line.includes(TEXT)))
+})
+
+test('a mark by someone else on a memory pinned meanwhile is not taken back', async (t) => {
+  const rows = [inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, rows, {
+    onPut: (row, body) => {
+      row.metadata = { ...row.metadata, ...body.metadata, dsh_pinned: true, dsh_superseded_at: '2026-12-24T09:00:00Z', slate_superseded_ref: 'dec-9' }
+      return { status: 200, body: {} }
+    },
+  })
+  await server.client.markSuperseded(['dec'], { refId: 'dec-1', at: '2026-12-24T08:00:00Z', exactRef: true })
+  assert.equal(server.count('PUT', '/memories'), 1)
+  assert.equal(rows[0].metadata.slate_superseded_ref, 'dec-9')
+})
