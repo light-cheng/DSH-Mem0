@@ -12,6 +12,7 @@ import { resolveNativeSettings } from '../lib/oss-config.js'
 import { classifyFailure, attributeFailure, FailureHistory } from '../lib/failure-history.js'
 import { retryMaxTokens } from '../lib/memory-lifecycle.js'
 import { MEM0_REFERENCE_VERSION } from '../lib/mem0-prompts.js'
+import { hold } from './fixtures/hold.mjs'
 
 const USER = 'dsh-mem0-native-test-user'
 const AGENT = 'dsh-test'
@@ -79,15 +80,6 @@ function setup(t, { llm, dims, embedModel = 'test-embed', provider = 'openai', a
 }
 
 const facts = (...texts) => JSON.stringify({ memory: texts.map((text) => ({ id: '0', text, attributed_to: 'user' })) })
-
-/** Until a stub was reached. After a fixed wait alone a slow machine is not there yet, and an add never released keeps dispose() waiting for good. */
-async function until(ready) {
-  const deadline = Date.now() + 30_000
-  while (!ready()) {
-    assert.ok(Date.now() < deadline, 'the stub was never reached')
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-}
 
 test('sessionScope and md5 follow the reference mem0', () => {
   assert.equal(sessionScope({ user_id: 'u', agent_id: 'a', run_id: 'r' }), 'agent_id=a&run_id=r&user_id=u')
@@ -377,21 +369,22 @@ test('a missing LLM: infer:true is a config error, infer:false still works', asy
 })
 
 test('dispose waits for an add in flight', async (t) => {
-  let release
+  const model = hold(t)
   const { client } = setup(t, {
-    llm: () => new Promise((resolve) => {
-      release = () => resolve({ content: facts('User likes tea') })
-    }),
+    llm: async () => {
+      await model.wait()
+      return { content: facts('User likes tea') }
+    },
   })
   const pending = client.add([{ role: 'user', content: 'I like tea' }])
-  await until(() => release)
+  await model.reached()
   let disposed = false
   const disposing = client.dispose().then(() => {
     disposed = true
   })
   await new Promise((resolve) => setTimeout(resolve, 20))
   assert.equal(disposed, false)
-  release()
+  model.release()
   assert.equal((await pending).summary.add, 1)
   await disposing
   assert.equal(disposed, true)
@@ -402,18 +395,18 @@ test('dispose waits for an add in flight', async (t) => {
 // ---- PR #26 review ------------------------------------------------------
 
 test('dispose while a search waits on the embedder: no connection is opened again afterwards', async (t) => {
-  let release
+  const embedder = hold(t)
   let gate = false
-  const ctx = setup(t, { embedGate: () => (gate ? new Promise((resolve) => { release = resolve }) : undefined) })
+  const ctx = setup(t, { embedGate: () => (gate ? embedder.wait() : undefined) })
   await ctx.client.add([{ role: 'user', content: 'tea' }], { infer: false })
   const store = ctx.client.store
   assert.ok(store.db)
   gate = true
   const searching = ctx.client.search('tea', { user_id: USER }).catch((value) => value)
-  await until(() => release)
+  await embedder.reached()
   await ctx.client.dispose()
   assert.equal(store.db, undefined, 'closed when dispose() returned')
-  release()
+  embedder.release()
   const error = await searching
   assert.equal(error.code, 'DISPOSED')
   assert.equal(store.db, undefined, 'the late search did not reopen the file')
@@ -423,23 +416,25 @@ test('dispose while a search waits on the embedder: no connection is opened agai
 })
 
 test('an add waiting behind another add of the same scope gets its full time budget', async (t) => {
-  let releaseLlm
+  const BUDGET = 2_000
+  const model = hold(t)
   const ctx = setup(t, {
-    llm: () => new Promise((resolve) => {
-      releaseLlm = () => resolve({ content: facts('User likes tea') })
-    }),
+    llm: async () => {
+      await model.wait()
+      return { content: facts('User likes tea') }
+    },
     // Every embedding takes 60 ms.
     embedGate: () => new Promise((resolve) => setTimeout(resolve, 60)),
   })
-  const first = ctx.client.add([{ role: 'user', content: 'I like tea' }], { timeoutMs: 5_000 })
-  const second = ctx.client.add([{ role: 'user', content: 'coffee notes' }], { infer: false, timeoutMs: 300 })
+  const first = ctx.client.add([{ role: 'user', content: 'I like tea' }], { timeoutMs: 30_000 })
+  const second = ctx.client.add([{ role: 'user', content: 'coffee notes' }], { infer: false, timeoutMs: BUDGET })
   // The first add holds the queue for longer than the second's budget.
-  await new Promise((resolve) => setTimeout(resolve, 400))
-  await until(() => releaseLlm)
-  releaseLlm()
+  await model.reached()
+  await new Promise((resolve) => setTimeout(resolve, BUDGET + 100))
+  model.release()
   assert.equal((await first).summary.add, 1)
   const result = await second
-  assert.equal(result.results.length, 1, 'the 300 ms count from when the second add started, not from when it was queued')
+  assert.equal(result.results.length, 1, 'the budget counts from when the second add started, not from when it was queued')
 })
 
 test('startInBackground followed by dispose logs nothing and opens nothing', async (t) => {

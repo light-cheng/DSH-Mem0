@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { hold, until } from './fixtures/hold.mjs'
 import {
   DSH_DEFAULT_WORKSPACE_DIRECTORY,
   ProjectResolver,
@@ -199,7 +200,7 @@ test('ProjectResolver: origin, no origin, not a repository, cached per directory
   assert.equal(await sessions.resolve(null), null)
 })
 
-test('ProjectResolver: git timeouts are retried, worktrees share a project, aliases, the home folder, aborts', async () => {
+test('ProjectResolver: git timeouts are retried, worktrees share a project, aliases, the home folder, aborts', async (t) => {
   let now = 1_000
   let slow = true
   const timeoutGit = async (cwd, args) => {
@@ -256,14 +257,14 @@ test('ProjectResolver: git timeouts are retried, worktrees share a project, alia
   assert.equal((await home.resolveCwd('/home/me/notes')).kind, 'cwd')
 
   // A cancelled turn stops waiting; the lookup itself goes on.
-  let release
-  const blocked = new ProjectResolver({ git: () => new Promise((resolve) => { release = resolve }), platform: 'linux' })
+  const lookup = hold(t)
+  const blocked = new ProjectResolver({ git: async () => { await lookup.wait(); return { stdout: '', error: 'failed' } }, platform: 'linux' })
   const controller = new AbortController()
   const waiting = blocked.resolveCwd('/slow', { signal: controller.signal })
   controller.abort()
   assert.equal(await waiting, null)
-  while (!release) await new Promise((resolve) => setImmediate(resolve))
-  release({ stdout: '', error: 'failed' })
+  await lookup.reached()
+  lookup.release()
 })
 
 test('gitQuery: drops inherited repository variables, tells timeouts from failures', async () => {
@@ -511,17 +512,18 @@ test('capture stores a turn in its project; no working directory → global; fol
   }
   const alpha = fakeSession()
   turn(alpha)
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  await until(() => adds.length >= 1)
   assert.equal(adds[0].scope, 'project')
   assert.match(adds[0].projectId, /^p[0-9a-f]{16}$/)
   const nowhere = { id: 'session-2', header: {}, deriveMessages: () => [] }
   turn(nowhere)
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  await until(() => adds.length >= 2)
   assert.equal(adds[1].scope, 'global', 'no working directory: global')
   assert.equal(adds[1].projectId, undefined)
   // A dsh-strata fold carries only the session id.
   lifecycle.onStrataFold({ sessionId: 'session-1', foldId: 'f1', tier: 1, topic: 'setup', summary: 'The repository uses pnpm workspaces and vitest for unit tests across all packages, decided after a long discussion.' })
   lifecycle.onStrataFold({ sessionId: 'session-9', foldId: 'f2', tier: 1, topic: 'x', summary: 'An unknown session summary that is long enough to be captured by the heuristic filter as durable.' })
+  await until(() => adds.length >= 3)
   await new Promise((resolve) => setTimeout(resolve, 30))
   assert.equal(adds[2].scope, 'project')
   assert.equal(adds[2].projectId, adds[0].projectId)
@@ -545,7 +547,7 @@ test('capture stores a turn in its project; no working directory → global; fol
   for (const id of ['session-1', 'session-gone']) reloaded.onSessionEvent({ id, header: {}, deriveMessages: () => [] }, { type: 'turn/start', data: {} })
   const summary = 'The repository uses pnpm workspaces and vitest for unit tests across all packages, decided after a long discussion.'
   reloaded.onStrataFold({ sessionId: 'session-1', foldId: 'r1', tier: 1, topic: 'setup', summary })
-  await new Promise((resolve) => setTimeout(resolve, 30))
+  await until(() => folds.length >= 1)
   assert.equal(folds.length, 1)
   assert.equal(folds[0].scope, 'project', 'the project of the session the registry gave')
   assert.equal(folds[0].projectId, adds[0].projectId)

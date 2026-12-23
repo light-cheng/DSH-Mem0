@@ -11,6 +11,8 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # Takes 2.5 minutes at most (Windows). A test file that hangs is stopped after 5 (test/fixtures/file-limit.mjs).
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import vm from 'node:vm'
+import { hold } from './fixtures/hold.mjs'
 import {
   APPLY_SETUP_TOOL,
   SETUP_APPLIED_FILE,
@@ -680,7 +681,7 @@ test('client.js: applied-setup banner text (zh + en), dismiss action, draft refr
 
 // ---- 11. Edge cases: 404 /v1 hint, timeout, profile shadowing, manual save clears banner, index.js registration ----
 
-test('mem0_apply_setup: 404 suggests /v1, timeout leaves disk untouched, shadowed profile fields refused, concurrent call rejected', async () => {
+test('mem0_apply_setup: 404 suggests /v1, timeout leaves disk untouched, shadowed profile fields refused, concurrent call rejected', async (t) => {
   const dir = tempDir()
   const { ctx } = makeCredentialsCtx()
   const { runtime, ossConfigPath } = makeRuntime(dir, {
@@ -717,12 +718,12 @@ test('mem0_apply_setup: 404 suggests /v1, timeout leaves disk untouched, shadowe
   assert.match(shadowed, /embedderModel/)
 
   // Concurrent call with same token while first is in-flight -> rejected
-  let releaseFirst
+  const firstFetch = hold(t)
   let blockedOnce = false
   const blockingFetch = async (...args) => {
     if (!blockedOnce) {
       blockedOnce = true
-      await new Promise((resolve) => { releaseFirst = resolve })
+      await firstFetch.wait()
     }
     return makeMockFetch()(...args)
   }
@@ -730,13 +731,13 @@ test('mem0_apply_setup: 404 suggests /v1, timeout leaves disk untouched, shadowe
     { kind: 'embedder', provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', setupToken: token },
     { ctx, getRuntime: () => runtime, tokens, fetchImpl: blockingFetch, restart() {} },
   )
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await firstFetch.reached()
   const secondCall = await executeApplySetup(
     { kind: 'embedder', provider: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'bge-m3', setupToken: token },
     { ctx, getRuntime: () => runtime, tokens, fetchImpl: makeMockFetch(), restart() {} },
   )
   assert.match(secondCall, /正在执行中/)
-  releaseFirst()
+  firstFetch.release()
   const firstResult = await firstCall
   assert.match(firstResult, /已保存 Mem0 配置并通过自测/)
 })

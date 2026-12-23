@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { hold } from './fixtures/hold.mjs'
 import { localServerTest } from './fixtures/local-listen.js'
 import {
   MemoryMaintenance,
@@ -362,18 +363,17 @@ test('P1-3: a version-1 state file keeps only a same-user manual summary and no 
 
 // ---------------------------------------------------------------- P1-4
 
-test('P1-4: dispose before the list returns stops the pass: no delete, no state write', async () => {
+test('P1-4: dispose before the list returns stops the pass: no delete, no state write', async (t) => {
   const { dir, file, state } = tempState('dsh-mem0-p1-4-')
   try {
-    let release
+    const listing = hold(t)
     const removed = []
     let listSignal
     const client = {
-      list(_filters, options) {
+      async list(_filters, options) {
         listSignal = options?.signal
-        return new Promise((resolve) => {
-          release = () => resolve({ results: duplicateRows(30, 20) })
-        })
+        await listing.wait()
+        return { results: duplicateRows(30, 20) }
       },
       async remove(id) {
         removed.push(id)
@@ -381,11 +381,11 @@ test('P1-4: dispose before the list returns stops the pass: no delete, no state 
     }
     const maintenance = maintenanceFor(client, state)
     const running = maintenance.run('manual')
-    await settle()
+    await listing.reached()
     assert.ok(listSignal, 'the list request carries an abort signal')
     const stopped = maintenance.dispose()
     assert.equal(listSignal.aborted, true)
-    release()
+    listing.release()
     await assert.rejects(running, { code: 'ABORTED' })
     await stopped
     assert.deepEqual(removed, [])
@@ -397,11 +397,11 @@ test('P1-4: dispose before the list returns stops the pass: no delete, no state 
   }
 })
 
-test('P1-4: dispose mid-way stops before the next delete, and a reloaded instance waits for it', async () => {
+test('P1-4: dispose mid-way stops before the next delete, and a reloaded instance waits for it', async (t) => {
   const { dir, file } = tempState('dsh-mem0-p1-4b-')
   try {
     const removed = []
-    let gate
+    const removing = hold(t)
     let first
     const order = []
     const client = {
@@ -413,16 +413,14 @@ test('P1-4: dispose mid-way stops before the next delete, and a reloaded instanc
         removed.push(id)
         if (removed.length === 1) {
           first = options?.signal
-          return new Promise((resolve) => {
-            gate = resolve
-          })
+          return removing.wait()
         }
         return Promise.resolve()
       },
     }
     const old = maintenanceFor(client, new MaintenanceState(file))
     const oldRun = old.run('manual')
-    await settle()
+    await removing.reached()
     assert.equal(removed.length, 1)
     old.dispose()
     assert.equal(first.aborted, true)
@@ -432,7 +430,7 @@ test('P1-4: dispose mid-way stops before the next delete, and a reloaded instanc
     await settle()
     // The old pass listed twice: its scan, and the re-check right before it acts.
     assert.deepEqual(order, ['list', 'list'])
-    gate()
+    removing.release()
     await assert.rejects(oldRun, { code: 'ABORTED' })
     await freshRun
     assert.deepEqual(order, ['list', 'list', 'list'])
@@ -575,32 +573,30 @@ test('P1-6: the settings-page delete and an update both invalidate the generated
   }
 })
 
-test('P1-6: a pass that listed before a delete does not re-inject the deleted memory', async () => {
+test('P1-6: a pass that listed before a delete does not re-inject the deleted memory', async (t) => {
   const { dir, state } = tempState('dsh-mem0-p1-6c-')
   try {
     const store = memoryStore([memory('a', 'Likes tea'), memory('x', 'Secret hobby')])
-    let release
+    const listings = [hold(t), hold(t)]
+    let lists = 0
     const slow = {
       ...store,
       async list(filters) {
         const snapshot = await store.list(filters)
-        await new Promise((resolve) => {
-          release = resolve
-        })
+        await listings[lists++]?.wait()
         return snapshot
       },
     }
     const maintenance = maintenanceFor(slow, state, { hygieneEnabled: false })
     const pass = maintenance.run('manual')
-    await settle()
+    await listings[0].reached()
     store.rows.delete('x')
     maintenance.invalidateMemories(['x'])
-    release()
+    listings[0].release()
     await pass
     assert.equal(maintenance.profileBlock(), '')
-    await settle()
-    release?.()
-    await settle()
+    await listings[1].reached()
+    listings[1].release()
     await maintenance.running
     assert.match(maintenance.profileBlock(), /Likes tea/)
     assert.doesNotMatch(maintenance.profileBlock(), /Secret hobby/)

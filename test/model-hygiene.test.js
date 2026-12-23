@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { hold } from './fixtures/hold.mjs'
 import { MemoryMaintenance, recallWeight, rankMemories, stripReportText } from '../lib/memory-maintenance.js'
 import { MaintenanceState } from '../lib/maintenance-state.js'
 import {
@@ -896,14 +897,14 @@ test('degraded mid-pass: calls answered before keep their actions; the rest wait
 })
 
 test('a manual run while another pass runs is busy, never that pass\'s result', async (t) => {
-  let release
-  const llm = fakeLlm(() => ({ actions: [] }), { gate: () => new Promise((resolve) => { release = resolve }) })
+  const model = hold(t)
+  const llm = fakeLlm(() => ({ actions: [] }), { gate: () => model.wait() })
   const { maintenance } = maintenanceWith(t, memoryStore([memory('a', 'Likes tea')]), llm)
   const running = maintenance.run('schedule')
-  await new Promise((resolve) => setTimeout(resolve, 5))
+  await model.reached()
   assert.equal(maintenance.status().running, true)
   await assert.rejects(maintenance.run('manual', { dryRun: true }), { code: 'busy' })
-  release()
+  model.release()
   await running
 })
 

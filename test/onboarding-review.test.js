@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { hold } from './fixtures/hold.mjs'
 import { apply } from '../index.js'
 import { resolveConfig } from '../lib/config.js'
 import { diagnosticLines, upgradeNotices } from '../lib/diagnostics.js'
@@ -146,13 +147,12 @@ test('10. manual hygiene while not configured: a plain "not set up yet" answer, 
 /** A lifecycle over a stubbed REST backend whose pause the test switches. */
 function lifecycleSetup(t, { captureStrataFolds = false, holdFirstAdd = false } = {}) {
   const adds = []
-  let release
-  const held = holdFirstAdd ? new Promise((resolve) => { release = resolve }) : null
+  const held = holdFirstAdd ? hold(t) : null
   const original = globalThis.fetch
   globalThis.fetch = async (url, init = {}) => {
     if (init.method === 'POST' && /\/memories\/?$/.test(new URL(String(url)).pathname)) {
       adds.push(JSON.parse(String(init.body ?? '{}')))
-      if (held && adds.length === 1) await held
+      if (held && adds.length === 1) await held.wait()
     }
     return new Response(JSON.stringify({ results: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
   }
@@ -173,7 +173,7 @@ function lifecycleSetup(t, { captureStrataFolds = false, holdFirstAdd = false } 
     lifecycle.dispose()
     globalThis.fetch = original
   })
-  return { lifecycle, adds, state, failures, activity, release: () => release?.() }
+  return { lifecycle, adds, state, failures, activity, held }
 }
 
 const text = (value) => [{ type: 'text', text: value }]
@@ -208,10 +208,11 @@ test('12a. a queued capture is dropped, not failed, when memory stops being conf
     ctx.lifecycle.onSessionEvent(session, reply('Thanks, I will keep that in mind for later conversations.'))
     ctx.lifecycle.onSessionEvent(session, end)
   }
+  await ctx.held.reached()
   await tick(30)
   assert.equal(ctx.adds.length, 1, 'the first write is in flight, the second waits')
   ctx.state.paused = true
-  ctx.release()
+  ctx.held.release()
   await tick(60)
   assert.equal(ctx.adds.length, 1, 'the waiting capture was not written')
   assert.deepEqual(ctx.failures, [])
