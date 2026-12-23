@@ -335,3 +335,12 @@ test('curly quotes: a value already redacted between them is left alone', () => 
     assert.equal(redactSecrets(once), once)
   }
 })
+
+// Known: the older patterns take these for values too. Recorded here so a change shows; not a wish.
+test('known over-redaction: a null password', () => {
+  assert.equal(redactSecrets('password: null'), 'password: [REDACTED]')
+})
+
+test('known over-redaction: the first word of the line under "password:"', () => {
+  assert.equal(redactSecrets('password:\n  explain how to reset it'), 'password:\n  [REDACTED] how to reset it')
+})
