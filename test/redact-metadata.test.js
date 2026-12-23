@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { Mem0RestClient } from '../lib/rest-client.js'
 import { createMem0Tools } from '../lib/tools.js'
+import { createMem0Sync } from '../lib/slate-sync.js'
 
 const { redactMetadata } = await import('../lib/redact-metadata.js').catch(() => ({ redactMetadata: (value) => value }))
 const USER = 'dsh-mem0-redact-metadata-user'
@@ -279,6 +280,44 @@ for (const [name, options] of Object.entries({
   })
 }
 
+const GENERATIONS = {
+  'before 2.0.7': { text: true, merges: false },
+  '2.0.7 to 2.0.9': { text: true, merges: true },
+  '2.0.10 and later': { text: false, merges: true },
+}
+const UPDATES = { 'metadata alone': { metadata: { note: 'x' } }, 'text alone': { text: 'Uses pnpm 10' }, both: { text: 'Uses pnpm 10', metadata: { note: 'x' } } }
+for (const [generation, options] of Object.entries(GENERATIONS)) {
+  for (const secret of ['none', 'in the metadata', 'in the text', 'in both']) {
+    for (const [name, update] of Object.entries(UPDATES)) {
+      test(`Mem0 ${generation}, old secret ${secret}, update of ${name}: the partition stays and no old secret is sent`, async (t) => {
+        const metadata = { topic: 'billing', dsh_scope: 'project', dsh_project_id: 'p0123456789abcdef', ...(secret === 'in the metadata' || secret === 'in both' ? { db_password: 'zqoldmeta9' } : {}) }
+        const old = row(secret === 'in the text' || secret === 'in both' ? 'login: password="zqold9 zqold9"' : 'Uses pnpm', metadata)
+        const { client, rows, puts } = server(t, { ...options, rows: { m1: structuredClone(old) } })
+        // The text is needed there, so what goes along with it must be free of secrets.
+        const refused = options.text && (secret === 'in the metadata' || secret === 'in both' || (secret === 'in the text' && !update.text))
+        if (refused) {
+          await assert.rejects(() => client.update('m1', update), { code: 'METADATA_UPDATE_UNSUPPORTED', holdsSecret: true, status: 422 })
+          assert.deepEqual(rows.m1, old, 'nothing changed')
+          assert.equal(puts().some((put) => 'text' in put.body), false, 'no text was sent')
+        } else {
+          await client.update('m1', update)
+          assert.equal(rows.m1.memory, update.text ?? old.memory)
+          assert.deepEqual(rows.m1.metadata, { ...old.metadata, ...update.metadata })
+        }
+        for (const put of puts()) clean(put.raw)
+        const read = await client.get('m1')
+        assert.deepEqual([read.scope, read.project_id], ['project', 'p0123456789abcdef'])
+      })
+    }
+  }
+}
+
+test('a memory that is not there: a new text answers NOT_FOUND', async (t) => {
+  const { client, puts } = server(t)
+  await assert.rejects(() => client.update('gone', { text: 'x' }), (error) => error.status === 404)
+  assert.equal(puts().length, 0)
+})
+
 test('Mem0 before 2.0.10: a memory that holds a secret is refused with a reason, not sent back', async (t) => {
   for (const old of [row('login: password="zqold9"'), row('Uses pnpm', { db_password: 'zqold9' })]) {
     const { client, rows, puts } = server(t, { text: true, merges: false, rows: { m1: structuredClone(old) } })
@@ -302,4 +341,14 @@ test('other errors of the server are passed on, without a second request', async
     await assert.rejects(() => client.setAttributes('m1', { pinned: true }), (error) => error.status === status && error.code !== 'METADATA_UPDATE_UNSUPPORTED')
     assert.equal(requests.filter((request) => request.method === 'PUT').length, 1)
   }
+})
+
+test('Mem0 before 2.0.10: a Slate decision whose text is there under metadata with a secret is saved on its own', async (t) => {
+  const old = { ...row('Use pnpm workspaces', { dsh_scope: 'project', dsh_project_id: 'p-1', db_password: 'zqold9' }) }
+  const { client, rows, requests } = server(t, { text: true, merges: false, rows: { m1: structuredClone(old) } })
+  const sync = createMem0Sync({ client, config: { backend: 'server', userId: USER, agentId: AGENT }, logger: { info() {}, warn() {}, debug() {} } })
+  const answer = await sync.recordDecision({ decisionId: 'dec-1', text: 'Use pnpm workspaces', projectId: 'p-1', confirmedByUser: true, at: '2026-12-23T00:00:00.000Z' })
+  assert.equal(answer.event, 'ADD', JSON.stringify(answer))
+  assert.deepEqual(rows.m1, old)
+  for (const request of requests) clean(request.raw)
 })

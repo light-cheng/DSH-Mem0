@@ -265,6 +265,9 @@ test('memory page helpers: sessions are labelled by time, refused moves by a loc
   assert.equal(makeGlobalReason(t, { reason: 'not-project', message: 'a memory can only be moved to global' }), '只有项目记忆可以改为全局')
   assert.equal(makeGlobalReason(t, { reason: 'not-own' }), '只能移动本插件写入的记忆')
   assert.equal(makeGlobalReason(t, { message: 'HTTP 500' }), 'HTTP 500')
+  // An older Mem0 server that would need a stored secret sent back.
+  assert.match(makeGlobalReason(t, { reason: 'old-server-secret', message: 'This Mem0 server …' }), /密码.*2\.0\.10/)
+  assert.match(makeGlobalReason((key) => en[key] ?? key, { reason: 'old-server-secret' }), /secret.*2\.0\.10/)
   // One name for the library: 记忆库 (the old 记忆页 title is gone).
   assert.equal(zh.memoryBrowserTitle, '记忆库')
   assert.equal(zh.memoryTreeTitle, undefined)

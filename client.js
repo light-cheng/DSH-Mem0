@@ -992,6 +992,7 @@ window.__ModuleLoader__.load({
       drawerSupersededReason: 'Reason',
       memoryImportance: 'Importance {level}',
       memoryPinError: 'Could not change the pin',
+      memoryOldServerSecret: 'the memory holds a secret, and this Mem0 server would need it sent back; update the server to Mem0 2.0.10 or later',
       memoryMakeGlobal: 'Make global',
       memoryMakeGlobalError: 'Could not move the memory',
       memoryMakeGlobalNotProject: 'only a project memory can be made global',
@@ -2401,6 +2402,7 @@ window.__ModuleLoader__.load({
       drawerSupersededReason: '原因',
       memoryImportance: '重要度 {level}',
       memoryPinError: '置顶操作失败',
+      memoryOldServerSecret: '这条记忆里有密码，而当前的 Mem0 服务端要求把它原样发回才能修改；请把服务端升级到 Mem0 2.0.10 或更高版本',
       memoryMakeGlobal: '改为全局',
       memoryMakeGlobalError: '移动记忆失败',
       memoryMakeGlobalNotProject: '只有项目记忆可以改为全局',
@@ -3896,11 +3898,16 @@ window.__ModuleLoader__.load({
       return sessionLabel(t, { id, title: title || node?.title, newest: node?.newest })
     }
 
+    // The localized reason a change of a memory failed, else the server's own words.
+    function changeReason(t, error) {
+      return error?.reason === 'old-server-secret' ? t('memoryOldServerSecret') : String(error?.message ?? '')
+    }
+
     // The localized reason a move to global was refused.
     function makeGlobalReason(t, error) {
       const keys = { 'not-project': 'memoryMakeGlobalNotProject', 'not-own': 'memoryMakeGlobalNotOwn', 'not-found': 'memoryMakeGlobalNotFound', 'other-user': 'memoryMakeGlobalOtherUser' }
       const key = keys[error?.reason]
-      return key ? t(key) : String(error?.message ?? '')
+      return key ? t(key) : changeReason(t, error)
     }
 
     function treeEntries(t, tree) {
@@ -13204,7 +13211,7 @@ window.__ModuleLoader__.load({
           void refreshStatus({ translate: false })
           return outcome
         } catch (error) {
-          setLibraryNotice({ error: true, text: `${t('memoryRestoreNormalError')}: ${error.message}` })
+          setLibraryNotice({ error: true, text: `${t('memoryRestoreNormalError')}: ${changeReason(t, error)}` })
           return null
         } finally {
           setMemoryBusy(id, null)
@@ -13608,7 +13615,7 @@ window.__ModuleLoader__.load({
           await reloadLibrary()
           void openDrawer(id)
         } catch (error) {
-          setLibraryNotice({ error: true, text: `${t('memoryPinError')}: ${error.message}` })
+          setLibraryNotice({ error: true, text: `${t('memoryPinError')}: ${changeReason(t, error)}` })
         }
       }
 
@@ -13664,7 +13671,7 @@ window.__ModuleLoader__.load({
           await Promise.all([reloadLibrary(), loadTree()])
           void openDrawer(id)
         } catch (error) {
-          setLibraryNotice({ error: true, text: `${t('memoryMakeProjectError')}: ${error.message}` })
+          setLibraryNotice({ error: true, text: `${t('memoryMakeProjectError')}: ${changeReason(t, error)}` })
         }
       }
 
