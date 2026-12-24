@@ -412,6 +412,7 @@ test('library card per backend: Platform hides order and filter, says "by releva
   const semantic = card('platform', { ok: true, memories: memories.slice(0, 3), total: 3, offset: 0, mode: 'semantic' })
   assert.match(textOf(semantic), /librarySemantic/)
   const server = card('server', { ok: true, memories, total: 1000, offset: 980, mode: 'cached', incomplete: true, listed: 1000 })
+  assert.doesNotMatch(textOf(server), /libraryHint/, 'not "every memory, newest first" next to a list that may leave some out')
   assert.match(textOf(server), /libraryServerCap/)
   assert.equal(selects(server).length, 1, 'order only; no partition filter')
   assert.deepEqual(buttons(server).map((node) => node.props.disabled), [false, true])
@@ -979,6 +980,11 @@ test('a server that may hold more than it listed: every count reads "at least"',
     assert.ok(client.headerStatusView(t, { phase: 'ready', data: { ok: true, backend: 'server' }, enabled: true, memoryCount: 20, countIncomplete: true }).parts.some((part) => part.startsWith('20+ ')))
     assert.match(client.serverProbeResultView(t, { ok: true, authType: 'none', memoryCount: 20, countCapped: true }).text, lang === 'zh' ? /至少有 20 条记忆/ : /at least 20 memories/)
   }
+  // One memory reads as one, whatever the text.
+  const one = (key, values) => client.en[key].replace(/\{(\w+)\|([^|{}]*)\|[^|{}]*\}/g, '$2').replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '')
+  assert.equal(one('hygieneScanLimited', { limit: 1 }), 'Only the 1 memory the backend listed was checked; there may be others.')
+  assert.equal(one('profileScanLimited', { limit: 1 }), 'Built from the 1 memory the backend listed; there may be others.')
+  assert.equal(one('libraryServerCap', { count: 1 }), 'The backend listed 1 memory. There may be more, and this may not be the newest.')
   assert.equal(client.libraryEmptyKey({ filtered: true, incomplete: true }), 'memoryEmptyListed')
   assert.equal(client.libraryEmptyKey({ filtered: true }), 'memoryEmpty')
 })

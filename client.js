@@ -11474,7 +11474,7 @@ window.__ModuleLoader__.load({
       )
       return h(
         Card,
-        { id: 'mem0-library', title: t('memoryBrowserTitle'), meta: notes.join(' '), hint: tree?.partitioned ? t('libraryHintPartitioned') : t('libraryHint') },
+        { id: 'mem0-library', title: t('memoryBrowserTitle'), meta: notes.join(' '), hint: data?.incomplete ? null : tree?.partitioned ? t('libraryHintPartitioned') : t('libraryHint') },
         tree?.partitioned
           ? h('div', { className: 'mem0-explorer' }, h(LibraryNav, { t, tree, filter, project, sessions, onPick: actions.pickNav }), list)
           : h('div', { className: 'mem0-explorer mem0-explorer-flat' }, list),
