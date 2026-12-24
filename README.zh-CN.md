@@ -406,7 +406,7 @@ config:
 
 ![配置向导第 4 步：新旧 embedding 模型、自测通过、保存并迁移](assets/screenshots/23-embedder-confirm.png)
 
-**抽取失败。** 回复被截断（`finish_reason=length`）时，这次保存会用加倍的输出上限（最多 65536）重试一次。回复不是 JSON 或为空时重试一次；模型拒答不重试。抽取失败会把 `finish_reason`、输出上限和 token 数记进失败历史和「记忆活动」卡片（只有数字，不含文本）。抽取失败不计入熔断：LLM 已经回答了，暂停记忆也没用。
+**抽取失败。** 回复被截断（`finish_reason=length`）时，这次保存会用加倍的输出上限（最多 65536）、低推理强度重试一次（模型不接受推理强度参数时保持原设置）。仍被截断时，本地后端会把这一轮对话拆成两半各抽取一次，总时间不超过同一个写入超时；其中一半失败时，另一半照常保存，并记一条失败。回复不是 JSON 或为空时重试一次；模型拒答不重试。抽取失败会把 `finish_reason`、输出上限和 token 数记进失败历史和「记忆活动」卡片（只有数字，不含文本）。抽取失败不计入熔断：LLM 已经回答了，暂停记忆也没用。
 
 **错误。** SQLite 错误归到向量库，并带一个短代码：`busy`（另一个进程占用文件太久；下次读写时重试）、`readonly`、`corrupt`、`disk_full`、`cantopen`、`ioerr`，或 `schema_newer`（由更新版本的 DSH-Mem0 写入）。配置错误（没配 embedding、embedding 不匹配、schema 更新）在设置或 `oss.json` 改动之前不会重试。
 
