@@ -346,3 +346,22 @@ test('a closed store is not reopened by a later call; open() reopens it explicit
   store.open()
   assert.equal(store.get('a').memory, 'tea')
 })
+
+test('the first write after another connection compacted the file goes through', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-vacuumed-'))
+  const filePath = path.join(dir, 'memory.sqlite')
+  const writers = Array.from({ length: 3 }, () => new SqliteStore({ filePath }).open())
+  t.after(() => {
+    for (const store of writers) store.close()
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  const record = (id) => ({ id, text: `note ${id}`, hash: 'h', vector: [1, 0], payload: { user_id: 'vacuum-test-user' }, embedModel: 'm' })
+  writers[0].insert([record('a'), record('b')])
+  for (const store of writers) store.getRaw('a')
+  const other = new SqliteStore({ filePath }).open()
+  other.db.exec('VACUUM')
+  other.close()
+  assert.equal(writers[0].delete('a'), true)
+  writers[1].insert([record('c')])
+  assert.equal(writers[2].update('b', { text: 'changed' }), true)
+})
