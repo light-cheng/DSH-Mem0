@@ -87,7 +87,7 @@ export function seed(dir) {
 /** Memories with a password each, deleted by an earlier version: without `secure_delete`, in the middle of others that stay. */
 export function deleteAsBefore(dir, count = 400) {
   const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
-  store.db.exec('PRAGMA secure_delete = OFF')
+  store.db.exec("PRAGMA secure_delete = OFF; INSERT INTO memories_fts(memories_fts, rank) VALUES ('secure-delete', 0)")
   const passwords = Array.from({ length: count }, (_, index) => `Dl${index}x${(index * 7919) % 100_003}Qw`)
   passwords.forEach((password, index) => {
     putRaw(store, { id: `d${index}`, text: `password="${password}" of long ago ${'word '.repeat((index * 13) % 60)}` })
@@ -104,8 +104,11 @@ export function openHere(options, Library = SecretsLibrary) {
   return { library, call: async (method, args) => library[method](args ?? {}), close: async () => library.close() }
 }
 
-/** The plugin's parts around the library of `dir`. `embedder.mode`: up, down, or after:<n> requests down. */
-export function openWorld(dir, { embedder = { mode: 'up', model: 'test-embed' }, backend = 'oss', dataDir = dataOf(dir), ...options } = {}) {
+/**
+ * The plugin's parts around the library of `dir`. `embedder.mode`: up, down, or after:<n> requests down.
+ * `llm(n)`: the answer to extraction request n, `{ content, finish_reason }` or a promise of one.
+ */
+export function openWorld(dir, { llm, embedder = { mode: 'up', model: 'test-embed' }, backend = 'oss', dataDir = dataOf(dir), ...options } = {}) {
   const logs = []
   const logger = Object.fromEntries(['info', 'warn', 'debug', 'error'].map((level) => [level, (...args) => logs.push(args.join(' '))]))
   const settings = () => ({
@@ -115,10 +118,16 @@ export function openWorld(dir, { embedder = { mode: 'up', model: 'test-embed' },
     problems: [],
   })
   const requests = []
+  let asked = 0
   const config = { backend, userId: USER, agentId: 'dsh' }
   const client = new Mem0NativeClient({
     config, loadSettings: settings, logger, warmUpOnStart: false,
     fetchImpl: async (url, init) => {
+      if (llm && String(url).endsWith('/chat/completions')) {
+        asked += 1
+        const { content, finish_reason = 'stop' } = await llm(asked)
+        return new Response(JSON.stringify({ choices: [{ message: { content }, finish_reason }] }), { status: 200 })
+      }
       if (!String(url).endsWith('/embeddings')) throw new Error(`unexpected url ${url}`)
       const { input } = JSON.parse(init.body)
       requests.push(input)

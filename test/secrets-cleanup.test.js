@@ -867,3 +867,141 @@ test("another user's summary with the same password is no leftover either", asyn
   assert.deepEqual([service.status().state, service.status().verified?.elsewhere], ['done', 1])
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).scopes.theirs.profile.text, `password="${FAKE.text}"`)
 })
+
+/** A library on this thread that stops after `method` until `gate` is through. */
+async function stopping(method, gate) {
+  const { openHere } = await import('./fixtures/secrets-world.mjs')
+  return (options) => {
+    const opened = openHere(options)
+    return { ...opened, call: async (name, args) => {
+      const result = await opened.call(name, args)
+      if (name === method) await gate()
+      return result
+    } }
+  }
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+test('the timer that empties the write-ahead log goes off during a cleanup: it waits, the cleanup goes on', async (t) => {
+  const seen = []
+  const made = world(t, { openLibrary: await stopping('rewrite', async () => {
+    const at = made.client.store.walScrubAt
+    await pause(1300)
+    seen.push([made.client.store.walScrubPending, made.client.store.walScrubAt === at])
+  }) })
+  const { dir, client, service } = made
+  for (const id of ['x1', 'x2']) putRaw(client.store ?? (await client.get('m3'), client.store), { id, text: `note ${id}` })
+  const scan = await service.scan()
+  // The first delete empties the log at once, the second sets the timer.
+  await client.remove('x1')
+  await client.remove('x2')
+  assert.ok(client.store.walScrubTimer)
+  service.start({ scanId: scan.scanId, ids: scan.items.map((item) => item.id), confirm: true })
+  await service.settled()
+  assert.deepEqual([service.status().state, service.status().error], ['done', null])
+  assert.deepEqual(seen, [[true, true]], 'due, and put off')
+  for (let tries = 0; client.store.walScrubPending && tries < 40; tries += 1) await pause(100)
+  assert.equal(client.store.walScrubPending, false, 'made up for afterwards')
+  assert.deepEqual(filesWith(dir, MINE), [])
+})
+
+const fact = (text) => ({ content: JSON.stringify({ memory: [{ id: '0', text, attributed_to: 'user' }] }) })
+const TURN = [{ role: 'user', content: 'I write release notes in two languages.' }, { role: 'assistant', content: 'The build runs on Tuesday mornings.' }]
+
+/** A cleanup begun while the second half of a turn is being asked for; `last` answers it. */
+async function halfway(t, last, { signal } = {}) {
+  let answer
+  let open
+  const second = new Promise((resolve) => {
+    answer = resolve
+  })
+  const gate = new Promise((resolve) => {
+    open = resolve
+  })
+  let asked = 0
+  let reached
+  const rewritten = new Promise((resolve) => {
+    reached = resolve
+  })
+  const made = world(t, {
+    llm: (n) => {
+      asked = n
+      return n === 1 ? { content: '{"memory": [{"te', finish_reason: 'length' } : n === 2 ? fact('Release notes are written in two languages') : second
+    },
+    openLibrary: await stopping('rewrite', () => {
+      reached()
+      return gate
+    }),
+  })
+  const { client, service, dir } = made
+  const scan = await service.scan()
+  const added = client.add(TURN, { userId: USER, retryTruncated: true, llmMaxTokens: 4000, signal }).then((value) => ({ value }), (error) => ({ error }))
+  for (let tries = 0; asked < 3 && tries < 500; tries += 1) await pause(5)
+  assert.equal(asked, 3)
+  service.start({ scanId: scan.scanId, ids: scan.items.map((item) => item.id), confirm: true })
+  await rewritten
+  const look = () => sql(dir, (db) => ({
+    facts: db.prepare("SELECT text FROM memories WHERE text LIKE 'Release notes%' OR text LIKE 'The build%' ORDER BY text").all().map((row) => row.text),
+    turns: db.prepare('SELECT content FROM recent_messages').all().filter((row) => TURN.some(({ content }) => content === row.content)).length,
+  }))
+  let ended = false
+  void added.then(() => {
+    ended = true
+  })
+  answer(last)
+  await pause(200)
+  assert.equal(ended, false, 'waits for the cleanup')
+  assert.deepEqual(look(), { facts: [], turns: 0 })
+  return { ...made, look, async finish() {
+    open()
+    await service.settled()
+    assert.deepEqual([service.status().state, service.status().error], ['done', null])
+    const result = await added
+    assert.deepEqual(filesWith(dir, MINE), [])
+    return result
+  } }
+}
+
+test('a cleanup begins while a turn is asked for in two halves: both halves are stored after it, once', async (t) => {
+  const { look, finish } = await halfway(t, fact('The build runs at 08:00, 08:08 and 08:80'))
+  const { value } = await finish()
+  assert.equal(value.summary.add, 2)
+  assert.deepEqual(look(), { facts: ['Release notes are written in two languages', 'The build runs at 08:00, 08:08 and 08:80'], turns: 2 })
+})
+
+test('the same with a second half that fails: the first is stored after the cleanup, once', async (t) => {
+  const { look, finish } = await halfway(t, { content: '{"memory": [{"te', finish_reason: 'length' })
+  const { value } = await finish()
+  assert.equal(value.partialFailure.extractReason, 'truncated')
+  assert.deepEqual(look().facts, ['Release notes are written in two languages'])
+})
+
+test('the same given up while it waits: nothing is stored behind the back of who gave up', async (t) => {
+  const stop = new AbortController()
+  const { look, finish } = await halfway(t, fact('The build runs at 08:00, 08:08 and 08:80'), { signal: stop.signal })
+  stop.abort()
+  const { error } = await finish()
+  assert.ok(error)
+  assert.deepEqual(look(), { facts: [], turns: 0 })
+})
+
+for (const [name, run] of [['cleanup', (service) => clean(service)], ['tidying up', (service) => tidy(service)]]) {
+  test(`after a ${name} the index still wipes what is deleted`, async (t) => {
+    const { dir, client, service } = world(t)
+    await client.get('m3')
+    // The index keeps pieces of three letters; these stand nowhere else.
+    putRaw(client.store, { id: 'gone', text: 'the value is Zq7Quartz991 and 龘靐齉' })
+    const option = () => Number(client.store.db.prepare("SELECT v FROM memories_fts_config WHERE k = 'secure-delete'").get()?.v)
+    assert.equal(option(), 1)
+    await run(service)
+    assert.equal(service.status().state, 'done')
+    assert.equal(option(), 1)
+    const library = path.join(dir, 'lib')
+    const left = () => filesWith(library, ['Zq7Quartz991', '靐齉'], { backups: true }).filter((file) => !file.includes('.cleanup-'))
+    assert.ok(left().length > 0)
+    await client.remove('gone')
+    assert.deepEqual(left(), [])
+    assert.equal(sql(dir, (db) => db.prepare("SELECT COUNT(*) AS n FROM memories_fts WHERE memories_fts MATCH '\"Quartz\"'").get().n), 0)
+  })
+}

@@ -5,6 +5,7 @@
  *   start <point>   the same for what a start of the plugin takes up
  *   read            holds a read transaction open until it is told to end
  *   write           adds and edits memories until it is told to end
+ *   scrub           empties the write-ahead log over and over, as every connection does after a delete
  * It says what it does on stdout, one word per line.
  */
 import process from 'node:process'
@@ -60,6 +61,24 @@ if (['clean', 'tidy', 'start'].includes(mode)) {
     say('ready')
     await told
     store.db.exec('COMMIT')
+  } else if (mode === 'scrub') {
+    let going = true
+    void told.then(() => {
+      going = false
+    })
+    store.db.exec('PRAGMA busy_timeout = 0')
+    let count = 0
+    say('ready')
+    while (going) {
+      try {
+        store.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+        count += 1
+      } catch {
+        // busy
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    say(`scrubbed ${count}`)
   } else if (mode === 'write') {
     let going = true
     void told.then(() => {

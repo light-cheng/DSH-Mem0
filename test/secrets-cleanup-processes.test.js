@@ -228,3 +228,18 @@ test('tidying up while another process reads: not finished, then finished', asyn
   await service.settled()
   assert.equal(service.status().state, 'done')
 })
+
+test('another process empties the write-ahead log all the time: the cleanup goes through', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const passwords = deleteAsBefore(dir)
+  const scrubber = child(t, 'scrub', dir)
+  await scrubber.says('ready')
+  const { service } = world(t, dir, { busyTimeoutMs: 5000 })
+  await clean(service)
+  assert.deepEqual([service.status().state, service.status().error], ['done', null])
+  const { said, status } = await scrubber.end()
+  assert.equal(status, 0)
+  assert.ok(Number(/scrubbed (\d+)/.exec(said)[1]) > 10, said)
+  assert.deepEqual(filesWith(dir, [...MINE, ...passwords]), [])
+})
