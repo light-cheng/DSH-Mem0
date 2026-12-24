@@ -153,6 +153,72 @@ test('over 1000 memories: a superseded decision and a superseded rule beyond the
   assert.deepEqual(search.body.filters, { user_id: USER, slate_decision_id: 'dec-1' })
 })
 
+// A vector index takes the nearest rows first and filters them after, so a search by a rare id may miss
+// what a search of the whole project finds (pgvector 0.5.1, 120,500 memories: 3 of 200).
+const missesIds = ({ body = {}, fails } = {}) => (request) => {
+  if (request.filters.slate_decision_id || request.filters.slate_rule_id) return { status: 200, body: { results: [], ...body } }
+  return fails?.(request) ? { status: 502, body: { detail: 'upstream' } } : undefined
+}
+const markedIds = (rows) => rows.filter((row) => row.metadata.dsh_superseded_at).map((row) => row.id)
+
+test('a search by id misses the decision: the project is searched by its text, and only the same id is marked', async (t) => {
+  const rows = [
+    ...fillers(1000),
+    inProject('twin', TEXT, { slate_decision_id: 'dec-2' }),
+    inProject('plain', TEXT),
+    { ...inProject('elsewhere', TEXT, { slate_decision_id: 'dec-1' }), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'dec-1' } },
+    inProject('dec', TEXT, { slate_decision_id: 'dec-1' }),
+  ]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  await supersede(t, server)
+  assert.deepEqual(markedIds(rows), ['dec'])
+  const wide = server.log.filter((entry) => entry.path === '/search' && entry.body.filters.dsh_scope)
+  assert.ok(wide.every((entry) => entry.body.query === TEXT && entry.body.filters.user_id === USER))
+})
+
+test('a search by id misses the decision: the aliases of the project are searched too', async (t) => {
+  const rows = [...fillers(1000), { ...inProject('dec', TEXT), metadata: { dsh_scope: 'project', dsh_project_id: 'p-old-name', slate_decision_id: 'dec-1' } }]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  server.client.setProject(PROJECT, { name: 'over cap', aliases: ['p-old-name'] })
+  await supersede(t, server)
+  assert.deepEqual(markedIds(rows), ['dec'])
+})
+
+test('a search by id misses a global rule, or a decision moved to global memory: global memory is searched', async (t) => {
+  const rows = [
+    ...fillers(1000),
+    { id: 'twin', memory: 'Keep PR diffs small', user_id: USER, metadata: { dsh_scope: 'global', slate_rule_id: 'rule-2', slate_projects: [PROJECT] } },
+    { id: 'rule', memory: 'Keep PR diffs small', user_id: USER, metadata: { dsh_scope: 'global', slate_rule_id: 'rule-1', slate_projects: [PROJECT] } },
+    { id: 'moved', memory: TEXT, user_id: USER, metadata: { dsh_scope: 'global', slate_decision_id: 'dec-1', slate_project_id: PROJECT } },
+  ]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  await supersede(t, server, { kind: 'rule', decisionId: 'rule-1', oldSummary: 'Keep PR diffs small' })
+  assert.deepEqual(markedIds(rows), ['rule'])
+  await supersede(t, server)
+  assert.deepEqual(markedIds(rows), ['rule', 'moved'])
+})
+
+test('the last search fails: an error, not "not there"; what another scope found is still marked', async (t) => {
+  const lost = [...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, lost, { search: missesIds({ fails: (request) => request.filters.dsh_scope === 'project' }) })
+  const logger = quiet()
+  await supersede(t, server, {}, logger)
+  assert.deepEqual(markedIds(lost), [])
+  assert.ok(logger.lines.debug.some((line) => /decision-superseded failed open.*HTTP 502/.test(line)), logger.lines.debug.join('\n'))
+
+  const rows = [...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  await supersede(t, fakeServer(t, rows, { search: missesIds({ fails: (request) => request.filters.dsh_scope === 'global' }) }))
+  assert.deepEqual(markedIds(rows), ['dec'])
+})
+
+test('what the list or the search by id finds costs no further search', async (t) => {
+  for (const rows of [[inProject('dec', TEXT, { slate_decision_id: 'dec-1' })], [...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })], [inProject('dec', TEXT, { slate_decision_id: 'dec-1', dsh_pinned: true })]]) {
+    const server = fakeServer(t, rows)
+    await supersede(t, server)
+    assert.ok(server.log.every((entry) => !entry.body?.filters?.dsh_scope))
+  }
+})
+
 test('over 1000 memories: the lookup keeps what the list found when the search fails, and says so', async (t) => {
   const rows = [inProject('listed', TEXT, { slate_decision_id: 'dec-1' }), ...fillers(1000)]
   const server = fakeServer(t, rows, { search: () => ({ status: 500, body: { detail: 'secret text' } }) })
