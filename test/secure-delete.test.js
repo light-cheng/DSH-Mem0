@@ -16,9 +16,30 @@ const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite')
 const USER = 'mem0-test-user'
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** What a test must close before its folders go: Windows does not delete open files. */
+const cleanups = new WeakMap()
+
+function cleanupOf(t) {
+  let cleanup = cleanups.get(t)
+  if (!cleanup) {
+    cleanup = { closers: [], dirs: [] }
+    cleanups.set(t, cleanup)
+    t.after(async () => {
+      try {
+        for (const close of cleanup.closers.reverse()) await close()
+      } finally {
+        for (const dir of cleanup.dirs) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+      }
+    })
+  }
+  return cleanup
+}
+
+const closeAtEnd = (t, close) => cleanupOf(t).closers.push(close)
+
 function tempFile(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-secure-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }))
+  cleanupOf(t).dirs.push(dir)
   return path.join(dir, 'memory.sqlite')
 }
 
@@ -43,7 +64,7 @@ async function until(check, ms = 10_000) {
 test('a deleted memory is gone from the file, -wal and the lexical index', (t) => {
   const file = tempFile(t)
   const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  closeAtEnd(t, () => store.close())
   // The index stores 3-character terms; these two characters occur nowhere else.
   store.insert([...filler(200), record('gone', 'the value is Zq7Quartz991 and 龘靐齉'), ...filler(100, 'g')])
   assert.deepEqual(found(file, ['Zq7Quartz991', '靐齉']), ['Zq7Quartz991', '靐齉'])
@@ -56,7 +77,7 @@ test('a deleted memory is gone from the file, -wal and the lexical index', (t) =
 test('the old text of a rewritten memory is gone', (t) => {
   const file = tempFile(t)
   const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  closeAtEnd(t, () => store.close())
   store.insert([...filler(100), record('a', 'old wording Zq7Before112 麤龗厵')])
   assert.equal(store.update('a', { text: 'new wording', hash: 'n' }), true)
   assert.deepEqual(found(file, ['Zq7Before112', '龗厵']), [])
@@ -66,7 +87,7 @@ test('the old text of a rewritten memory is gone', (t) => {
 test('a batch of deletes, then a clear, leaves none of the texts', async (t) => {
   const file = tempFile(t)
   const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  closeAtEnd(t, () => store.close())
   const secrets = Array.from({ length: 300 }, (_, i) => `Zq7Batch${i}End`)
   store.insert(secrets.map((secret, i) => record(`s${i}`, `${secret} ${'word '.repeat(i % 60)}`)))
   for (let i = 0; i < 300; i += 2) store.delete(`s${i}`)
@@ -82,7 +103,7 @@ test('a batch of deletes, then a clear, leaves none of the texts', async (t) => 
 test('recent messages pushed out of the window are gone', async (t) => {
   const file = tempFile(t)
   const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  closeAtEnd(t, () => store.close())
   store.saveMessages('scope', [{ role: 'user', content: 'Zq7FirstMessage' }], 2)
   store.saveMessages('scope', [{ role: 'user', content: 'two' }, { role: 'user', content: 'three' }], 2)
   assert.ok(await until(() => found(file, ['Zq7FirstMessage']).length === 0))
@@ -91,7 +112,7 @@ test('recent messages pushed out of the window are gone', async (t) => {
 test('another process is reading: the delete succeeds at once and -wal is cleared later', async (t) => {
   const file = tempFile(t)
   const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  closeAtEnd(t, () => store.close())
   store.insert([...filler(50), record('gone', 'Zq7WhileReading')])
   const reader = spawn(process.execPath, ['-e', `
     const { DatabaseSync } = require('node:sqlite')
@@ -100,7 +121,11 @@ test('another process is reading: the delete succeeds at once and -wal is cleare
     console.log('reading')
     process.stdin.once('data', () => { db.exec('COMMIT'); console.log('done') })
     process.stdin.once('end', () => { db.close(); process.exit(0) })`, file], { stdio: ['pipe', 'pipe', 'inherit'] })
-  t.after(() => reader.kill())
+  const exited = once(reader, 'exit')
+  closeAtEnd(t, async () => {
+    reader.kill()
+    await exited
+  })
   await once(reader.stdout, 'data')
   const started = performance.now()
   assert.equal(store.delete('gone'), true)
@@ -113,7 +138,6 @@ test('another process is reading: the delete succeeds at once and -wal is cleare
   reader.stdin.write('x')
   await once(reader.stdout, 'data')
   assert.ok(await until(() => found(file, ['Zq7WhileReading']).length === 0), 'cleared once the reader is done')
-  const exited = once(reader, 'exit')
   reader.stdin.end()
   await exited
 })
@@ -121,10 +145,10 @@ test('another process is reading: the delete succeeds at once and -wal is cleare
 test('a -wal left by a process that ended early is cleared on open', (t) => {
   const file = tempFile(t)
   const store = new SqliteStore({ filePath: file }).open()
-  t.after(() => store.close())
+  closeAtEnd(t, () => store.close())
   store.insert([...filler(50), record('gone', 'Zq7Crashed')])
   const reader = new DatabaseSync(file)
-  t.after(() => reader.close())
+  closeAtEnd(t, () => reader.close())
   reader.exec('BEGIN')
   reader.prepare('SELECT count(*) FROM memories').get()
   store.delete('gone')
@@ -135,7 +159,7 @@ test('a -wal left by a process that ended early is cleared on open', (t) => {
   reader.exec('COMMIT')
   assert.deepEqual(found(copy, ['Zq7Crashed']), ['Zq7Crashed'])
   const reopened = new SqliteStore({ filePath: copy }).open()
-  t.after(() => reopened.close())
+  closeAtEnd(t, () => reopened.close())
   assert.equal(reopened.get('gone'), null)
   assert.deepEqual(found(copy, ['Zq7Crashed']), [])
 })
@@ -143,11 +167,11 @@ test('a -wal left by a process that ended early is cleared on open', (t) => {
 test('a removal by another connection is cleared by this one when that one is gone', async (t) => {
   const file = tempFile(t)
   const mine = new SqliteStore({ filePath: file }).open()
-  t.after(() => mine.close())
+  closeAtEnd(t, () => mine.close())
   mine.insert([...filler(50), record('gone', 'Zq7OtherProcess')])
   mine.search([1, ...Array(255).fill(0)], { user_id: USER })
   const reader = new DatabaseSync(file)
-  t.after(() => reader.close())
+  closeAtEnd(t, () => reader.close())
   reader.exec('BEGIN')
   reader.prepare('SELECT count(*) FROM memories').get()
   const other = new SqliteStore({ filePath: file }).open()
@@ -162,6 +186,7 @@ test('a removal by another connection is cleared by this one when that one is go
 test('a store from before gets the option on open; its memories are unchanged', (t) => {
   const file = tempFile(t)
   const first = new SqliteStore({ filePath: file }).open()
+  closeAtEnd(t, () => first.close())
   first.insert([...filler(80), record('gone', 'Zq7OldStore 龘靐齉')])
   first.db.exec("INSERT INTO memories_fts(memories_fts, rank) VALUES('secure-delete', 0)")
   const rows = () => JSON.stringify(first.db.prepare('SELECT * FROM memories ORDER BY id').all())
