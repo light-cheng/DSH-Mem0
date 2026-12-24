@@ -1,8 +1,10 @@
 // A self-hosted server's list never says whether it is complete: an official
 // server before 2026-06-24 ignores `top_k` and lists 20 or 100, a later one
 // 1000 at most. Only a total that matches (`GET /entities`), or an empty
-// list, says so. Without that, no count is shown as the total, no partition
-// is called empty, and no session is marked "not found".
+// list, proves it: without that (`unproven`) no session is marked "not found"
+// and no saved summary is dropped. For what is shown, a list shorter than the
+// shortest limit (20) is taken for complete too: only from 20 on is a count
+// "at least" and a partition not called empty (`incomplete`).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -52,20 +54,27 @@ function server(t, rows, options = {}) {
 
 const listed = (client) => client.list({ user_id: USER }, { topK: 1000, checkComplete: true })
 
-test('a list is complete only when the total matches, or when it is empty', async (t) => {
+test('a list is proven complete only when the total matches, or when it is empty; under 20 it is shown as complete', async (t) => {
   const cases = [
-    { name: 'no /entities', rows: 5, incomplete: true },
+    { name: 'no /entities', rows: 5, unproven: true },
+    { name: 'one below the shortest limit', rows: 19, unproven: true },
+    { name: 'at the shortest limit', rows: 20, unproven: true, incomplete: true },
+    { name: 'at the longer limit', rows: 101, listSize: 100, unproven: true, incomplete: true },
     { name: 'the total matches', rows: 5, total: 5 },
-    { name: 'the total is larger', rows: 30, listSize: 20, total: 30, incomplete: true },
-    { name: 'the total is smaller', rows: 5, total: 4, incomplete: true },
-    { name: 'the user is not among the totals', rows: 5, entities: [], incomplete: true },
-    { name: 'the totals are cut off themselves', rows: 5, entities: [{ type: 'user', id: USER, total_memories: 5 }, { type: 'user', id: 'other', total_memories: 9995 }], incomplete: true },
+    { name: 'the total is larger', rows: 30, listSize: 20, total: 30, unproven: true, incomplete: true },
+    { name: 'the total is smaller', rows: 5, total: 4, unproven: true },
+    { name: 'the user is not among the totals', rows: 5, entities: [], unproven: true },
+    { name: 'the totals are cut off themselves', rows: 5, entities: [{ type: 'user', id: USER, total_memories: 5 }, { type: 'user', id: 'other', total_memories: 9995 }], unproven: true },
     { name: 'an empty list', rows: 0 },
   ]
   for (const item of cases) {
     const { client } = server(t, rowsOf(item.rows), item)
-    assert.equal((await listed(client)).incomplete, item.incomplete, item.name)
+    const result = await listed(client)
+    assert.deepEqual([result.unproven, result.incomplete], [item.unproven, item.incomplete], item.name)
   }
+  // Fewer than 20 were asked for: as many as asked for says nothing.
+  const { client } = server(t, rowsOf(10))
+  assert.equal((await client.list({ user_id: USER }, { topK: 5, checkComplete: true })).incomplete, true)
 })
 
 test('the total is asked for only when a caller needs to know', async (t) => {
@@ -80,8 +89,8 @@ test('a user total from a cut-off scan is marked partial', () => {
 })
 
 test('status and connection test: a listed count is "at least", a total is the total', async (t) => {
-  for (const [options, memoryCount, countCapped] of [[{ listSize: 20 }, 20, true], [{ listSize: 100 }, 100, true], [{ listSize: 20, total: 130 }, 130, false]]) {
-    const { client, fetchImpl } = server(t, rowsOf(130), options)
+  for (const [options, memoryCount, countCapped] of [[{ listSize: 20 }, 20, true], [{ listSize: 100 }, 100, true], [{ listSize: 20, total: 130 }, 130, false], [{ stored: 19 }, 19, false], [{ stored: 20 }, 20, true]]) {
+    const { client, fetchImpl } = server(t, rowsOf(options.stored ?? 130), options)
     const health = await client.health()
     assert.deepEqual([health.memoryCount, health.countCapped], [memoryCount, countCapped])
     const probe = await probeServer({ baseUrl: BASE, userId: USER, fetchImpl })
@@ -139,6 +148,9 @@ test('sessions are not marked "not found" from an incomplete list; archived ones
   assert.equal(sessionState(markRecent(status, counts), 's-gone'), '', 'a newer memory of it may not be listed')
   assert.equal(sessionState(markRecent(status, counts), 's-arch'), 'archived')
   assert.equal(sessionState(markRecent(status, [...counts]), 's-gone'), 'missing')
+  const short = await server(t, rowsOf(5, { dsh_scope: 'session', dsh_session_id: 's-gone' })).client.partitionCounts({ user_id: USER })
+  assert.deepEqual([short.unproven, short.incomplete], [true, undefined])
+  assert.equal(sessionState(markRecent(status, short), 's-gone'), '', 'a short list is no proof')
 })
 
 function maintenanceFor(t, client, config) {
@@ -157,8 +169,8 @@ function maintenanceFor(t, client, config) {
 }
 
 test('the check says it may not have seen everything', async (t) => {
-  for (const [options, limit] of [[{ listSize: 20 }, 20], [{ listSize: 100 }, 100], [{ total: 130 }, undefined]]) {
-    const { client, config } = server(t, rowsOf(130), options)
+  for (const [options, limit] of [[{ listSize: 20 }, 20], [{ listSize: 100 }, 100], [{ total: 130 }, undefined], [{ stored: 19 }, undefined], [{ stored: 20 }, 20]]) {
+    const { client, config } = server(t, rowsOf(options.stored ?? 130), options)
     const { maintenance, warnings } = maintenanceFor(t, client, config)
     const report = await maintenance.run('manual', { dryRun: true })
     assert.equal(report.scanLimit, limit)
@@ -183,8 +195,12 @@ test('a summary whose memories an incomplete list leaves out is kept; a complete
   await maintenance.resetProfile()
   assert.match(texts(), /Prefers short answers/, 'not listed is not gone')
   assert.match(texts(), /"project:p1"/)
-  options.total = 20
-  rows.splice(20)
+  rows.splice(19)
+  await maintenance.resetProfile()
+  assert.match(texts(), /Prefers short answers/, 'a short list is shown as complete, but nothing is dropped for it')
+  assert.match(texts(), /"project:p1"/)
+  assert.doesNotMatch(texts(), /scanLimit/)
+  options.total = 19
   await maintenance.resetProfile()
   assert.doesNotMatch(texts(), /Prefers short answers/)
   assert.doesNotMatch(texts(), /"project:p1"/)
@@ -207,7 +223,7 @@ test('tools: "at least" and "may hold more" instead of a total or "empty"', asyn
   assert.match(await more.execute({}, exec), /: at least 20 memories/)
   assert.match(await more.execute({ uri: 'memory://global' }, exec), /^memory:\/\/global: at least 20 memories, showing 1-20/)
 
-  const small = server(t, rowsOf(1), { total: 1 })
+  const small = server(t, rowsOf(1))
   const now = createProgressiveTools(small.client, small.config, { projects })
   assert.match(await now.find((item) => item.name === 'memory_ls').execute({}, exec), /: 1 memory/)
 })
