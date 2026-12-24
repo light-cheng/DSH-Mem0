@@ -1,5 +1,7 @@
 // A self-hosted server lists at most 1000 memories (GET /memories has no
-// paging). Exact lookups go on with POST /search when the list is full:
+// paging); one before 2026-06-24 ignores `top_k` and gives 20, or 100. How
+// long a list is never says it is complete, so exact lookups go on with POST
+// /search whenever the list does not hold what is looked for:
 // the same Slate decision is stored once, and a memory past the first 1000
 // can be marked superseded. Results are checked here by id or text.
 import test from 'node:test'
@@ -8,7 +10,7 @@ import { resolveConfig } from '../lib/config.js'
 import { CircuitBreaker } from '../lib/http.js'
 import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
 import { Mem0RestClient } from '../lib/rest-client.js'
-import { createMem0Sync, matchExactRefIds } from '../lib/slate-sync.js'
+import { createMem0Sync } from '../lib/slate-sync.js'
 
 const USER = 'test-user-over-cap'
 const PROJECT = 'p-over-cap'
@@ -18,8 +20,12 @@ const TEXT = 'Orders API uses cursor pagination'
 const inProject = (id, memory, metadata = {}) => ({ id, memory, user_id: USER, metadata: { dsh_scope: 'project', dsh_project_id: PROJECT, ...metadata } })
 const fillers = (count) => Array.from({ length: count }, (_, i) => ({ id: `f${i}`, memory: `filler fact number ${i}`, user_id: USER, metadata: { dsh_scope: 'global' } }))
 
-/** The official server's rules: list capped at 1000, /search with equality filters, PUT adds to the metadata. */
-function fakeServer(t, rows, { search, onPut } = {}) {
+/**
+ * The official server's rules: list capped at 1000, /search with equality
+ * filters, PUT adds to the metadata. `listSize`: an older server, which
+ * ignores `top_k` and always lists that many.
+ */
+function fakeServer(t, rows, { search, onPut, listSize } = {}) {
   const log = []
   const original = globalThis.fetch
   t.after(() => {
@@ -35,7 +41,7 @@ function fakeServer(t, rows, { search, onPut } = {}) {
     if (method === 'GET' && url.pathname === '/memories') {
       const topK = Number(url.searchParams.get('top_k') ?? 20)
       if (topK > 1000) return send(422, { detail: 'less than or equal to 1000' })
-      return send(200, { results: rows.filter((row) => row.user_id === url.searchParams.get('user_id')).slice(0, topK) })
+      return send(200, { results: rows.filter((row) => row.user_id === url.searchParams.get('user_id')).slice(0, listSize ?? topK) })
     }
     if (method === 'POST' && url.pathname === '/search') {
       if (search) {
@@ -158,18 +164,57 @@ test('over 1000 memories: the lookup keeps what the list found when the search f
   assert.ok(debug.every((line) => !line.includes('secret text')))
 })
 
-test('up to 999 listed memories: requests are the ones made before, with no search', async (t) => {
-  const rows = [...fillers(998), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+// An official server before 2026-04-15 lists 100 whatever is asked for, one before 2026-06-24 lists 20.
+for (const listSize of [20, 100, 1000]) {
+  test(`a server that lists ${listSize}: a decision is stored once, and one beyond the list can be marked superseded`, async (t) => {
+    const rows = fillers(listSize + 10)
+    const server = fakeServer(t, rows, { listSize })
+    const first = await server.sync.recordDecision(decision('dec-1'))
+    assert.equal(first.event, 'ADD')
+    assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: first.id })
+    assert.deepEqual(await server.sync.recordDecision(decision('dec-2', 'orders API  uses cursor pagination')), { ok: true, event: 'ADD', id: `n${listSize + 11}` }, 'the same text under another decision id is kept apart')
+    assert.equal(rows.length, listSize + 12)
+    await supersede(t, server)
+    assert.deepEqual(rows.filter((row) => row.metadata.dsh_superseded_at).map((row) => row.id), [first.id])
+  })
+
+  test(`a server that lists ${listSize}: a promoted rule beyond the list is not stored twice`, async (t) => {
+    const rows = [...fillers(listSize), { id: 'rule', memory: 'Keep PR diffs small', user_id: USER, metadata: { dsh_scope: 'global' } }]
+    const server = fakeServer(t, rows, { listSize })
+    const rule = { ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser: true }
+    assert.deepEqual(await server.sync.promoteRule(rule), { ok: true, event: 'DEDUP', id: 'rule' })
+    assert.equal(rows.at(-1).metadata.slate_rule_id, 'rule-1')
+    assert.equal(rows.length, listSize + 1)
+  })
+
+  test(`a server that lists ${listSize}: a failed search is an error and nothing is stored`, async (t) => {
+    for (const answer of [{ status: 502, body: { detail: 'upstream' } }, { status: 200, body: { detail: 'odd' } }]) {
+      const rows = fillers(listSize)
+      const server = fakeServer(t, rows, { listSize, search: () => answer })
+      assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: false, reason: 'error' })
+      assert.deepEqual(await server.sync.promoteRule({ ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser: true }), { ok: false, reason: 'error' })
+      await assert.rejects(server.client.listByMetadata('slate_decision_id', 'dec-1', { userId: USER, query: TEXT }))
+      assert.equal(rows.length, listSize)
+      assert.equal(server.count('PUT', '/memories'), 0)
+    }
+  })
+}
+
+test('a decision the list holds is found there, with no search', async (t) => {
+  const rows = [...fillers(5), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
   const server = fakeServer(t, rows)
-  const list = `/memories?user_id=${USER}&top_k=1000`
-  await server.sync.recordDecision(decision('dec-1'))
-  await server.sync.recordDecision(decision('dec-2', 'Billing uses idempotency keys'))
-  rows.pop()
-  await matchExactRefIds({ client: server.client, config: server.config, refs: [{ key: 'slate_decision_id', value: 'dec-1' }], summaryText: TEXT })
-  assert.deepEqual(server.log.map((entry) => `${entry.method} ${entry.path}`), [`GET ${list}`, `GET ${list}`, 'POST /memories', `GET ${list}`])
+  assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: 'dec' })
+  assert.deepEqual(server.log.map((entry) => `${entry.method} ${entry.path}`), [`GET /memories?user_id=${USER}&top_k=1000`])
 })
 
-test('a small server too: the project partition is listed, so a decision is not stored twice', async (t) => {
+test('a decision stored twice by an earlier version, one copy beyond the list: both are marked superseded', async (t) => {
+  const rows = [inProject('first', TEXT, { slate_decision_id: 'dec-1' }), ...fillers(20), inProject('second', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, rows, { listSize: 20 })
+  await supersede(t, server)
+  assert.deepEqual(rows.filter((row) => row.metadata.dsh_superseded_at).map((row) => row.id), ['first', 'second'])
+})
+
+test('a small server: only the project partition is looked at, and the same text gets the decision id', async (t) => {
   const rows = [inProject('captured', 'Billing uses idempotency keys'), { ...inProject('other', TEXT), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other' } }]
   const server = fakeServer(t, rows)
   assert.deepEqual((await server.client.listPartition({ userId: USER, scope: 'project', projectId: PROJECT })).results.map((row) => row.id), ['captured'])
@@ -177,7 +222,6 @@ test('a small server too: the project partition is listed, so a decision is not 
   assert.equal(first.event, 'ADD')
   assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: first.id })
   assert.deepEqual(await server.sync.recordDecision(decision('dec-2', 'billing uses  idempotency keys')), { ok: true, event: 'DEDUP', id: 'captured' })
-  assert.equal(server.count('POST', '/search'), 0)
 })
 
 // ---- a pin made while the mark is written ----
