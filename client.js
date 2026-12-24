@@ -300,6 +300,7 @@ window.__ModuleLoader__.load({
       extractStatsOutput: 'output {completion}/{max} tokens',
       extractStatsReasoning: '{reasoning} thinking',
       retrySaved: 'Saved after one retry',
+      retryPartial: 'The LLM answer was cut off twice, so the turn was read in two halves; one half could not be read and was not saved',
       retryFailed: 'Retry failed too',
       dockCircuitOpen: 'Memory paused',
       dockCaptureSkippedShort: 'Capture skipped (too short)',
@@ -1434,6 +1435,14 @@ window.__ModuleLoader__.load({
       copyPath: 'Copy path',
       pathCopied: 'Copied',
       diagTitle: 'Diagnostics',
+      duplicateEntriesLead: 'cordis.patch.yml has {count} dsh-mem0 entries: {list}.',
+      duplicateEntriesItem: 'no. {n} (line {line})',
+      duplicateEntriesItemNoLine: 'no. {n}',
+      duplicateEntriesConfig: 'The settings in use are those of {entry}; when you edit the file by hand, only changes to that entry take effect.',
+      duplicateEntriesNoConfig: 'None of them holds settings; to add some by hand, put them in the last one, {entry}.',
+      duplicateEntriesSwitch: 'Whether the plugin is on is decided by {entry}.',
+      duplicateEntriesListSeparator: ', ',
+      duplicateEntriesSentenceSeparator: ' ',
       diagHint: 'Connection details, the local store and recent memory failures. Known causes come with a fixed hint; anything else can be handed to DSH to diagnose.',
       diagMetaIssue: 'Connection details, store, recent failures',
       diagMetaOk: 'All good',
@@ -1710,6 +1719,7 @@ window.__ModuleLoader__.load({
       extractStatsOutput: '输出 {completion}/{max} token',
       extractStatsReasoning: '其中思考 {reasoning}',
       retrySaved: '重试后已保存',
+      retryPartial: 'LLM 回复两次被截断，已把这一轮拆成两半分别抽取；其中一半抽取失败，没有保存',
       retryFailed: '重试仍失败',
       dockCircuitOpen: '记忆已暂停',
       dockCaptureSkippedShort: '保存已跳过（内容太短）',
@@ -2844,6 +2854,14 @@ window.__ModuleLoader__.load({
       copyPath: '复制路径',
       pathCopied: '已复制',
       diagTitle: '诊断',
+      duplicateEntriesLead: 'cordis.patch.yml 里有 {count} 段 dsh-mem0：{list}。',
+      duplicateEntriesItem: '第 {n} 段（第 {line} 行）',
+      duplicateEntriesItemNoLine: '第 {n} 段',
+      duplicateEntriesConfig: '现在生效的是{entry}的设置；手动改这个文件时，只有改这一段才有用。',
+      duplicateEntriesNoConfig: '这几段都没有写设置；要手动添加，请写在最后一段，也就是{entry}。',
+      duplicateEntriesSwitch: '插件的开关由{entry}决定。',
+      duplicateEntriesListSeparator: '、',
+      duplicateEntriesSentenceSeparator: '',
       diagHint: '连接详情、本地存储和最近的记忆失败。已知原因直接给出提示；其他问题可以交给 DSH 诊断。',
       diagMetaIssue: '连接详情、存储状态、最近失败',
       diagMetaOk: '一切正常',
@@ -3719,6 +3737,7 @@ window.__ModuleLoader__.load({
               : template(t('retryPendingExtraction'), { reason: t(`extractReason_${record.extractReason || 'not_json'}`) }))
       }
       if (record.retry === 'saved') lines.push(t('retrySaved'))
+      if (record.retry === 'partial') lines.push(t('retryPartial'))
       if (record.retry === 'failed') lines.push(t('retryFailed'))
       return lines
     }
@@ -12972,6 +12991,30 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The profile patch holds more than one dsh-mem0 entry
+     * (lib/patch-backup.js readDuplicateEntries): how many, which one is in
+     * use and which one to edit. '' when there is one entry. Pure, for tests.
+     */
+    function duplicateEntriesText(t, found) {
+      const lines = Array.isArray(found?.lines) ? found.lines : []
+      if (lines.length < 2) return ''
+      const name = (n) => (Number.isInteger(lines[n - 1])
+        ? template(t('duplicateEntriesItem'), { n, line: lines[n - 1] })
+        : template(t('duplicateEntriesItemNoLine'), { n }))
+      const text = [template(t('duplicateEntriesLead'), { count: lines.length, list: lines.map((_, index) => name(index + 1)).join(t('duplicateEntriesListSeparator')) })]
+      text.push(found.config
+        ? template(t('duplicateEntriesConfig'), { entry: name(found.config) })
+        : template(t('duplicateEntriesNoConfig'), { entry: name(lines.length) }))
+      if (found.disabled && found.disabled !== (found.config ?? lines.length)) text.push(template(t('duplicateEntriesSwitch'), { entry: name(found.disabled) }))
+      return text.join(t('duplicateEntriesSentenceSeparator'))
+    }
+
+    function DuplicateEntriesNote({ t, found }) {
+      const text = duplicateEntriesText(t, found)
+      return text ? h('p', { className: 'mem0-hint mem0-warn-text', role: 'note', 'data-testid': 'duplicate-entries' }, text) : null
+    }
+
+    /**
      * The Diagnostics tab: one card with the connection details, the local
      * store and the failure list (hints, recovered marks, "Ask DSH to
      * diagnose"), with "AI troubleshoot" on top. `diagnostics` is diagnosticsMeta's view `{ issue, text }`:
@@ -12986,6 +13029,7 @@ window.__ModuleLoader__.load({
           Card,
           { id: 'mem0-diagnostics', title: t('diagTitle'), meta: diagnostics?.text ?? t('diagMetaUnconfigured'), hint: t('diagHint') },
           h('p', { className: 'mem0-hint' }, t(data.failures?.length ? 'diagUnconfiguredLeadFailures' : 'diagUnconfiguredLead')),
+          h(DuplicateEntriesNote, { t, found: data.duplicateEntries }),
           // Failures from before (an earlier version or setup) are still listed.
           data.failures?.length
             ? h(FailureList, { t, failures: data.failures, diagnose, onDelete: onDeleteFailure, onClear: onClearFailures })
@@ -13005,6 +13049,7 @@ window.__ModuleLoader__.load({
         mismatch && onOpenReembed
           ? h('div', { className: 'mem0-actions' }, h('button', { type: 'button', className: 'mem0-primary mem0-sm', onClick: onOpenReembed }, t('reembedOneClick')))
           : null,
+        h(DuplicateEntriesNote, { t, found: data?.duplicateEntries }),
         data?.store ? h(StoreStatus, { t, store: data.store }) : null,
         h(FailureList, { t, failures: data?.failures, diagnose, onDelete: onDeleteFailure, onClear: onClearFailures }),
       )
@@ -14956,6 +15001,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason, memoriesTabView, libraryEmptyKey, probeOnEnter, libraryLoadAction, libraryReloadRequest, createIntentTicket, assistIntentStillWanted, hygieneErrorView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, duplicateEntriesText, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason, memoriesTabView, libraryEmptyKey, probeOnEnter, libraryLoadAction, libraryReloadRequest, createIntentTicket, assistIntentStillWanted, hygieneErrorView } }
   },
 })
