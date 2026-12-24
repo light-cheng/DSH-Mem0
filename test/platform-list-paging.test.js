@@ -122,7 +122,7 @@ test('above the safety limit the check and the summary say how far they read', a
   assert.equal(report.overLimit, true)
   await maintenance.resetProfile()
   assert.equal(maintenance.status().profile.scanLimit, 1001)
-  assert.ok(warnings.some((line) => /only the first 1001 memories/.test(line)))
+  assert.ok(warnings.some((line) => /only the 1001 memories/.test(line)))
 })
 
 test('a page failing during the check: the check fails, deletes nothing and keeps the last summary', async (t) => {
@@ -146,9 +146,9 @@ test('a page failing during the check: the check fails, deletes nothing and keep
   assert.deepEqual(maintenance.status().profile, before)
 })
 
-test('a self-hosted server that returned 1000: partial even when partitions are off and part of it is left out', async (t) => {
+test('a self-hosted server that may have listed only some: partial even when partitions are off and part of it is left out', async (t) => {
   const rows = rowsOf(1000).map((row, i) => (i < 10 ? { ...row, scope: 'project', project_id: 'p' } : row))
-  const client = { list: async (_filters, options) => ({ results: rows.slice(0, options.topK) }) }
+  const client = { list: async (_filters, options) => ({ results: rows.slice(0, options.topK), incomplete: true }) }
   const { maintenance } = maintenanceFor(t, client, { backend: 'server', baseUrl: 'http://fake.test', projectPartitions: false })
   const report = await maintenance.run('manual', { dryRun: true })
   assert.equal(report.scanned, 990)

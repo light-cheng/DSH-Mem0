@@ -121,7 +121,8 @@ test('self-hosted server: one read of 1,000 cached 30 s, searched and paged in m
       reads += 1
       assert.equal(filters.user_id, USER)
       assert.equal(options.topK, 1000)
-      return { results: all.filter((m) => !removed.has(m.id)) }
+      assert.equal(options.checkComplete, true)
+      return { results: all.filter((m) => !removed.has(m.id)), incomplete: true }
     },
     async get(id) {
       return all.find((m) => m.id === id) ?? null
@@ -134,7 +135,8 @@ test('self-hosted server: one read of 1,000 cached 30 s, searched and paged in m
   const get = harness({ config: { backend: 'server', userId: USER }, client })
   const first = await get('GET', `${GUI_MEMORIES_PATH}?offset=0&limit=20`)
   assert.equal(first.mode, 'cached')
-  assert.equal(first.capped, true)
+  assert.equal(first.incomplete, true)
+  assert.equal(first.listed, 1000)
   assert.equal(first.total, 1000)
   assert.equal(first.memories[0].id, 'm0999')
   const second = await get('GET', `${GUI_MEMORIES_PATH}?offset=20&limit=20&order=oldest`)
