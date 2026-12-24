@@ -1,0 +1,156 @@
+/** Cleaning old secrets with real processes: killed at every step, and beside others that read, write or clean. */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { DATA_FILES, MINE, clean, dataOf, dump, filesWith, libraryOf, openWorld, seed, tempDir } from './fixtures/secrets-world.mjs'
+
+const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
+
+function child(t, ...args) {
+  const running = spawn(process.execPath, [CHILD, ...args], { stdio: ['pipe', 'pipe', 'inherit'] })
+  let said = ''
+  running.stdout.on('data', (data) => {
+    said += data
+  })
+  const ended = new Promise((resolve) => running.once('close', (status, signal) => resolve({ status, signal, said })))
+  t.after(() => running.kill('SIGKILL'))
+  return {
+    ended,
+    async says(word) {
+      while (!said.includes(word)) {
+        if (running.exitCode !== null) throw new Error(`the process ended without saying ${word}: ${said}`)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+    },
+    end() {
+      running.stdin.end('end\n')
+      return ended
+    },
+  }
+}
+
+const backups = (dir) => fs.readdirSync(path.dirname(libraryOf(dir))).filter((name) => /\.cleanup-\d/.test(name))
+const files = (dir) => DATA_FILES.map((name) => {
+  const saved = JSON.parse(fs.readFileSync(path.join(dataOf(dir), name), 'utf8'))
+  return JSON.stringify(saved).replace(/"\d{4}-\d\d-\d\dT[^"]*"/g, '"time"')
+})
+
+function world(t, dir, options) {
+  const made = openWorld(dir, options)
+  t.after(() => made.close())
+  return made
+}
+
+const UNCHANGED = ['embedding:before', 'embedding:after', 'backup:before', 'backup!', 'backup:after', 'rewriting:before', 'rewriting:middle']
+const REWRITTEN = ['rewrite!', 'rewriting:after', 'files:before', 'files:middle', 'files:after', 'compacting:before', 'compact!', 'vacuum!', 'compacting:after', 'flushing:before', 'checkpoint!', 'flushing:after', 'verifying:before', 'verify!', 'verifying:after']
+
+test('killed at any moment, the next start ends where an undisturbed cleanup does', { concurrency: 4 }, async (t) => {
+  const once = tempDir(t)
+  seed(once)
+  const undisturbed = world(t, once)
+  await clean(undisturbed.service)
+  assert.equal(undisturbed.service.status().state, 'done')
+  const wanted = dump(libraryOf(once))
+
+  await Promise.all([...UNCHANGED, ...REWRITTEN].map((point) => t.test(point, async (t) => {
+    const dir = tempDir(t)
+    seed(dir)
+    const before = dump(libraryOf(dir))
+    const ended = await child(t, 'clean', dir, point).ended
+    assert.ok(ended.signal === 'SIGKILL' || (process.platform === 'win32' && ended.status !== 0), JSON.stringify(ended))
+    assert.equal(ended.said, '')
+    const { service } = world(t, dir)
+    assert.notEqual(service.status().state, 'done', 'not called finished')
+    await service.startup()
+    if (UNCHANGED.includes(point)) {
+      assert.deepEqual([service.status().state, service.status().error], ['idle', { code: 'INTERRUPTED_UNCHANGED' }])
+      assert.deepEqual(dump(libraryOf(dir)), before)
+      assert.deepEqual(backups(dir), [])
+      await clean(service)
+    }
+    const status = service.status()
+    assert.equal(status.state, 'done', JSON.stringify(status.error))
+    assert.deepEqual([status.counts.cleaned, status.skipped, status.embed.pending], [3, [], 0])
+    assert.deepEqual(dump(libraryOf(dir)), wanted)
+    assert.deepEqual(files(dir), files(once))
+    assert.deepEqual(filesWith(dir, MINE), [])
+    assert.equal(backups(dir).length, 1)
+    assert.equal((await service.restoreOne({ id: 'm1' })).status, 'restored')
+  })))
+})
+
+test('interrupted, and the backup is gone before the next start: not called finished, not called checked', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  await child(t, 'clean', dir, 'compacting:before').ended
+  const { service } = world(t, dir, { now: () => new Date(Date.now() + 8 * 86_400_000) })
+  await service.startup()
+  assert.deepEqual(backups(dir), [])
+  assert.equal(service.status().state, 'needs_finish')
+  assert.deepEqual(service.status().error, { code: 'NOT_VERIFIED', reason: 'backup-gone' })
+  assert.deepEqual(filesWith(dir, MINE), [], 'the rest was done all the same')
+  // The way out is a new look, and a new cleanup when it finds something.
+  assert.equal((await service.scan()).items.length, 0)
+})
+
+test('another process reads all the time: not finished until its hold on the log ends', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const reader = child(t, 'read', dir)
+  await reader.says('ready')
+  const { service } = world(t, dir)
+  await clean(service)
+  assert.deepEqual([service.status().state, service.status().step, service.status().error], ['needs_finish', 'flushing', { code: 'LIBRARY_BUSY' }])
+  assert.equal(service.status().counts.cleaned, 3)
+  service.finish()
+  await service.settled()
+  assert.equal(service.status().state, 'needs_finish')
+  await reader.end()
+  service.finish()
+  await service.settled()
+  assert.equal(service.status().state, 'done')
+  assert.deepEqual(filesWith(dir, MINE), [])
+})
+
+test('another process writes all the time: none of its writes is lost or undone', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const writer = child(t, 'write', dir)
+  await writer.says('ready')
+  const { service } = world(t, dir, { busyTimeoutMs: 5000 })
+  await clean(service)
+  const { said, status } = await writer.end()
+  assert.equal(status, 0)
+  for (let tries = 0; service.status().state === 'needs_finish' && tries < 3; tries += 1) {
+    service.finish()
+    await service.settled()
+  }
+  assert.equal(service.status().state, 'done', JSON.stringify(service.status().error))
+  const count = Number(/wrote (\d+)/.exec(said)[1])
+  const { memories, integrity } = dump(libraryOf(dir))
+  assert.deepEqual(integrity, [{ integrity_check: 'ok' }])
+  assert.equal(memories.filter((row) => row.id.startsWith('w')).length, count)
+  assert.equal(memories.find((row) => row.id === 'm3').text, `uses pnpm, note ${count - 1}`)
+  assert.deepEqual(filesWith(dir, MINE), [])
+})
+
+test('two processes asked to clean at the same time: one does, the other is told', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const { service } = world(t, dir)
+  const scan = await service.scan()
+  // This one is in the middle while the other process starts.
+  let refused
+  service.onStep = async (step, when) => {
+    if (step === 'backup' && when === 'after') refused = await child(t, 'clean', dir, 'never').ended
+  }
+  service.start({ scanId: scan.scanId, ids: scan.items.map((item) => item.id), confirm: true })
+  await service.settled()
+  assert.notEqual(refused.status, 0)
+  assert.equal(service.status().state, 'done')
+  assert.equal(backups(dir).length, 1)
+  assert.deepEqual(filesWith(dir, MINE), [])
+})

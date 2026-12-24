@@ -1,0 +1,444 @@
+/** Cleaning old secrets end to end in one process: temporary libraries, made-up passwords, a scripted embedder. */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { SqliteStore } from '../lib/store-sqlite.js'
+import { DATA_FILES, FAKE, MINE, OTHER, USER, clean, dataOf, dump, embedText, filesWith, libraryOf, openWorld, putRaw, seed, tempDir } from './fixtures/secrets-world.mjs'
+
+function world(t, options) {
+  const dir = tempDir(t)
+  seed(dir)
+  return reopen(t, dir, options)
+}
+
+function reopen(t, dir, options) {
+  const made = openWorld(dir, options)
+  t.after(() => made.close())
+  return made
+}
+
+const code = (expected, detail) => (error) => {
+  assert.equal(error.code, expected)
+  if (detail) for (const [key, value] of Object.entries(detail)) assert.deepEqual(error.detail[key], value)
+  return true
+}
+
+function sql(dir, run) {
+  const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
+  try {
+    return run(store.db, store)
+  } finally {
+    store.close()
+  }
+}
+
+const backupsIn = (dir) => fs.readdirSync(path.dirname(libraryOf(dir))).filter((name) => /\.cleanup-\d/.test(name))
+const hexOf = (text) => Buffer.from(Float32Array.from(embedText(text)).buffer).toString('hex')
+
+test('a scan lists this user\'s memories, counts the rest and changes nothing', async (t) => {
+  const { dir, service } = world(t)
+  const before = dump(libraryOf(dir))
+  const files = DATA_FILES.map((name) => fs.readFileSync(path.join(dataOf(dir), name), 'utf8'))
+  const scan = await service.scan()
+  assert.deepEqual(scan.items.map((item) => item.id).sort(), ['m1', 'm2', 'm4'])
+  assert.deepEqual(scan.others, { recentMessages: 1, recycleBin: 1, summaries: 1, caches: 3, oldBackups: 0, otherUsers: 1 })
+  assert.deepEqual(scan.counts, { found: 3, likely: 3, foreign: 1, onlyRedacted: 0, dismissed: 0 })
+  assert.equal(scan.complete, true)
+  assert.equal(service.status().state, 'ready')
+  assert.deepEqual(service.status({ items: true }).scan, scan)
+  assert.deepEqual(dump(libraryOf(dir)), before)
+  assert.deepEqual(DATA_FILES.map((name) => fs.readFileSync(path.join(dataOf(dir), name), 'utf8')), files)
+  assert.deepEqual(Object.keys(scan.items[0]).sort(), ['chars', 'createdAt', 'foreign', 'id', 'likely', 'onlyRedacted', 'partition', 'preview', 'shapes', 'updatedAt'].filter((key) => key !== 'chars'))
+})
+
+test('a cleanup removes every value from every file and leaves the rest of each memory alone', async (t) => {
+  const { dir, service, maintenance } = world(t)
+  const before = dump(libraryOf(dir))
+  await clean(service)
+  const status = service.status()
+  assert.equal(status.state, 'done', JSON.stringify(status.error))
+  assert.deepEqual(status.counts, { selected: 3, cleaned: 3, skipped: 0, recentMessages: 1, summaries: 1, recycleBin: 1, caches: 3 })
+  assert.deepEqual([status.verified.unchecked, status.verified.elsewhere], [0, 0])
+  assert.ok(status.verified.searched >= MINE.length)
+  assert.deepEqual(status.embed, { pending: 0, reason: null })
+  assert.deepEqual(filesWith(dir, MINE), [])
+  assert.deepEqual(filesWith(dir, [FAKE.other]), [path.join('lib', 'memory.sqlite')], 'another user\'s memory is not touched')
+  const after = dump(libraryOf(dir))
+  assert.deepEqual(after.integrity, [{ integrity_check: 'ok' }])
+  const strip = ({ text: _t, hash: _h, metadata_json: _m, embedding: _e, ...row }) => row
+  assert.deepEqual(after.memories.map(strip), before.memories.map(strip), 'time, pin, importance, kind, partition stay')
+  assert.deepEqual(after.links, before.links)
+  const [m1, m2, m3, , o1] = after.memories
+  assert.equal(m1.text, 'staging db_password="[REDACTED]" on host alpha')
+  assert.equal(m1.embedding, hexOf(m1.text))
+  assert.deepEqual(JSON.parse(m2.metadata_json), { source: 'dsh', env: { DB_PASSWORD: '[REDACTED]', port: 5432 } })
+  assert.deepEqual(m2.embedding, before.memories[1].embedding)
+  assert.deepEqual([m3, o1], [before.memories[2], before.memories[4]])
+  assert.deepEqual(sql(dir, (db) => db.prepare("SELECT COUNT(*) AS n FROM memories_fts WHERE memories_fts MATCH ?").get(`"${FAKE.text}"`).n), 0)
+  assert.deepEqual(sql(dir, (db) => db.prepare("SELECT COUNT(*) AS n FROM memories_fts WHERE memories_fts MATCH ?").get('"host alpha"').n), 1)
+  assert.equal(maintenance.held, 0)
+  const [backup] = backupsIn(dir)
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(dir, 'lib', backup)).mode & 0o777, 0o600)
+  assert.equal(status.backup.count, 1)
+  assert.equal(Date.parse(status.backup.expiresAt) - Date.parse(status.backup.createdAt), 7 * 86_400_000)
+  assert.equal((await service.scan()).items.length, 0)
+})
+
+test('nothing is written without a confirmed choice from a scan', async (t) => {
+  const { dir, service } = world(t)
+  const before = dump(libraryOf(dir))
+  assert.throws(() => service.start({ scanId: 'x', ids: ['m1'], confirm: true }), code('SCAN_EXPIRED'))
+  const { scanId } = await service.scan()
+  assert.throws(() => service.start({ scanId, ids: ['m1'] }), code('CONFIRM_REQUIRED'))
+  assert.throws(() => service.start({ scanId, ids: ['m1'], confirm: 'true' }), code('CONFIRM_REQUIRED'))
+  assert.throws(() => service.start({ scanId, ids: ['m1', 'm3'], confirm: true }), code('UNKNOWN_IDS'))
+  assert.throws(() => service.start({ scanId, ids: ['o1'], confirm: true }), code('UNKNOWN_IDS'))
+  assert.throws(() => service.start({ scanId, ids: 'm1', confirm: true }), code('BAD_REQUEST'))
+  service.now = () => new Date(Date.now() + 31 * 60_000)
+  assert.throws(() => service.start({ scanId, ids: ['m1'], confirm: true }), code('SCAN_EXPIRED'))
+  assert.throws(() => service.finish(), code('NOTHING_TO_FINISH'))
+  await assert.rejects(service.restoreAll({ confirm: true }), code('NO_BACKUP'))
+  for (let round = 0; round < 3; round += 1) {
+    const again = reopen(t, dir)
+    again.client.kindStore()
+    await again.service.startup()
+    again.service.tick()
+    assert.equal(again.service.status().state, 'idle')
+    await again.close()
+  }
+  assert.deepEqual(dump(libraryOf(dir)), before)
+  assert.deepEqual(backupsIn(dir), [])
+})
+
+test('only what was picked is cleaned; the rest is still listed', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service, (item) => !item.foreign)
+  assert.equal(service.status().state, 'done')
+  assert.deepEqual(filesWith(dir, [FAKE.foreign]), [path.join('lib', 'memory.sqlite')])
+  assert.deepEqual((await service.scan()).items.map((item) => item.id), ['m4'])
+})
+
+test('a dismissed memory comes back only when it changes', async (t) => {
+  const { dir, service, ...rest } = world(t)
+  await service.scan()
+  assert.throws(() => service.dismiss({ ids: ['m3'] }), code('UNKNOWN_IDS'))
+  assert.deepEqual(service.dismiss({ ids: ['m1', 'm4'] }).counts, { found: 1, likely: 1, foreign: 0, onlyRedacted: 0, dismissed: 2 })
+  assert.deepEqual((await service.scan()).items.map((item) => item.id), ['m2'])
+  assert.deepEqual(filesWith(path.dirname(libraryOf(dir)), [FAKE.text]).filter((name) => name.includes('cleanup')), [])
+  await rest.close()
+  const again = reopen(t, dir)
+  assert.equal((await again.service.scan()).counts.dismissed, 2)
+  sql(dir, (db) => db.prepare("UPDATE memories SET text = text || ' and beta', updated_at = 'later' WHERE id = 'm1'").run())
+  assert.deepEqual((await again.service.scan()).items.map((item) => item.id).sort(), ['m1', 'm2'])
+})
+
+test('a memory changed or deleted after the scan is left out and named', async (t) => {
+  const { dir, service, client } = world(t)
+  const scan = await service.scan()
+  sql(dir, (db) => {
+    db.prepare("UPDATE memories SET text = text || ' (edited)' WHERE id = 'm1'").run()
+    db.prepare("DELETE FROM memories WHERE id = 'm4'").run()
+  })
+  // And one while the vectors are computed: found when the row is written.
+  service.onStep = (step, when) => {
+    if (step === 'backup' && when === 'after') sql(dir, (db) => db.prepare("UPDATE memories SET text = 'edited meanwhile' WHERE id = 'm2'").run())
+  }
+  service.start({ scanId: scan.scanId, ids: ['m1', 'm2', 'm4'], confirm: true })
+  await service.settled()
+  const status = service.status()
+  assert.equal(status.state, 'done', JSON.stringify(status.error))
+  assert.deepEqual(status.skipped.sort((a, b) => a.id.localeCompare(b.id)), [{ id: 'm1', reason: 'changed' }, { id: 'm2', reason: 'changed' }, { id: 'm4', reason: 'gone' }])
+  assert.equal(status.counts.cleaned, 0)
+  assert.ok((await client.get('m1')).memory.endsWith('(edited)'))
+  assert.equal(sql(dir, (db) => db.prepare("SELECT text FROM memories WHERE id = 'm2'").get().text), 'edited meanwhile')
+})
+
+test('memories added, edited and deleted by this process during a cleanup wait and are all kept', async (t) => {
+  const { service, client } = world(t)
+  const scan = await service.scan()
+  const writes = []
+  let settledEarly = false
+  service.onStep = (step, when) => {
+    if (step === 'backup' && when === 'before') {
+      writes.push(client.add([{ role: 'user', content: 'a new note about tea' }], { filters: { user_id: USER }, infer: false }).then((result) => {
+        if (service.running && service.status().step !== 'verifying') settledEarly = true
+        return result
+      }))
+      writes.push(client.update('m1', { metadata: { source: 'dsh', note: 'tagged' } }))
+      writes.push(client.remove('m3'))
+    }
+  }
+  service.start({ scanId: scan.scanId, ids: scan.items.map((item) => item.id), confirm: true })
+  await service.settled()
+  assert.equal(writes.length, 3)
+  const [added] = await Promise.all(writes)
+  assert.equal(settledEarly, false)
+  assert.equal(service.status().state, 'done')
+  assert.equal((await client.get(added.results[0].id)).memory, 'a new note about tea')
+  const m1 = await client.get('m1')
+  assert.equal(m1.memory, 'staging db_password="[REDACTED]" on host alpha', 'an edit begun before the cleanup does not bring the old words back')
+  assert.equal(m1.metadata.note, 'tagged')
+  assert.equal(await client.get('m3').catch(() => null), null)
+})
+
+test('a cleanup does not start beside another writer of this process, nor twice', async (t) => {
+  const { service, maintenance } = world(t)
+  const scan = await service.scan()
+  const start = () => service.start({ scanId: scan.scanId, ids: ['m1'], confirm: true })
+  maintenance.running = Promise.resolve()
+  assert.throws(start, code('BUSY', { what: 'hygiene' }))
+  maintenance.running = null
+  service.kindBackfill = () => ({ running: true })
+  assert.throws(start, code('BUSY', { what: 'classification' }))
+  service.kindBackfill = undefined
+  service.storeJob = () => ({ id: 1 })
+  assert.throws(start, code('BUSY', { what: 'setup' }))
+  service.storeJob = undefined
+  start()
+  assert.equal(maintenance.held, 1)
+  assert.throws(start, code('BUSY'))
+  await assert.rejects(service.scan(), code('BUSY'))
+  await assert.rejects(service.deleteBackup({ confirm: true }), code('BUSY'))
+  await service.settled()
+  assert.equal(service.status().state, 'done')
+})
+
+test('embedder away: words are cleaned, vectors wait, and are computed when it is back', async (t) => {
+  const { dir, service, embedder } = world(t, { embedder: { mode: 'down', model: 'test-embed' } })
+  sql(dir, (db) => db.prepare("UPDATE memories SET embedding = (SELECT embedding FROM memories WHERE id = 'm3') WHERE id = 'm1'").run())
+  const old = dump(libraryOf(dir)).memories[0].embedding
+  await clean(service)
+  let status = service.status()
+  assert.equal(status.state, 'done')
+  assert.deepEqual(status.embed, { pending: 2, reason: 'offline' })
+  assert.deepEqual(filesWith(dir, MINE), [])
+  assert.equal(dump(libraryOf(dir)).memories[0].embedding, old)
+  service.finish()
+  await service.settled()
+  assert.equal(service.status().embed.pending, 2)
+  embedder.mode = 'up'
+  service.finish()
+  await service.settled()
+  status = service.status()
+  assert.deepEqual(status.embed, { pending: 0, reason: null })
+  assert.equal(status.state, 'done')
+  const [m1] = dump(libraryOf(dir)).memories
+  assert.equal(m1.embedding, hexOf(m1.text))
+  assert.notEqual(m1.embedding, old)
+})
+
+test('embedder dropping out in the middle: what it gave is stored, the rest waits', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  sql(dir, (_db, store) => {
+    for (let index = 0; index < 40; index += 1) putRaw(store, { id: `n${index}`, text: `password="Ab3dEf6gHi${index}x" number ${index}` })
+  })
+  const { service } = reopen(t, dir, { embedder: { mode: 'after:1', model: 'test-embed' } })
+  await clean(service)
+  const status = service.status()
+  assert.equal(status.state, 'done')
+  assert.deepEqual(status.embed, { pending: 10, reason: 'offline' })
+  assert.equal(status.counts.cleaned, 43)
+})
+
+test('another embedder than the store\'s: no vector of the wrong model is stored', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  sql(dir, (db) => db.prepare("INSERT INTO meta(key, value) VALUES ('embed_model', 'test-embed') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run())
+  const { service } = reopen(t, dir, { embedder: { mode: 'up', model: 'new-embed' } })
+  const before = dump(libraryOf(dir)).memories.map((row) => [row.embedding, row.embed_model])
+  await clean(service)
+  const status = service.status()
+  assert.equal(status.state, 'done')
+  assert.deepEqual(status.embed, { pending: 2, reason: 'model-changed' })
+  assert.deepEqual(dump(libraryOf(dir)).memories.map((row) => [row.embedding, row.embed_model]), before)
+})
+
+test('too little space: refused before anything is written, with the missing amount', async (t) => {
+  const { dir, service } = world(t, { freeBytes: () => 1000 })
+  const { scanId } = await service.scan()
+  assert.throws(() => service.start({ scanId, ids: ['m1'], confirm: true }), (error) => {
+    assert.equal(error.code, 'DISK_FULL')
+    assert.equal(error.detail.freeBytes, 1000)
+    assert.equal(error.detail.missingBytes, error.detail.needBytes - 1000)
+    return true
+  })
+  assert.equal(service.status().state, 'ready', 'the scan is kept')
+  assert.deepEqual(backupsIn(dir), [])
+})
+
+for (const [step, method] of [['backup', 'backup'], ['rewriting', 'rewrite'], ['compacting', 'vacuum']]) {
+  test(`the disk fills up while ${step}: nothing half done is called finished`, async (t) => {
+    const { openHere } = await import('./fixtures/secrets-world.mjs')
+    let full = true
+    const { dir, service } = world(t, {
+      openLibrary: (options) => {
+        const opened = openHere(options)
+        return { ...opened, call: async (name, args) => {
+          if (name === method && full) throw Object.assign(new Error('database or disk is full'), { code: 'disk_full' })
+          return opened.call(name, args)
+        } }
+      },
+    })
+    const before = dump(libraryOf(dir))
+    const scan = await clean(service)
+    if (step === 'compacting') {
+      assert.deepEqual([service.status().state, service.status().step, service.status().error.code], ['needs_finish', 'compacting', 'DISK_FULL'])
+      assert.throws(() => service.start({ scanId: scan.scanId, ids: ['m1'], confirm: true }), code('SCAN_EXPIRED'))
+      await assert.rejects(service.deleteBackup({ confirm: true }), code('FINISH_FIRST'))
+      full = false
+      assert.equal(service.finish().state, 'running')
+      await service.settled()
+    } else {
+      assert.deepEqual([service.status().state, service.status().error.code], ['failed', 'DISK_FULL'])
+      assert.deepEqual(dump(libraryOf(dir)), before)
+      assert.deepEqual(backupsIn(dir), [])
+      full = false
+      await clean(service)
+    }
+    assert.equal(service.status().state, 'done')
+    assert.deepEqual(filesWith(dir, MINE), [])
+  })
+}
+
+test('SQLite really out of pages in the middle of the rewrite: rolled back as a whole', async (t) => {
+  const { openHere } = await import('./fixtures/secrets-world.mjs')
+  const { SecretsLibrary } = await import('../lib/secrets-library.js')
+  class Tight extends SecretsLibrary {
+    entriesOf(entries) {
+      const { db } = this.store
+      db.exec(`PRAGMA max_page_count = ${db.prepare('PRAGMA page_count').get().page_count}`)
+      const wide = 'filler '.repeat(20_000)
+      return entries.map((entry, index) => (index === entries.length - 1 ? { ...entry, next: { ...entry.next, text: `${entry.next.text}${wide}` } } : entry))
+    }
+  }
+  const { dir, service } = world(t, { openLibrary: (options) => openHere(options, Tight) })
+  const before = dump(libraryOf(dir))
+  await clean(service)
+  assert.deepEqual([service.status().state, service.status().error.code], ['failed', 'DISK_FULL'])
+  assert.deepEqual(dump(libraryOf(dir)), before)
+})
+
+test('one memory restored: words and vector are back, and it is not asked about again', async (t) => {
+  const { dir, service } = world(t)
+  const before = dump(libraryOf(dir))
+  await clean(service)
+  const { status, embed } = await service.restoreOne({ id: 'm1' })
+  assert.deepEqual([status, embed.pending], ['restored', 0])
+  const after = dump(libraryOf(dir))
+  assert.deepEqual(after.memories[0], before.memories[0])
+  assert.notDeepEqual(after.memories[1], before.memories[1])
+  assert.equal((await service.restoreOne({ id: 'm1' })).status, 'already')
+  const scan = await service.scan()
+  assert.deepEqual([scan.items.length, scan.counts.dismissed], [0, 1])
+  await assert.rejects(service.restoreOne({ id: 'm3' }), code('NOT_IN_BACKUP'))
+  await assert.rejects(service.restoreOne({ id: 'o1' }), code('NOT_IN_BACKUP'))
+  sql(dir, (db) => {
+    db.prepare("UPDATE memories SET text = 'rewritten by hand' WHERE id = 'm4'").run()
+    db.prepare("DELETE FROM memories WHERE id = 'm2'").run()
+  })
+  await assert.rejects(service.restoreOne({ id: 'm4' }), code('MEMORY_CHANGED'))
+  await assert.rejects(service.restoreOne({ id: 'm2' }), code('MEMORY_GONE'))
+})
+
+test('the whole library restored: first what is lost, then exactly the old one', async (t) => {
+  const { dir, service, client } = world(t)
+  const before = dump(libraryOf(dir))
+  await clean(service)
+  await client.add([{ role: 'user', content: 'added after the cleanup' }], { filters: { user_id: USER }, infer: false })
+  await client.remove('m3')
+  await client.update('m2', { text: 'edited after the cleanup' })
+  const loses = { added: 1, edited: 1, deleted: 1 }
+  await assert.rejects(service.restoreAll(), code('CONFIRM_REQUIRED', { loses }))
+  assert.equal(dump(libraryOf(dir)).memories.length, 5)
+  assert.deepEqual(await service.restoreAll({ confirm: true }), { memories: 5, loses })
+  assert.deepEqual(dump(libraryOf(dir)), before)
+  const found = await client.search('host alpha', { user_id: USER })
+  assert.ok(found.results.some((item) => item.id === 'm1'), 'the open store sees the old rows')
+  assert.equal((await service.scan()).items.length, 3)
+})
+
+test('a backup goes after 7 days, or earlier when the user says so; a restore then says why not', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  await assert.rejects(service.deleteBackup(), code('CONFIRM_REQUIRED'))
+  service.now = () => new Date(Date.now() + 6.9 * 86_400_000)
+  await service.startup()
+  assert.equal(backupsIn(dir).length, 1)
+  service.now = () => new Date(Date.now() + 7.1 * 86_400_000)
+  await service.startup()
+  assert.deepEqual(backupsIn(dir), [])
+  assert.equal(service.status().backup, null)
+  await assert.rejects(service.restoreOne({ id: 'm1' }), code('BACKUP_EXPIRED'))
+  await assert.rejects(service.restoreAll({ confirm: true }), code('BACKUP_EXPIRED'))
+
+  const second = world(t)
+  await clean(second.service)
+  assert.deepEqual(await second.service.deleteBackup({ confirm: true }), { deleted: 1 })
+  assert.deepEqual(filesWith(second.dir, MINE, { backups: true }), [])
+  await assert.rejects(second.service.restoreAll(), code('BACKUP_DELETED'))
+})
+
+test('old copies are listed, and deleted by listed names only', async (t) => {
+  const { dir, service } = world(t)
+  const lib = path.dirname(libraryOf(dir))
+  fs.writeFileSync(path.join(lib, 'memory.sqlite.bak-20260101'), 'old')
+  fs.writeFileSync(path.join(lib, 'memory.sqlite.bak-20260202'), 'older')
+  fs.writeFileSync(path.join(lib, 'keep.txt'), 'mine')
+  await clean(service)
+  assert.equal(backupsIn(dir).length, 1)
+  assert.deepEqual(service.listOldBackups().backups.map(({ name, bytes }) => [name, bytes]).sort(), [['memory.sqlite.bak-20260101', 3], ['memory.sqlite.bak-20260202', 5]])
+  const names = ['memory.sqlite.bak-20260101']
+  await assert.rejects(service.deleteOldBackups({ names }), code('CONFIRM_REQUIRED'))
+  for (const bad of ['keep.txt', '../data/failures.json', 'memory.sqlite', backupsIn(dir)[0], path.join(lib, names[0])]) {
+    await assert.rejects(service.deleteOldBackups({ names: [...names, bad], confirm: true }), code('UNKNOWN_FILES'))
+  }
+  const { deleted, backups } = await service.deleteOldBackups({ names, confirm: true })
+  assert.deepEqual([deleted, backups.map((file) => file.name)], [names, ['memory.sqlite.bak-20260202']])
+  assert.ok(fs.existsSync(path.join(lib, 'keep.txt')))
+})
+
+test('a server backend is scanned only', async (t) => {
+  const dir = tempDir(t)
+  fs.mkdirSync(dataOf(dir), { recursive: true })
+  for (const backend of ['server', 'platform']) {
+    const pages = []
+    const client = { async list(_filters, options) {
+      pages.push(options)
+      if (backend === 'platform' && options.page === 1) return { results: [{ id: 'p0', memory: 'plain' }], hasNext: true }
+      return { results: [{ id: 'r1', memory: `password="${FAKE.text}" here`, metadata: { source: 'dsh' }, created_at: 'c', updated_at: 'u' }], hasNext: false }
+    } }
+    const { service } = openWorld(dir, { backend, client })
+    await service.startup()
+    const scan = await service.scan()
+    assert.deepEqual(scan.items.map((item) => item.id), ['r1'])
+    assert.ok(!JSON.stringify(scan).includes(FAKE.text))
+    assert.equal(pages.length, backend === 'platform' ? 2 : 1)
+    assert.deepEqual([service.status().state, service.status().canClean], ['ready', false])
+    assert.throws(() => service.start({ scanId: scan.scanId, ids: ['r1'], confirm: true }), code('BACKEND_UNSUPPORTED'))
+    assert.throws(() => service.finish(), code('BACKEND_UNSUPPORTED'))
+    await assert.rejects(service.restoreAll({ confirm: true }), code('BACKEND_UNSUPPORTED'))
+    await service.close()
+  }
+})
+
+test('answers, logs and the record beside the library carry no secret', async (t) => {
+  const { dir, service, logs, embedder } = world(t, { embedder: { mode: 'down', model: 'test-embed' } })
+  const said = []
+  const note = (value) => said.push(JSON.stringify(value))
+  note(await service.scan())
+  service.onStep = () => {
+    note(service.status({ items: true }))
+    said.push(fs.readFileSync(`${libraryOf(dir)}.cleanup.json`, 'utf8'))
+  }
+  note(await clean(service))
+  embedder.mode = 'up'
+  note(await service.restoreOne({ id: 'm1' }))
+  await service.restoreAll().catch((error) => note([error.message, error.toJSON()]))
+  note(service.status({ items: true }))
+  const all = [...said, ...logs, fs.readFileSync(`${libraryOf(dir)}.cleanup.json`, 'utf8')].join('\n')
+  for (const value of [...MINE, FAKE.other]) assert.ok(!all.includes(value))
+  assert.ok(said.length > 14)
+  assert.ok(!all.includes(OTHER))
+})

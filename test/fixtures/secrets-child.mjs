@@ -1,0 +1,75 @@
+/**
+ * Another process at the library of `dir` (argv: mode, dir, detail).
+ *   clean <point>   scans, cleans everything and is killed at <point>
+ *   read            holds a read transaction open until it is told to end
+ *   write           adds and edits memories until it is told to end
+ * It says what it does on stdout, one word per line.
+ */
+import process from 'node:process'
+import { SecretsLibrary } from '../../lib/secrets-library.js'
+import { SqliteStore } from '../../lib/store-sqlite.js'
+import { USER, clean, libraryOf, openHere, openWorld, putRaw } from './secrets-world.mjs'
+
+const [mode, dir, detail] = process.argv.slice(2)
+// `node --test` runs every file of this folder once by itself.
+if (!mode) process.exit(0)
+const say = (word) => process.stdout.write(`${word}\n`)
+/** Truly gone: no handler, no flush, no close. */
+const die = () => {
+  process.kill(process.pid, 'SIGKILL')
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000)
+}
+const told = new Promise((resolve) => process.stdin.once('data', resolve))
+
+if (mode === 'clean') {
+  class Library extends SecretsLibrary {
+    * entriesOf(entries) {
+      for (const [index, entry] of entries.entries()) {
+        if (index === 1 && detail === 'rewriting:middle') die()
+        yield entry
+      }
+    }
+  }
+  const world = openWorld(dir, {
+    onStep: (step, when) => {
+      if (`${step}:${when}` === detail) die()
+    },
+    openLibrary: (options) => {
+      const opened = openHere(options, Library)
+      return { ...opened, call: async (method, args) => {
+        const result = await opened.call(method, args)
+        if (`${method}!` === detail) die()
+        return result
+      } }
+    },
+  })
+  if (detail === 'files:middle') world.failures.cleanSecrets = ({ apply }) => (apply ? die() : { count: 1, hits: [], ok: true })
+  await clean(world.service)
+  say(world.service.status().state)
+  await world.close()
+} else {
+  const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
+  if (mode === 'read') {
+    store.db.exec('BEGIN')
+    store.db.prepare('SELECT COUNT(*) FROM memories').get()
+    say('ready')
+    await told
+    store.db.exec('COMMIT')
+  } else if (mode === 'write') {
+    let going = true
+    void told.then(() => {
+      going = false
+    })
+    let count = 0
+    say('ready')
+    while (going) {
+      putRaw(store, { id: `w${count}`, text: `kept note ${count}`, user: USER })
+      store.update('m3', { text: `uses pnpm, note ${count}` })
+      count += 1
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    say(`wrote ${count}`)
+  }
+  store.close()
+}
+process.exit(0)
