@@ -29,11 +29,21 @@ export const FAKE = {
 export const MINE = Object.entries(FAKE).filter(([name]) => name !== 'other').map(([, value]) => value)
 export const DATA_FILES = ['recycle-bin.json', 'maintenance.json', 'failures.json', 'translation-cache.json', 'session-titles.json']
 
+const open = new Map()
+
+/** A folder deleted after the test, once everything `untilEnd` was given for it is closed: Windows keeps open files. */
 export function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-cleanup-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }))
+  open.set(dir, [])
+  t.after(async () => {
+    for (const close of open.get(dir).reverse()) await close()
+    open.delete(dir)
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  })
   return dir
 }
+
+export const untilEnd = (dir, close) => open.get(dir).push(close)
 
 export const libraryOf = (dir) => path.join(dir, 'lib', 'memory.sqlite')
 export const dataOf = (dir) => path.join(dir, 'data')

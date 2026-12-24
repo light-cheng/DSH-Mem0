@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DATA_FILES, MINE, clean, dataOf, dump, filesWith, libraryOf, openWorld, seed, tempDir } from './fixtures/secrets-world.mjs'
+import { SqliteStore } from '../lib/store-sqlite.js'
+import { DATA_FILES, MINE, clean, dataOf, dump, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
 
@@ -16,7 +17,10 @@ function child(t, ...args) {
     said += data
   })
   const ended = new Promise((resolve) => running.once('close', (status, signal) => resolve({ status, signal, said })))
-  t.after(() => running.kill('SIGKILL'))
+  untilEnd(args[1], async () => {
+    running.kill('SIGKILL')
+    await ended
+  })
   return {
     ended,
     async says(word) {
@@ -40,7 +44,7 @@ const files = (dir) => DATA_FILES.map((name) => {
 
 function world(t, dir, options) {
   const made = openWorld(dir, options)
-  t.after(() => made.close())
+  untilEnd(dir, () => made.close())
   return made
 }
 
@@ -62,15 +66,10 @@ test('killed at any moment, the next start ends where an undisturbed cleanup doe
     const ended = await child(t, 'clean', dir, point).ended
     assert.ok(ended.signal === 'SIGKILL' || (process.platform === 'win32' && ended.status !== 0), JSON.stringify(ended))
     assert.equal(ended.said, '')
+    if (UNCHANGED.includes(point)) assert.deepEqual(dump(libraryOf(dir)), before)
     const { service } = world(t, dir)
     assert.notEqual(service.status().state, 'done', 'not called finished')
     await service.startup()
-    if (UNCHANGED.includes(point)) {
-      assert.deepEqual([service.status().state, service.status().error], ['idle', { code: 'INTERRUPTED_UNCHANGED' }])
-      assert.deepEqual(dump(libraryOf(dir)), before)
-      assert.deepEqual(backups(dir), [])
-      await clean(service)
-    }
     const status = service.status()
     assert.equal(status.state, 'done', JSON.stringify(status.error))
     assert.deepEqual([status.counts.cleaned, status.skipped, status.embed.pending], [3, [], 0])
@@ -78,7 +77,7 @@ test('killed at any moment, the next start ends where an undisturbed cleanup doe
     assert.deepEqual(files(dir), files(once))
     assert.deepEqual(filesWith(dir, MINE), [])
     assert.equal(backups(dir).length, 1)
-    assert.equal((await service.restoreOne({ id: 'm1' })).status, 'restored')
+    assert.equal((await service.restoreOne({ id: 'm1', backupId: status.backups[0].id })).status, 'restored')
   })))
 })
 
@@ -86,9 +85,9 @@ test('interrupted, and the backup is gone before the next start: not called fini
   const dir = tempDir(t)
   seed(dir)
   await child(t, 'clean', dir, 'compacting:before').ended
-  const { service } = world(t, dir, { now: () => new Date(Date.now() + 8 * 86_400_000) })
+  const { service } = world(t, dir)
+  for (const name of backups(dir)) fs.rmSync(path.join(path.dirname(libraryOf(dir)), name))
   await service.startup()
-  assert.deepEqual(backups(dir), [])
   assert.equal(service.status().state, 'needs_finish')
   assert.deepEqual(service.status().error, { code: 'NOT_VERIFIED', reason: 'backup-gone' })
   assert.deepEqual(filesWith(dir, MINE), [], 'the rest was done all the same')
@@ -153,4 +152,39 @@ test('two processes asked to clean at the same time: one does, the other is told
   assert.equal(service.status().state, 'done')
   assert.equal(backups(dir).length, 1)
   assert.deepEqual(filesWith(dir, MINE), [])
+})
+
+test('taken up after the backup\'s 7 days: it is used once more for the check, then deleted', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  await child(t, 'clean', dir, 'compacting:before').ended
+  const { service } = world(t, dir, { now: () => new Date(Date.now() + 8 * 86_400_000) })
+  await service.startup()
+  assert.equal(service.status().state, 'done', JSON.stringify(service.status().error))
+  assert.deepEqual(backups(dir), [])
+})
+
+test('cut off before anything was rewritten: a memory changed since is left out, and it is not tried for ever', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  await child(t, 'clean', dir, 'backup:after').ended
+  const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
+  store.db.prepare("UPDATE memories SET text = 'edited password=\"Nw5pAs8Sx\"', updated_at = 'later' WHERE id = 'm1'").run()
+  store.close()
+  const { service } = world(t, dir)
+  await service.startup()
+  assert.equal(service.status().state, 'done')
+  assert.deepEqual(service.status().skipped, [{ id: 'm1', reason: 'changed' }])
+
+  const second = tempDir(t)
+  seed(second)
+  const before = dump(libraryOf(second))
+  await child(t, 'clean', second, 'backup:after').ended
+  for (let round = 0; round < 2; round += 1) await child(t, 'start', second, 'backup:after').ended
+  assert.deepEqual(dump(libraryOf(second)), before)
+  const last = world(t, second)
+  await last.service.startup()
+  assert.deepEqual([last.service.status().state, last.service.status().error], ['idle', { code: 'INTERRUPTED_UNCHANGED' }])
+  assert.deepEqual(dump(libraryOf(second)), before)
+  assert.deepEqual(backups(second), [])
 })

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { registerGuiRoutes } from '../lib/gui-routes.js'
 import { GUI_SECRETS_CLEANUP_PATH } from '../lib/secrets-cleanup.js'
 import { handleSetupAction } from '../lib/setup-routes.js'
-import { FAKE, MINE, dump, filesWith, libraryOf, openWorld, seed, tempDir } from './fixtures/secrets-world.mjs'
+import { FAKE, MINE, dump, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 function mount(runtime, connection = { requestRejection: () => undefined }) {
   const routes = new Map()
@@ -33,7 +33,7 @@ function world(t) {
   const dir = tempDir(t)
   seed(dir)
   const made = openWorld(dir)
-  t.after(() => made.close())
+  untilEnd(dir, () => made.close())
   return { ...made, ask: mount({ secretsCleanup: made.service, config: made.config }) }
 }
 
@@ -62,15 +62,18 @@ test('the whole way over the route: scan, confirm, poll, restore, delete the bac
   await service.settled()
   const done = (await ask('GET')).body
   answers.push(JSON.stringify(done))
-  assert.deepEqual(Object.keys(done).sort(), ['backend', 'backup', 'canClean', 'counts', 'embed', 'error', 'finishedAt', 'ok', 'others', 'skipped', 'state', 'step', 'verified'])
+  assert.deepEqual(Object.keys(done).sort(), ['backend', 'backups', 'canClean', 'counts', 'embed', 'error', 'finishedAt', 'lastScanAt', 'ok', 'others', 'skipped', 'state', 'step', 'verified'])
   assert.deepEqual([done.state, done.error, done.counts.cleaned], ['done', null, 3])
   assert.deepEqual(filesWith(dir, MINE), [])
-  assert.equal((await post({ action: 'restoreOne', id: 'm1' })).body.status, 'restored')
-  const lost = await post({ action: 'restoreAll' })
+  const backupId = done.backups[0].id
+  const cleaned = (await post({ action: 'listCleaned', backupId })).body
+  assert.deepEqual([cleaned.ok, cleaned.items.length], [true, 3])
+  assert.equal((await post({ action: 'restoreOne', id: 'm1', backupId })).body.status, 'restored')
+  const lost = await post({ action: 'restoreAll', backupId })
   assert.deepEqual([lost.status, lost.body.loses], [409, { added: 0, edited: 0, deleted: 0 }])
   assert.deepEqual((await post({ action: 'listOldBackups' })).body, { ok: true, backups: [] })
-  assert.deepEqual((await post({ action: 'deleteBackup', confirm: true })).body, { ok: true, deleted: 1 })
-  const gone = await post({ action: 'restoreAll', confirm: true })
+  assert.deepEqual((await post({ action: 'deleteBackup', backupId, confirm: true })).body, { ok: true, deleted: backupId })
+  const gone = await post({ action: 'restoreAll', backupId, confirm: true })
   assert.deepEqual([gone.status, gone.body.code], [410, 'BACKUP_DELETED'])
   for (const value of [...MINE, FAKE.other]) assert.ok(!answers.join().includes(value))
 })

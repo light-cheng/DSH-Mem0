@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { MINE, clean, dataOf, filesWith, libraryOf, openWorld, seed, tempDir } from './fixtures/secrets-world.mjs'
+import { MINE, clean, dataOf, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const skip = process.platform === 'win32' ? false : 'only Windows locks open files'
 
@@ -31,7 +31,7 @@ function world(t, options) {
   const dir = tempDir(t)
   seed(dir)
   const made = openWorld(dir, options)
-  t.after(() => made.close())
+  untilEnd(dir, () => made.close())
   return { ...made, dir }
 }
 
@@ -54,14 +54,15 @@ test('a backup held by another program is not reported as deleted, and goes at t
   await clean(service)
   const lib = path.dirname(libraryOf(dir))
   const [backup] = fs.readdirSync(lib).filter((name) => /\.cleanup-\d/.test(name))
+  const [{ id: backupId }] = service.status().backups
   const release = await holdFile(t, path.join(lib, backup))
-  await assert.rejects(service.deleteBackup({ confirm: true }), (error) => error.code === 'FILE_BUSY')
+  await assert.rejects(service.deleteBackup({ backupId, confirm: true }), (error) => error.code === 'FILE_BUSY')
   service.now = () => new Date(Date.now() + 8 * 86_400_000)
   service.tick()
-  assert.ok(service.status().backup, 'still there, still shown')
+  assert.equal(service.status().backups.length, 1, 'still there, still shown')
   await release()
   service.tick()
-  assert.equal(service.status().backup, null)
+  assert.deepEqual(service.status().backups, [])
 })
 
 test('the library held by another program: read it, clean it or say what is left', { skip }, async (t) => {

@@ -1,6 +1,7 @@
 /**
  * Another process at the library of `dir` (argv: mode, dir, detail).
  *   clean <point>   scans, cleans everything and is killed at <point>
+ *   start <point>   the same for what a start of the plugin takes up
  *   read            holds a read transaction open until it is told to end
  *   write           adds and edits memories until it is told to end
  * It says what it does on stdout, one word per line.
@@ -21,7 +22,7 @@ const die = () => {
 }
 const told = new Promise((resolve) => process.stdin.once('data', resolve))
 
-if (mode === 'clean') {
+if (mode === 'clean' || mode === 'start') {
   class Library extends SecretsLibrary {
     * entriesOf(entries) {
       for (const [index, entry] of entries.entries()) {
@@ -44,7 +45,7 @@ if (mode === 'clean') {
     },
   })
   if (detail === 'files:middle') world.failures.cleanSecrets = ({ apply }) => (apply ? die() : { count: 1, hits: [], ok: true })
-  await clean(world.service)
+  await (mode === 'clean' ? clean(world.service) : world.service.startup())
   say(world.service.status().state)
   await world.close()
 } else {
