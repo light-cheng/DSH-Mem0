@@ -40,6 +40,8 @@ import { createMem0Context, MEM0_CONTEXT_SERVICE, MILESTONE_EVENT } from './lib/
 import { createMem0Recall, MEM0_RECALL_SERVICE } from './lib/mem0-recall.js'
 import { createMem0Sync, MEM0_SYNC_SERVICE, SLATE_DECISION_SUPERSEDED_EVENT } from './lib/slate-sync.js'
 import { mem0Family, slateContextFor, strataBudgetFor } from './lib/family-status.js'
+import { SecretsCleanup } from './lib/secrets-cleanup.js'
+import { runningStoreJob } from './lib/setup-routes.js'
 import { createSetupGate, unconfiguredReason } from './lib/setup-state.js'
 
 export const name = 'dsh-mem0'
@@ -371,14 +373,28 @@ export async function apply(ctx, rawConfig) {
   runtime.projects = projects
   // Classifying memories that have no kind (manual run and patrol).
   attachKindBackfill(runtime, { logger })
+  // Old secrets in stored memories: found and cleaned when the user asks for it on the settings page.
+  runtime.secretsCleanup = new SecretsCleanup({
+    config,
+    client,
+    dataDir,
+    maintenance,
+    failures,
+    localizer,
+    sessionTitles,
+    kindBackfill: () => runtime.kindBackfill,
+    storeJob: runningStoreJob,
+    logger,
+  })
 
   ctx.effect(() => () => {
     lifecycle.dispose()
     maintenance.dispose()
     // A classification run ends (cancelled) before the store it writes to is closed; at most a few seconds.
     // With no run going the store closes right away, as before.
-    const running = Boolean(runtime.kindBackfill?.active)
-    const classifying = Promise.resolve(runtime.kindBackfill?.close?.())
+    // The same for a cleanup of old secrets, which stops after the step in hand.
+    const running = Boolean(runtime.kindBackfill?.active) || runtime.secretsCleanup.running
+    const classifying = Promise.all([runtime.kindBackfill?.close?.(), runtime.secretsCleanup.close()])
     if (!running) {
       client.dispose?.()
       return
@@ -390,6 +406,7 @@ export async function apply(ctx, rawConfig) {
   ctx.effect(() => {
     const timer = setInterval(() => {
       void maintenance.maybeRun('schedule')
+      runtime.secretsCleanup.tick()
     }, 60 * 60 * 1000)
     timer.unref?.()
     return () => clearInterval(timer)
@@ -530,6 +547,8 @@ export async function apply(ctx, rawConfig) {
   // backends have nothing to open. An unavailable backend stays fail-open
   // for recall.
   client.startInBackground()
+  // Expired cleanup backups, and a confirmed cleanup that was cut off; nothing else.
+  void runtime.secretsCleanup.startup()
   // A new install has no hygiene history, so the first check runs shortly
   // after startup. It is fail-open and never blocks prompt assembly.
   void maintenance.maybeRun('startup')
