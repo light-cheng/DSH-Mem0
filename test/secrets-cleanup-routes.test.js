@@ -62,7 +62,7 @@ test('the whole way over the route: scan, confirm, poll, restore, delete the bac
   await service.settled()
   const done = (await ask('GET')).body
   answers.push(JSON.stringify(done))
-  assert.deepEqual(Object.keys(done).sort(), ['backend', 'backups', 'canClean', 'counts', 'embed', 'error', 'finishedAt', 'lastScanAt', 'ok', 'others', 'skipped', 'state', 'step', 'verified'])
+  assert.deepEqual(Object.keys(done).sort(), ['backend', 'backups', 'canClean', 'counts', 'embed', 'error', 'finishedAt', 'lastScanAt', 'ok', 'others', 'skipped', 'state', 'step', 'tidy', 'unfinished', 'verified'])
   assert.deepEqual([done.state, done.error, done.counts.cleaned], ['done', null, 3])
   assert.deepEqual(filesWith(dir, MINE), [])
   const backupId = done.backups[0].id
@@ -71,6 +71,10 @@ test('the whole way over the route: scan, confirm, poll, restore, delete the bac
   assert.equal((await post({ action: 'restoreOne', id: 'm1', backupId })).body.status, 'restored')
   const lost = await post({ action: 'restoreAll', backupId })
   assert.deepEqual([lost.status, lost.body.loses], [409, { added: 0, edited: 0, deleted: 0 }])
+  assert.equal((await post({ action: 'start', tidy: true })).body.code, 'CONFIRM_REQUIRED')
+  assert.deepEqual((await post({ action: 'start', tidy: true, confirm: true })).body, { ok: true, state: 'running' })
+  await service.settled()
+  assert.equal((await ask('GET')).body.tidy, true)
   assert.deepEqual((await post({ action: 'listOldBackups' })).body, { ok: true, backups: [] })
   assert.deepEqual((await post({ action: 'deleteBackup', backupId, confirm: true })).body, { ok: true, deleted: backupId })
   const gone = await post({ action: 'restoreAll', backupId, confirm: true })

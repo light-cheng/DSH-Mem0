@@ -84,6 +84,20 @@ export function seed(dir) {
   write('session-titles.json', { version: 1, sessions: [{ sessionId: '11111111-1111-4111-8111-111111111111', title: `fix password="${FAKE.title}"` }] })
 }
 
+/** Memories with a password each, deleted by an earlier version: without `secure_delete`, in the middle of others that stay. */
+export function deleteAsBefore(dir, count = 400) {
+  const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
+  store.db.exec('PRAGMA secure_delete = OFF')
+  const passwords = Array.from({ length: count }, (_, index) => `Dl${index}x${(index * 7919) % 100_003}Qw`)
+  passwords.forEach((password, index) => {
+    putRaw(store, { id: `d${index}`, text: `password="${password}" of long ago ${'word '.repeat((index * 13) % 60)}` })
+    if (index % 4 === 0) putRaw(store, { id: `k${index}`, text: `a note that stays ${index}` })
+  })
+  passwords.forEach((_password, index) => store.delete(`d${index}`))
+  store.close()
+  return passwords
+}
+
 /** lib/secrets-library.js without a thread, for tests that step into it. */
 export function openHere(options, Library = SecretsLibrary) {
   const library = new Library(options)

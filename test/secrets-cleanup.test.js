@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { SqliteStore } from '../lib/store-sqlite.js'
-import { DATA_FILES, FAKE, MINE, OTHER, USER, clean, dataOf, dump, embedText, filesWith, libraryOf, openWorld, putRaw, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { DATA_FILES, FAKE, MINE, OTHER, USER, clean, dataOf, deleteAsBefore, dump, embedText, filesWith, libraryOf, openWorld, putRaw, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 function world(t, options) {
   const dir = tempDir(t)
@@ -636,4 +636,158 @@ test('a server list at its cap is marked as cut', async (t) => {
     assert.deepEqual([scan.truncated, scan.complete], [truncated, true])
     await service.close()
   }
+})
+
+const tidy = async (service) => {
+  await service.start({ tidy: true, confirm: true })
+  await service.settled()
+}
+
+test('tidying up alone: what was deleted long ago leaves the file, and no memory changes', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const passwords = deleteAsBefore(dir)
+  assert.ok(filesWith(path.join(dir, 'lib'), passwords).length > 0, 'the old version did leave them')
+  // The index keeps pieces of three letters, each after what it shares with the one before: count what it has besides those of the rows.
+  const indexBytes = () => sql(dir, (db) => db.prepare('SELECT SUM(length(block)) AS n FROM memories_fts_data').get().n)
+  const fresh = () => {
+    const copy = path.join(tempDir(t), 'copy.sqlite')
+    sql(dir, (db) => db.exec(`VACUUM INTO '${copy}'`))
+    const store = new SqliteStore({ filePath: copy }).open()
+    store.db.exec("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
+    store.db.exec("INSERT INTO memories_fts(memories_fts) VALUES('optimize')")
+    const { n } = store.db.prepare('SELECT SUM(length(block)) AS n FROM memories_fts_data').get()
+    store.close()
+    return n
+  }
+  const before = dump(libraryOf(dir))
+  const [stale, built] = [indexBytes(), fresh()]
+  const files = DATA_FILES.map((name) => fs.readFileSync(path.join(dataOf(dir), name), 'utf8'))
+  const { service, requests } = reopen(t, dir)
+  await assert.rejects(async () => service.start({ tidy: true }), code('CONFIRM_REQUIRED'))
+  await assert.rejects(async () => service.start({ tidy: true, confirm: true, ids: [] }), code('BAD_REQUEST'))
+  await assert.rejects(async () => service.start({ tidy: true, confirm: true, deleteIds: ['m1'] }), code('BAD_REQUEST'))
+  await assert.rejects(async () => service.start({ tidy: 'yes', confirm: true }), code('BAD_REQUEST'))
+  assert.ok(filesWith(path.join(dir, 'lib'), passwords).length > 0)
+  const steps = []
+  service.onStep = (step, when) => {
+    if (when === 'before') steps.push([step, service.status().state, service.status().tidy])
+  }
+  await tidy(service)
+  const status = service.status()
+  assert.deepEqual([status.state, status.tidy, status.verified, status.counts, status.error], ['done', true, null, {}, null])
+  assert.deepEqual(steps, ['compacting', 'flushing', 'verifying'].map((step) => [step, 'running', true]))
+  assert.deepEqual(filesWith(path.join(dir, 'lib'), passwords), [])
+  t.diagnostic(`index ${stale} -> ${indexBytes()}, built anew ${built}`)
+  assert.ok(stale > built * 1.2)
+  assert.ok(Math.abs(indexBytes() - built) < 64, 'nothing in the index but what the rows have')
+  assert.deepEqual(dump(libraryOf(dir)), before, 'words, vectors, times: the same')
+  assert.deepEqual(DATA_FILES.map((name) => fs.readFileSync(path.join(dataOf(dir), name), 'utf8')), files)
+  assert.deepEqual([backupsIn(dir), requests.length], [[], 0])
+})
+
+test('tidying up keeps the backups, their lists and the count of what was not picked', async (t) => {
+  const { service } = world(t)
+  await clean(service, (item) => item.id === 'm1')
+  const [{ id: backupId }] = service.status().backups
+  await tidy(service)
+  assert.deepEqual([service.status().state, service.status().counts], ['done', { remaining: 2 }])
+  assert.deepEqual(service.status().backups.map((item) => item.id), [backupId])
+  assert.deepEqual((await service.listCleaned({ backupId })).items.map((item) => item.id), ['m1'])
+})
+
+test('tidying up needs room for its copies, less than a cleanup', async (t) => {
+  const { service } = world(t, { freeBytes: () => 1000 })
+  const need = async (run) => {
+    let detail
+    await assert.rejects(async () => run(), (error) => {
+      detail = error.detail
+      return error.code === 'DISK_FULL'
+    })
+    return detail.needBytes
+  }
+  const { scanId } = await service.scan()
+  assert.ok(await need(() => service.start({ tidy: true, confirm: true })) < await need(() => service.start({ scanId, ids: ['m1'], confirm: true })))
+  assert.equal(service.status().state, 'ready')
+})
+
+/** A cleanup that ends with `plant` having put `text` where the last check finds it. */
+async function leftover(t, plant) {
+  const { openHere } = await import('./fixtures/secrets-world.mjs')
+  const state = { on: true }
+  const made = world(t, {
+    openLibrary: (options) => {
+      const opened = openHere(options)
+      return { ...opened, call: async (method, args) => {
+        const result = await opened.call(method, args)
+        if (method === 'vacuum' && state.on) plant(opened.library.store.db, made.dir)
+        return result
+      } }
+    },
+  })
+  await clean(made.service)
+  assert.deepEqual([made.service.status().state, made.service.status().error.code], ['needs_finish', 'LEFTOVERS'])
+  return { ...made, state }
+}
+
+const inLibrary = (db) => {
+  db.exec('PRAGMA secure_delete = OFF')
+  db.prepare("INSERT INTO meta(key, value) VALUES ('planted', ?)").run(`password="${FAKE.text}"`)
+  db.prepare("DELETE FROM meta WHERE key = 'planted'").run()
+}
+
+test('leftovers: tidying up looks for the same values again and does not call them gone while they are there', async (t) => {
+  const { service, state } = await leftover(t, inLibrary)
+  const counts = service.status().counts
+  await tidy(service)
+  let status = service.status()
+  assert.deepEqual([status.state, status.tidy, status.error, status.counts], ['needs_finish', false, { code: 'LEFTOVERS', files: ['memory.sqlite'] }, counts])
+  state.on = false
+  await tidy(service)
+  status = service.status()
+  assert.deepEqual([status.state, status.tidy, status.error], ['done', true, null])
+  assert.ok(status.verified.searched > 0)
+  assert.equal(status.verified.othersUnchecked, false)
+})
+
+test('leftovers outside the library: tidying up does not help and does not hide them', async (t) => {
+  const file = 'session-titles.json'
+  const { dir, service, state } = await leftover(t, (_db, where) => {
+    // In words the rules do not take for a password.
+    fs.writeFileSync(path.join(dataOf(where), file), JSON.stringify({ version: 1, sessions: [{ sessionId: '11111111-1111-4111-8111-111111111111', title: `about ${FAKE.text}` }] }))
+  })
+  state.on = false
+  assert.deepEqual(service.status().error.files, [file])
+  await tidy(service)
+  assert.deepEqual([service.status().state, service.status().error], ['needs_finish', { code: 'LEFTOVERS', files: [file] }])
+  // Nor when the backup, and with it the values, is gone.
+  for (const name of backupsIn(dir)) fs.rmSync(path.join(dir, 'lib', name))
+  await tidy(service)
+  assert.deepEqual([service.status().state, service.status().error], ['needs_finish', { code: 'LEFTOVERS', files: [file] }])
+})
+
+test('a scan does not hide what is unfinished', async (t) => {
+  const { service } = await leftover(t, inLibrary)
+  assert.equal(service.status().unfinished, null)
+  const scan = await service.scan()
+  assert.deepEqual(scan.unfinished, { code: 'LEFTOVERS', files: ['memory.sqlite'] })
+  assert.deepEqual([service.status().state, service.status().unfinished], ['ready', scan.unfinished])
+  const clean = world(t)
+  assert.equal((await clean.service.scan()).unfinished, null)
+  assert.equal(clean.service.status().unfinished, null)
+})
+
+test('a file that is busy halfway: what was done before it is counted, and its values are still looked for', async (t) => {
+  const { service, failures } = world(t)
+  const real = failures.cleanSecrets.bind(failures)
+  failures.cleanSecrets = (options) => (options.apply ? { ...real({ apply: false }), ok: false } : real(options))
+  await clean(service)
+  assert.deepEqual(service.status().error, { code: 'FILE_BUSY', files: ['failures.json'] })
+  await assert.rejects(async () => service.start({ tidy: true, confirm: true }), code('FINISH_FIRST'))
+  failures.cleanSecrets = real
+  service.finish()
+  await service.settled()
+  const { state, counts, verified } = service.status()
+  assert.deepEqual([state, counts.recycleBin, counts.summaries, counts.caches, verified.othersUnchecked], ['done', 1, 1, 3, false])
+  assert.ok(verified.searched >= MINE.length)
 })

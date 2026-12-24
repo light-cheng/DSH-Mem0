@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SqliteStore } from '../lib/store-sqlite.js'
-import { DATA_FILES, MINE, clean, dataOf, dump, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { DATA_FILES, MINE, clean, dataOf, deleteAsBefore, dump, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
 
@@ -73,6 +73,9 @@ test('killed at any moment, the next start ends where an undisturbed cleanup doe
     const status = service.status()
     assert.equal(status.state, 'done', JSON.stringify(status.error))
     assert.deepEqual([status.counts.cleaned, status.skipped, status.embed.pending], [3, [], 0])
+    // Values hidden in the other files by the process that is gone are known to nobody: that is said.
+    const begun = !UNCHANGED.includes(point) && !['rewrite!', 'rewriting:after', 'files:before'].includes(point)
+    assert.equal(status.verified.othersUnchecked, begun)
     assert.deepEqual(dump(libraryOf(dir)), wanted)
     assert.deepEqual(files(dir), files(once))
     assert.deepEqual(filesWith(dir, MINE), [])
@@ -91,8 +94,12 @@ test('interrupted, and the backup is gone before the next start: not called fini
   assert.equal(service.status().state, 'needs_finish')
   assert.deepEqual(service.status().error, { code: 'NOT_VERIFIED', reason: 'backup-gone' })
   assert.deepEqual(filesWith(dir, MINE), [], 'the rest was done all the same')
-  // The way out is a new look, and a new cleanup when it finds something.
-  assert.equal((await service.scan()).items.length, 0)
+  const scan = await service.scan()
+  assert.deepEqual([scan.items.length, scan.unfinished], [0, { code: 'NOT_VERIFIED', files: [] }])
+  // The way out: tidying up, which claims no check of its own.
+  await service.start({ tidy: true, confirm: true })
+  await service.settled()
+  assert.deepEqual([service.status().state, service.status().tidy, service.status().verified, service.status().error], ['done', true, null, null])
 })
 
 test('another process reads all the time: not finished until its hold on the log ends', async (t) => {
@@ -187,4 +194,37 @@ test('cut off before anything was rewritten: a memory changed since is left out,
   assert.deepEqual([last.service.status().state, last.service.status().error], ['idle', { code: 'INTERRUPTED_UNCHANGED' }])
   assert.deepEqual(dump(libraryOf(second)), before)
   assert.deepEqual(backups(second), [])
+})
+
+test('tidying up killed at any moment: taken up at the next start, no memory changed', { concurrency: 4 }, async (t) => {
+  await Promise.all(['compacting:before', 'compact!', 'vacuum!', 'compacting:after', 'flushing:before', 'checkpoint!', 'flushing:after', 'verifying:before', 'verifying:after'].map((point) => t.test(point, async (t) => {
+    const dir = tempDir(t)
+    seed(dir)
+    const passwords = deleteAsBefore(dir, 60)
+    const before = dump(libraryOf(dir))
+    await child(t, 'tidy', dir, point).ended
+    assert.deepEqual(dump(libraryOf(dir)), before)
+    const { service } = world(t, dir)
+    assert.deepEqual([service.status().state, service.status().tidy, service.status().error], ['needs_finish', true, { code: 'INTERRUPTED' }])
+    await service.startup()
+    assert.deepEqual([service.status().state, service.status().tidy, service.status().verified], ['done', true, null])
+    assert.deepEqual(dump(libraryOf(dir)), before)
+    assert.deepEqual(filesWith(path.dirname(libraryOf(dir)), passwords), [])
+    assert.deepEqual(backups(dir), [])
+  })))
+})
+
+test('tidying up while another process reads: not finished, then finished', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const reader = child(t, 'read', dir)
+  await reader.says('ready')
+  const { service } = world(t, dir)
+  await service.start({ tidy: true, confirm: true })
+  await service.settled()
+  assert.deepEqual([service.status().state, service.status().tidy, service.status().error], ['needs_finish', true, { code: 'LIBRARY_BUSY' }])
+  await reader.end()
+  service.finish()
+  await service.settled()
+  assert.equal(service.status().state, 'done')
 })
