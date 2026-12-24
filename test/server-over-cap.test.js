@@ -200,6 +200,35 @@ for (const listSize of [20, 100, 1000]) {
   })
 }
 
+// Mem0 1.x (servers before 2026-04-15) wants user_id beside the filters, else
+// it answers 500, and gives the distance as the score: 1 is far away.
+const mem0V1 = (rows) => (body) => {
+  if (!body.user_id) return { status: 500, body: { detail: "At least one of 'user_id', 'agent_id', or 'run_id' must be provided." } }
+  const hits = rows.filter((row) => Object.entries(body.filters).every(([key, value]) => (key === 'user_id' ? row.user_id : row.metadata?.[key]) === value))
+  return { status: 200, body: { results: hits.map((row) => ({ ...row, score: row.memory === body.query ? 0 : 0.99 })).sort((a, b) => a.score - b.score).slice(0, 100) } }
+}
+
+test('a Mem0 1.x server: decisions beyond its list of 100 are found, and a far memory is no duplicate of a rule', async (t) => {
+  const rows = fillers(110)
+  const server = fakeServer(t, rows, { listSize: 100, search: mem0V1(rows) })
+  const first = await server.sync.recordDecision(decision('dec-1'))
+  assert.equal(first.event, 'ADD')
+  assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: first.id })
+  await supersede(t, server)
+  assert.deepEqual(rows.filter((row) => row.metadata.dsh_superseded_at).map((row) => row.id), [first.id])
+  const rule = await server.sync.promoteRule({ ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser: true })
+  assert.equal(rule.event, 'ADD')
+  assert.equal(rows.length, 112)
+})
+
+test('a newer server is never sent user_id beside the filters', async (t) => {
+  const server = fakeServer(t, fillers(5))
+  await server.sync.recordDecision(decision('dec-1'))
+  const searches = server.log.filter((entry) => entry.path === '/search')
+  assert.equal(searches.length, 2)
+  assert.ok(searches.every((entry) => !('user_id' in entry.body)))
+})
+
 test('a decision the list holds is found there, with no search', async (t) => {
   const rows = [...fillers(5), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
   const server = fakeServer(t, rows)
