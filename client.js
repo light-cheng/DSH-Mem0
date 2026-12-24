@@ -300,6 +300,7 @@ window.__ModuleLoader__.load({
       extractStatsOutput: 'output {completion}/{max} tokens',
       extractStatsReasoning: '{reasoning} thinking',
       retrySaved: 'Saved after one retry',
+      retryPartial: 'The LLM answer was cut off twice, so the turn was read in two halves; one half could not be read and was not saved',
       retryFailed: 'Retry failed too',
       dockCircuitOpen: 'Memory paused',
       dockCaptureSkippedShort: 'Capture skipped (too short)',
@@ -1710,6 +1711,7 @@ window.__ModuleLoader__.load({
       extractStatsOutput: '输出 {completion}/{max} token',
       extractStatsReasoning: '其中思考 {reasoning}',
       retrySaved: '重试后已保存',
+      retryPartial: 'LLM 回复两次被截断，已把这一轮拆成两半分别抽取；其中一半抽取失败，没有保存',
       retryFailed: '重试仍失败',
       dockCircuitOpen: '记忆已暂停',
       dockCaptureSkippedShort: '保存已跳过（内容太短）',
@@ -3719,6 +3721,7 @@ window.__ModuleLoader__.load({
               : template(t('retryPendingExtraction'), { reason: t(`extractReason_${record.extractReason || 'not_json'}`) }))
       }
       if (record.retry === 'saved') lines.push(t('retrySaved'))
+      if (record.retry === 'partial') lines.push(t('retryPartial'))
       if (record.retry === 'failed') lines.push(t('retryFailed'))
       return lines
     }
