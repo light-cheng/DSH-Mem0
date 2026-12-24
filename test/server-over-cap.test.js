@@ -205,7 +205,7 @@ for (const listSize of [20, 100, 1000]) {
 const mem0V1 = (rows) => (body) => {
   if (!body.user_id) return { status: 500, body: { detail: "At least one of 'user_id', 'agent_id', or 'run_id' must be provided." } }
   const hits = rows.filter((row) => Object.entries(body.filters).every(([key, value]) => (key === 'user_id' ? row.user_id : row.metadata?.[key]) === value))
-  return { status: 200, body: { results: hits.map((row) => ({ ...row, score: row.memory === body.query ? 0 : 0.99 })).sort((a, b) => a.score - b.score).slice(0, 100) } }
+  return { status: 200, body: { results: hits.map((row) => ({ ...row, score: row.memory === body.query ? 0 : 0.99 })).sort((a, b) => a.score - b.score).slice(0, body.limit ?? 100) } }
 }
 
 test('a Mem0 1.x server: decisions beyond its list of 100 are found, and a far memory is no duplicate of a rule', async (t) => {
@@ -219,6 +219,49 @@ test('a Mem0 1.x server: decisions beyond its list of 100 are found, and a far m
   const rule = await server.sync.promoteRule({ ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser: true })
   assert.equal(rule.event, 'ADD')
   assert.equal(rows.length, 112)
+})
+
+test('a Mem0 1.x server: recall works, with a similarity for its distance, the threshold and the limit applied', async (t) => {
+  const rows = [...fillers(30), inProject('dec', TEXT), inProject('expired', TEXT)]
+  const server = fakeServer(t, rows, { listSize: 100, search: mem0V1(rows) })
+  const partitions = [{ scope: 'project', project_id: PROJECT }]
+  const { results } = await server.client.search(TEXT, { user_id: USER }, { topK: 5, threshold: 0.5, partitions })
+  assert.deepEqual(results.map((row) => [row.id, row.score]), [['dec', 1], ['expired', 1]])
+  assert.equal((await server.client.search(TEXT, { user_id: USER }, { topK: 5 })).results.length, 5)
+  const sent = server.log.filter((entry) => entry.path === '/search').map((entry) => entry.body)
+  // Asked the newer way once, then the way that worked. 1.x would keep the far ones for a threshold.
+  assert.deepEqual(sent.map((body) => [body.user_id, body.limit, body.threshold]), [[undefined, undefined, 0.5], [USER, 40, undefined], [USER, 5, undefined]])
+})
+
+test('a 1.x server whose store gives a similarity already: it is kept', async (t) => {
+  const answers = [{ id: 'near', memory: 'a', score: 0.9 }, { id: 'far', memory: 'b', score: 0.2 }]
+  const server = fakeServer(t, [], { search: (body) => (body.user_id ? { status: 200, body: { results: answers } } : { status: 500, body: { detail: 'user_id must be provided' } }) })
+  assert.deepEqual((await server.client.search('a', { user_id: USER }, { threshold: 0.5 })).results.map((row) => [row.id, row.score]), [['near', 0.9]])
+})
+
+test('a server updated from 1.x while the plugin runs is asked the newer way again', async (t) => {
+  let old = true
+  const refuse = { status: 500, body: { detail: 'user_id' } }
+  const server = fakeServer(t, [], { search: (body) => (Boolean(body.user_id) === old ? { status: 200, body: { results: [] } } : refuse) })
+  const ask = async () => { const before = server.count('POST', '/search'); await server.client.search('a', { user_id: USER }); return server.count('POST', '/search') - before }
+  assert.deepEqual([await ask(), await ask()], [2, 1])
+  old = false
+  assert.deepEqual([await ask(), await ask()], [2, 1])
+})
+
+test('a newer server whose search fails with 500: that error is reported, not the one of the second try; nothing is stored', async (t) => {
+  const search = (body) => (body.user_id ? { status: 400, body: { detail: 'Top-level entity parameters are not supported' } } : { status: 500, body: { detail: 'the embedding service is down' } })
+  const server = fakeServer(t, fillers(5), { search })
+  const original = (error) => error.status === 500 && /embedding service is down/.test(error.message)
+  await assert.rejects(server.client.search('a', { user_id: USER }, { topK: 5 }), original)
+  await assert.rejects(server.client.searchExact(TEXT, { user_id: USER }), original)
+  assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: false, reason: 'error' })
+  assert.equal(server.count('POST', '/memories'), 0)
+})
+
+test('a 1.x server whose search fails: its own error is reported, not the complaint about the newer request', async (t) => {
+  const server = fakeServer(t, [], { search: (body) => ({ status: 500, body: { detail: body.user_id ? 'the embedding service is down' : "At least one of 'user_id', 'agent_id', or 'run_id' must be provided." } }) })
+  await assert.rejects(server.client.search('a', { user_id: USER }), /embedding service is down/)
 })
 
 test('a newer server is never sent user_id beside the filters', async (t) => {
