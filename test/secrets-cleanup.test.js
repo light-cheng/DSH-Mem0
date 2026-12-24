@@ -43,7 +43,7 @@ test('a scan lists this user\'s memories, counts the rest and changes nothing', 
   const files = DATA_FILES.map((name) => fs.readFileSync(path.join(dataOf(dir), name), 'utf8'))
   const scan = await service.scan()
   assert.deepEqual(scan.items.map((item) => item.id).sort(), ['m1', 'm2', 'm4'])
-  assert.deepEqual(scan.others, { recentMessages: 1, recycleBin: 1, summaries: 1, caches: 3, oldBackups: 0, otherUsers: 1 })
+  assert.deepEqual(scan.others, { recentMessages: 1, recycleBin: 1, recycleBinOther: 0, summaries: 1, caches: 3, oldBackups: 0, otherUsers: 1 })
   assert.deepEqual(scan.counts, { found: 3, likely: 3, foreign: 1, onlyRedacted: 0, dismissed: 0 })
   assert.equal(scan.complete, true)
   assert.equal(service.status().state, 'ready')
@@ -790,4 +790,80 @@ test('a file that is busy halfway: what was done before it is counted, and its v
   const { state, counts, verified } = service.status()
   assert.deepEqual([state, counts.recycleBin, counts.summaries, counts.caches, verified.othersUnchecked], ['done', 1, 1, 3, false])
   assert.ok(verified.searched >= MINE.length)
+})
+
+/** Bin entries of other scopes, and summaries that say whose those are: `[scopeKey, userId (undefined: not known), memory]`. */
+function binOf(dir, entries) {
+  const file = path.join(dataOf(dir), 'recycle-bin.json')
+  const bin = JSON.parse(fs.readFileSync(file, 'utf8'))
+  entries.forEach(([scopeKey, , memory], index) => bin.entries.push({ binId: `s${index}`, scopeKey, deletedAt: new Date().toISOString(), reason: 'model', memory: { id: `s${index}`, memory, metadata: { source: 'dsh' } } }))
+  fs.writeFileSync(file, `${JSON.stringify(bin)}\n`)
+  const state = path.join(dataOf(dir), 'maintenance.json')
+  const saved = JSON.parse(fs.readFileSync(state, 'utf8'))
+  saved.version = 2
+  saved.scopes = Object.fromEntries(entries.filter(([, userId]) => userId).map(([scopeKey, userId]) => [scopeKey, { scope: { userId }, profile: { text: `about ${userId}` } }]))
+  fs.writeFileSync(state, JSON.stringify(saved, null, 2))
+  return () => Object.fromEntries(JSON.parse(fs.readFileSync(file, 'utf8')).entries.map((entry) => [entry.binId, entry]))
+}
+
+test('recycle bin: what this user deleted under another library path is cleaned, the rest is only counted', async (t) => {
+  const { dir, service } = world(t)
+  const read = binOf(dir, [
+    ['moved', USER, 'password="Kp4wOlder8Xs" from the old library'],
+    ['theirs', OTHER, 'password="Vd6yTheirs3Qm" of somebody else'],
+    ['forgotten', undefined, 'password="Jc5uNobody9Re" of who knows whom'],
+    ['theirs', OTHER, 'nothing secret here'],
+  ])
+  const before = read()
+  const scan = await clean(service)
+  assert.deepEqual([scan.others.recycleBin, scan.others.recycleBinOther, scan.others.otherUsers], [2, 2, 1])
+  const { state, error, counts, verified } = service.status()
+  assert.deepEqual([state, error, counts.recycleBin, verified.elsewhere], ['done', null, 2, 0])
+  const after = read()
+  assert.equal(after.s0.memory.memory, 'password="[REDACTED]" from the old library')
+  assert.deepEqual([after.s1, after.s2, after.s3], [before.s1, before.s2, before.s3])
+  const again = await service.scan()
+  assert.deepEqual([again.others.recycleBin, again.others.recycleBinOther], [0, 2])
+})
+
+test('recycle bin: only entries that stay are no reason to clean', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  binOf(dir, [['theirs', OTHER, 'password="Vd6yTheirs3Qm" of somebody else']])
+  const scan = await service.scan()
+  assert.deepEqual([scan.items, scan.others.recycleBin, scan.others.recycleBinOther], [[], 0, 1])
+  await assert.rejects(async () => service.start({ scanId: scan.scanId, ids: [], confirm: true }), code('NOTHING_SELECTED'))
+})
+
+for (const [whose, userId] of [['of another user', OTHER], ['of nobody known', undefined]]) {
+  test(`recycle bin: the same password in an entry ${whose} is counted, not a leftover`, async (t) => {
+    const { dir, service } = world(t)
+    const read = binOf(dir, [['kept', userId, `password="${FAKE.text}" and "${FAKE.bin}"`]])
+    const before = read()
+    await clean(service)
+    const { state, error, verified } = service.status()
+    assert.deepEqual([state, error, verified.elsewhere], ['done', null, 2])
+    assert.deepEqual(read().s0, before.s0)
+    assert.equal(filesWith(path.join(dir, 'lib'), [FAKE.text]).length, 0)
+  })
+}
+
+test('recycle bin: an entry that stays does not excuse the same password in one of our own', async (t) => {
+  const { dir, service } = world(t)
+  // Plain words, which the rules do not take for a password.
+  binOf(dir, [['kept', OTHER, `password="${FAKE.text}"`], ['moved', USER, `about ${FAKE.text}`]])
+  await clean(service)
+  assert.deepEqual([service.status().state, service.status().error], ['needs_finish', { code: 'LEFTOVERS', files: ['recycle-bin.json'] }])
+})
+
+test("another user's summary with the same password is no leftover either", async (t) => {
+  const { dir, service } = world(t)
+  binOf(dir, [['theirs', OTHER, 'plain']])
+  const file = path.join(dataOf(dir), 'maintenance.json')
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+  saved.scopes.theirs.profile.text = `password="${FAKE.text}"`
+  fs.writeFileSync(file, JSON.stringify(saved, null, 2))
+  await clean(service)
+  assert.deepEqual([service.status().state, service.status().verified?.elsewhere], ['done', 1])
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).scopes.theirs.profile.text, `password="${FAKE.text}"`)
 })
