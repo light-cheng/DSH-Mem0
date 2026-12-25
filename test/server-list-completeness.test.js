@@ -85,7 +85,38 @@ test('the total is asked for only when a caller needs to know', async (t) => {
 
 test('a user total from a cut-off scan is marked partial', () => {
   assert.equal(extractEntityMemoryCount([{ type: 'user', id: USER, total_memories: 10_000 }], USER).partial, true)
-  assert.equal(extractEntityMemoryCount([{ type: 'user', id: USER, total_memories: 5000 }, { type: 'agent', id: 'dsh', total_memories: 5000 }], USER).partial, undefined)
+  // The scan stops at 10,000 memories of any kind: 9,980 that only have an agent leave room for 20 of the user's.
+  // One with a user and an agent is counted twice, so the sum may say "not known" too early, never too late.
+  for (const type of ['agent', 'run']) assert.equal(extractEntityMemoryCount([{ type, id: 'other', total_memories: 9980 }, { type: 'user', id: USER, total_memories: 20 }], USER).partial, true)
+  assert.equal(extractEntityMemoryCount([{ type: 'user', id: USER, total_memories: 4999 }, { type: 'agent', id: 'dsh', total_memories: 5000 }], USER).partial, undefined)
+})
+
+test('a 200 without a memory list is an error, not an empty library; every official shape is read', async (t) => {
+  const rows = rowsOf(3)
+  const { client, config } = server(t, rows, { total: 3 })
+  const { maintenance } = maintenanceFor(t, client, config)
+  await maintenance.resetProfile()
+  const saved = JSON.stringify(maintenance.state.read())
+  assert.match(saved, /Distinct fact number 1/)
+  const original = globalThis.fetch
+  let payload
+  globalThis.fetch = async (input, init) => (new URL(String(input)).pathname === '/memories' ? new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } }) : original(input, init))
+  for (payload of [{}, null, { results: null }, { results: { a: 1 } }, { detail: 'odd' }, 'text']) {
+    const bad = (error) => error.code === 'BAD_RESPONSE' && !/odd|text/.test(error.message)
+    await assert.rejects(listed(client), bad, JSON.stringify(payload))
+    await assert.rejects(client.partitionCounts({ user_id: USER }), bad)
+    await assert.rejects(maintenance.resetProfile(), bad)
+    assert.equal(JSON.stringify(maintenance.state.read()), saved, 'nothing dropped')
+  }
+  // Mem0 2.x and 1.x, 1.x with a graph, and the bare list of the oldest ones.
+  for (payload of [{ results: rows }, { results: rows, relations: [] }, rows]) assert.equal((await listed(client)).results.length, 3)
+  for (payload of [{ results: [] }, []]) assert.deepEqual(await listed(client), { results: [] })
+})
+
+test('the connection check without a memory list is an error, not 0 memories', async (t) => {
+  const { client } = server(t, [])
+  globalThis.fetch = async (input) => new Response('{"detail":"odd"}', { status: new URL(String(input)).pathname === '/memories' ? 200 : 404, headers: { 'content-type': 'application/json' } })
+  await assert.rejects(client.health(), { code: 'BAD_RESPONSE' })
 })
 
 test('status and connection test: a listed count is "at least", a total is the total', async (t) => {
@@ -204,6 +235,36 @@ test('a summary whose memories an incomplete list leaves out is kept; a complete
   await maintenance.resetProfile()
   assert.doesNotMatch(texts(), /Prefers short answers/)
   assert.doesNotMatch(texts(), /"project:p1"/)
+})
+
+test('only superseded memories of a project are listed: its summary is kept unless the list is complete, or its sources are superseded', async (t) => {
+  const inProject = (id, extra = {}) => ({ ...rowsOf(1, { dsh_scope: 'project', dsh_project_id: 'p1', ...extra })[0], id, memory: `Project fact ${id}` })
+  const superseded = { dsh_superseded_at: OLD }
+  const setup = async () => {
+    const rows = [inProject('active')]
+    const options = { listSize: 20 }
+    const { client, config } = server(t, rows, options)
+    const { maintenance } = maintenanceFor(t, client, config)
+    await maintenance.resetProfile()
+    const text = () => JSON.stringify(maintenance.state.read())
+    assert.match(text(), /Project fact active/)
+    return { rows, options, maintenance, text }
+  }
+  const beyond = await setup()
+  beyond.rows.unshift(inProject('old', superseded), ...rowsOf(19))
+  await beyond.maintenance.resetProfile()
+  assert.match(beyond.text(), /Project fact active/, 'its source is not listed: not known to be gone')
+
+  const marked = await setup()
+  marked.rows[0].metadata = { ...marked.rows[0].metadata, ...superseded }
+  await marked.maintenance.resetProfile()
+  assert.doesNotMatch(marked.text(), /Project fact active/, 'its source is superseded')
+
+  const complete = await setup()
+  complete.rows.splice(0, 1, inProject('old', superseded))
+  complete.options.total = 1
+  await complete.maintenance.resetProfile()
+  assert.doesNotMatch(complete.text(), /Project fact active/, 'the list is complete')
 })
 
 test('tools: "at least" and "may hold more" instead of a total or "empty"', async (t) => {

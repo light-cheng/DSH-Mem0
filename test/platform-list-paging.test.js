@@ -83,6 +83,22 @@ test('a memory shown on two pages (one was added meanwhile) is listed once', asy
   assert.equal((await client.list({ user_id: USER }, { topK: 1000 })).results.length, 300)
 })
 
+test('the last page came, but the count says there are more than were read: marked truncated', async (t) => {
+  const overlap = (extra) => platform(rowsOf(400), { edit: (page, answer) => (page === 2 ? { ...answer, results: rowsOf(399).slice(199), ...extra } : answer) }).client
+  for (const extra of [{ next: null }, { next: undefined }]) {
+    const result = await overlap(extra).list({ user_id: USER }, { topK: 1000 })
+    assert.deepEqual([result.results.length, result.truncated], [399, true])
+  }
+  const { maintenance } = maintenanceFor(t, overlap({}))
+  assert.equal((await maintenance.run('manual', { dryRun: true })).scanLimited, true)
+})
+
+test('one Platform page without a memory list is an error, not an empty library', async () => {
+  const { client } = platform([], { edit: () => ({ detail: 'odd' }) })
+  await assert.rejects(client.list({ user_id: USER }, { page: 1, pageSize: 20 }), { code: 'BAD_RESPONSE' })
+  await assert.rejects(client.list({ user_id: USER }), { code: 'BAD_RESPONSE' })
+})
+
 test('without next, count says whether there is more', async () => {
   const { client } = platform(rowsOf(250), { edit: (_page, { next: _next, ...answer }) => answer })
   const result = await client.list({ user_id: USER }, { topK: 1000 })
