@@ -321,6 +321,7 @@ test('memory_ls and memory_tree on Platform: a listing cut short is "at least", 
   const some = platform(rowsOf(300))
   assert.match(await some('memory_ls', { uri: 'memory://global' }), /^memory:\/\/global: at least 300 memories, showing 1-20[\s\S]*may hold more/)
   assert.match(await some('memory_tree'), /global: at least 300 memories[\s\S]*may hold more/)
+  assert.match(await some('memory_tree'), /\(The backend may hold more memories than it listed; a search looks beyond that list\.\)/)
   const hidden = platform(rowsOf(300).map(({ id: _id, ...row }) => row))
   assert.match(await hidden('memory_ls', { uri: 'memory://global' }), /^memory:\/\/global: none listed[\s\S]*may hold more/)
 })
