@@ -1054,3 +1054,87 @@ test('the summary match of the patrol leaves memories with another Slate id alon
   await maintenance.run('manual')
   assert.deepEqual(marked(), ['plain'])
 })
+
+// One rule id and text, promoted from two projects.
+const OTHER = 'p-supersede-other'
+const twoProjects = {
+  local: (t) => {
+    const { client, config } = makeNative(t, { slateSupersedeGlobal: true })
+    return { client, config }
+  },
+  server: (t) => syncServer(t, [], true),
+}
+for (const [backend, setUp] of Object.entries(twoProjects)) {
+  for (const order of ['as listed', 'reversed']) {
+    test(`${backend}, ${order}: a rule promoted from another project does not bring back the outdated one of the first`, async (t) => {
+      const { client, config } = setUp(t)
+      // Which of the two is listed first must not matter.
+      if (order === 'reversed') {
+        for (const call of ['listPartition', 'search', 'searchExact']) {
+          const original = client[call]?.bind(client)
+          if (original) client[call] = async (...args) => {
+            const res = await original(...args)
+            return { ...res, results: [...res.results].reverse() }
+          }
+        }
+      }
+      const sync = createMem0Sync({ config, client })
+      const lc = makeLifecycle(t, client, config)
+      const promote = (project, at) => sync.promoteRule({ ruleId: 'u.shared', text: 'Rule text', sourceProjects: [project], confirmedByUser: true, at })
+      // Claimed once in the whole process: an instant of its own for each case.
+      const own = Object.keys(twoProjects).indexOf(backend) * 2 + (order === 'reversed' ? 1 : 0)
+      const gone = async (project, day) => {
+        const at = day.replace('00.000Z', `0${own}.000Z`)
+        lc.onSlateSuperseded({ version: 1, projectId: project, decisionId: 'u.shared', kind: 'rule', scope: 'global', oldSummary: 'Rule text', at })
+        await lc.supersededQueue
+      }
+      const outdated = async () => (await client.list({ user_id: USER }, { topK: 100 })).results.filter((row) => row.superseded === true).map((row) => row.id).sort()
+      const count = async () => (await client.list({ user_id: USER }, { topK: 100 })).results.length
+
+      const a = await promote(PROJECT, '2026-12-01T00:00:00.000Z')
+      await gone(PROJECT, '2026-12-02T00:00:00.000Z')
+      assert.deepEqual(await outdated(), [a.id])
+
+      const b = await promote(OTHER, '2026-12-03T00:00:00.000Z')
+      assert.equal(b.event, 'ADD')
+      assert.deepEqual((await client.get(b.id)).metadata.slate_projects, [OTHER])
+      assert.deepEqual(await outdated(), [a.id], 'the first stays outdated')
+      assert.deepEqual(await promote(OTHER, '2026-12-03T00:00:00.000Z'), { ok: true, event: 'DEDUP', id: b.id })
+
+      await gone(OTHER, '2026-12-04T00:00:00.000Z')
+      assert.deepEqual(await outdated(), [a.id, b.id].sort())
+      // Old requests sent again: each finds its own, and nothing is stored.
+      assert.deepEqual(await promote(OTHER, '2026-12-03T00:00:00.000Z'), { ok: true, event: 'DEDUP', id: b.id })
+      assert.deepEqual(await promote(PROJECT, '2026-12-01T00:00:00.000Z'), { ok: true, event: 'DEDUP', id: a.id })
+      assert.equal(await count(), 2)
+
+      assert.deepEqual(await promote(OTHER, '2026-12-05T00:00:00.000Z'), { ok: true, event: 'DEDUP', id: b.id, restored: true })
+      assert.deepEqual(await outdated(), [a.id])
+      await gone(OTHER, '2026-12-06T00:00:00.000Z')
+      assert.deepEqual(await outdated(), [a.id, b.id].sort(), 'only its own copy was valid')
+      assert.equal(await count(), 2)
+    })
+  }
+
+  test(`${backend}: a valid rule of another project is still a duplicate, with nothing written`, async (t) => {
+    const { client, config } = setUp(t)
+    const sync = createMem0Sync({ config, client })
+    const rule = { ruleId: 'u.shared', text: 'Rule text', confirmedByUser: true, at: LATER }
+    const a = await sync.promoteRule({ ...rule, sourceProjects: [PROJECT] })
+    assert.deepEqual(await sync.promoteRule({ ...rule, sourceProjects: [OTHER] }), { ok: true, event: 'DEDUP', id: a.id })
+    assert.deepEqual((await client.get(a.id)).metadata.slate_projects, [PROJECT])
+  })
+
+  test(`${backend}: a decision with the same id in two projects: each call sees its own project only`, async (t) => {
+    const { client, config } = setUp(t)
+    const sync = createMem0Sync({ config, client })
+    const record = (projectId, at) => sync.recordDecision({ decisionId: 'dec-shared', projectId, text: 'Rule text', at })
+    const a = await record(PROJECT, '2026-12-01T00:00:00.000Z')
+    await client.markSuperseded([a.id], { refId: 'dec-shared', at: '2026-12-02T00:00:00.000Z', exactRef: true })
+    const b = await record(OTHER, '2026-12-03T00:00:00.000Z')
+    assert.equal(b.event, 'ADD')
+    assert.deepEqual(await record(OTHER, '2026-12-03T00:00:00.000Z'), { ok: true, event: 'DEDUP', id: b.id })
+    assert.equal((await client.get(a.id)).superseded, true)
+    assert.deepEqual(await record(PROJECT, '2026-12-04T00:00:00.000Z'), { ok: true, event: 'DEDUP', id: a.id, restored: true })
+  })
+}
