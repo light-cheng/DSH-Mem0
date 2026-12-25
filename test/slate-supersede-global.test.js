@@ -832,10 +832,11 @@ test('local backend: scope project leaves a pinned copy alone', async (t) => {
   assert.notEqual(store.get('copy').superseded, true)
 })
 
-test('normalizeSupersededEvent keeps a known scope, for a rule only', () => {
+test('normalizeSupersededEvent keeps a known scope for a rule, and only `project` for a decision', () => {
   for (const scope of ['all', 'global', 'project']) {
     assert.equal(normalizeSupersededEvent(event({ scope, kind: 'rule' })).scope, scope)
-    for (const kind of ['decision', undefined]) assert.equal('scope' in normalizeSupersededEvent(event({ scope, kind })), false)
+    assert.equal('scope' in normalizeSupersededEvent(event({ scope })), false)
+    assert.equal(normalizeSupersededEvent(event({ scope, kind: 'decision' })).scope, scope === 'project' ? 'project' : undefined)
   }
   for (const scope of [undefined, '', 'planet', 7, null, ['all']]) assert.equal('scope' in normalizeSupersededEvent(event({ scope, kind: 'rule' })), false)
 })
