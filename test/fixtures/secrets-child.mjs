@@ -4,6 +4,8 @@
  *   tidy <point>    the same for tidying up alone
  *   start <point>   the same for what a start of the plugin takes up
  *   begin           scans and starts a cleanup, says the code when it is refused, else its state at the end
+ *   pause <method>  scans, cleans everything and waits before <method> of the library until told to go on
+ *   lock            holds the write lock until told to end, without any record of a cleanup
  *   restore         restores the whole library from its newest backup, waits inside until told to go on
  *   read            holds a read transaction open until it is told to end
  *   bulk <what:point>  rewrites, deletes or restores many memories in one transaction and is killed: before the
@@ -85,12 +87,12 @@ if (['clean', 'tidy', 'start'].includes(mode)) {
     say(error.code)
   }
   await world.close()
-} else if (mode === 'restore') {
+} else if (mode === 'restore' || mode === 'pause') {
   const world = openWorld(dir, {
     openLibrary: (options) => {
       const opened = openHere(options)
       return { ...opened, call: async (method, args) => {
-        if (method === 'restoreAll') {
+        if (method === (detail ?? 'restoreAll')) {
           say('inside')
           await told
         }
@@ -99,15 +101,25 @@ if (['clean', 'tidy', 'start'].includes(mode)) {
     },
   })
   try {
-    await restoreWhole(world.service, world.service.status().backups[0].id)
-    say('restored')
+    if (mode === 'pause') {
+      await clean(world.service)
+      say(world.service.status().state)
+    } else {
+      await restoreWhole(world.service, world.service.status().backups[0].id)
+      say('restored')
+    }
   } catch (error) {
     say(error.code)
   }
   await world.close()
 } else {
   const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
-  if (mode === 'read') {
+  if (mode === 'lock') {
+    store.db.exec('BEGIN IMMEDIATE')
+    say('inside')
+    await told
+    store.db.exec('ROLLBACK')
+  } else if (mode === 'read') {
     store.db.exec('BEGIN')
     store.db.prepare('SELECT COUNT(*) FROM memories').get()
     say('ready')

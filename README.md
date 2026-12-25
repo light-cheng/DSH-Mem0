@@ -408,7 +408,7 @@ Changing only the embedding model in the setup wizard goes straight to step 4 af
 
 **Extraction failures.** When an answer is cut off (`finish_reason=length`), the capture is retried once with twice the output budget (up to 65536) and low reasoning effort (left as configured when the model does not take it). Cut off again, the local backend asks for the turn in two halves, once each, within the same write timeout; if one half fails, the other is still saved and the failure is recorded. An answer that is not JSON or empty is retried once; a refusal is not. A failed extraction records its `finish_reason`, output budget and token counts in the failure history and the Memory activity card (numbers only, never text). Extraction failures do not count toward the circuit breaker: the LLM answered, so pausing memory would not help.
 
-**Errors.** SQLite errors are attributed to the vector store with a short code: `busy` (another process held the file too long; retried with the next call), `readonly`, `corrupt`, `disk_full`, `cantopen`, `ioerr`, or `schema_newer` (written by a newer DSH-Mem0). Configuration errors (no embedder configured, embedder mismatch, newer schema) are not retried until the settings or `oss.json` change.
+**Errors.** SQLite errors are attributed to the vector store with a short code: `busy` (another process held the file too long: a read is made again with the next call, a change was not saved), `readonly`, `corrupt`, `disk_full`, `cantopen`, `ioerr`, or `schema_newer` (written by a newer DSH-Mem0). Configuration errors (no embedder configured, embedder mismatch, newer schema) are not retried until the settings or `oss.json` change.
 
 **File permissions.** On macOS and Linux the file and its `-wal` / `-shm` companions are set to mode 0600. On Windows they inherit the ACL of `%USERPROFILE%\.dsh\mem0`, which by default only your account, SYSTEM and Administrators can read; keep the folder out of synced or shared folders.
 
@@ -564,7 +564,7 @@ net start winnat
 Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 ```
 
-**The store file.** `readonly` or `cantopen` means the plugin cannot write `%USERPROFILE%\.dsh\mem0\memory.sqlite`: check that the folder exists and is yours, and that it is not inside OneDrive or another synced folder. `busy` means another DSH process held the file for more than 5 seconds; it is retried with the next memory call.
+**The store file.** `readonly` or `cantopen` means the plugin cannot write `%USERPROFILE%\.dsh\mem0\memory.sqlite`: check that the folder exists and is yours, and that it is not inside OneDrive or another synced folder. `busy` means another DSH process held the file for more than 5 seconds: a read is made again with the next memory call, a change was not saved. While old secrets are cleaned or a backup is restored, writes wait instead: automatic saves until it ends, tools and the settings page up to 60 seconds.
 
 **After installing or updating a plugin**, check memory once:
 

@@ -408,7 +408,7 @@ config:
 
 **抽取失败。** 回复被截断（`finish_reason=length`）时，这次保存会用加倍的输出上限（最多 65536）、低推理强度重试一次（模型不接受推理强度参数时保持原设置）。仍被截断时，本地后端会把这一轮对话拆成两半各抽取一次，总时间不超过同一个写入超时；其中一半失败时，另一半照常保存，并记一条失败。回复不是 JSON 或为空时重试一次；模型拒答不重试。抽取失败会把 `finish_reason`、输出上限和 token 数记进失败历史和「记忆活动」卡片（只有数字，不含文本）。抽取失败不计入熔断：LLM 已经回答了，暂停记忆也没用。
 
-**错误。** SQLite 错误归到向量库，并带一个短代码：`busy`（另一个进程占用文件太久；下次读写时重试）、`readonly`、`corrupt`、`disk_full`、`cantopen`、`ioerr`，或 `schema_newer`（由更新版本的 DSH-Mem0 写入）。配置错误（没配 embedding、embedding 不匹配、schema 更新）在设置或 `oss.json` 改动之前不会重试。
+**错误。** SQLite 错误归到向量库，并带一个短代码：`busy`（另一个进程占用文件太久：读取会在下次调用时重来，修改则没有保存）、`readonly`、`corrupt`、`disk_full`、`cantopen`、`ioerr`，或 `schema_newer`（由更新版本的 DSH-Mem0 写入）。配置错误（没配 embedding、embedding 不匹配、schema 更新）在设置或 `oss.json` 改动之前不会重试。
 
 **文件权限。** 在 macOS 和 Linux 上，数据库文件及其 `-wal` / `-shm` 文件权限设为 0600。在 Windows 上它们继承 `%USERPROFILE%\.dsh\mem0` 的 ACL，默认只有你的账号、SYSTEM 和 Administrators 能读；不要把这个目录放进同步盘或共享目录。
 
@@ -564,7 +564,7 @@ net start winnat
 Invoke-RestMethod http://127.0.0.1:15434/api/tags   # Ollama
 ```
 
-**数据库文件。** `readonly` 或 `cantopen` 表示插件写不了 `%USERPROFILE%\.dsh\mem0\memory.sqlite`：检查目录是否存在、是否属于你，并且不在 OneDrive 等同步目录里。`busy` 表示另一个 DSH 进程占用文件超过 5 秒；下次读写记忆时会重试。
+**数据库文件。** `readonly` 或 `cantopen` 表示插件写不了 `%USERPROFILE%\.dsh\mem0\memory.sqlite`：检查目录是否存在、是否属于你，并且不在 OneDrive 等同步目录里。`busy` 表示另一个 DSH 进程占用文件超过 5 秒：读取会在下次调用时重来，修改则没有保存。清理旧密码或恢复备份期间，写入会先等着：自动保存等到结束，工具和设置页最多等 60 秒。
 
 **安装或更新插件后**，检查一次记忆：
 
