@@ -415,3 +415,27 @@ test('a jump to a memory the server did not list reads it by id; only a sure ans
     assert.ok(!JSON.stringify(answer).includes('Beyond the list'))
   }
 })
+
+test('an id searched for that another memory mentions: the memory itself comes first, the mention stays', async (t) => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  const memory = { id, memory: 'Beyond the list', user_id: USER, metadata: { dsh_scope: 'global' }, created_at: OLD }
+  const open = (status, body, listed = []) => {
+    const mention = { id: 'mention', memory: `Replaces ${id}`, user_id: USER, metadata: { dsh_scope: 'global' }, created_at: OLD }
+    const { client, config, paths } = server(t, [mention, ...listed, ...rowsOf(30)], { listSize: 20 })
+    const inner = globalThis.fetch
+    globalThis.fetch = async (input, init) => (new URL(String(input)).pathname === `/memories/${id}` ? (paths.push('by id'), new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })) : inner(input, init))
+    return { get: gui(client, config), paths }
+  }
+  const { get } = open(200, memory)
+  const both = await get(`?q=${id}&limit=10`)
+  assert.deepEqual([both.total, both.memories.map((row) => row.id)], [2, [id, 'mention']])
+  assert.deepEqual((await get(`?q=${id.toUpperCase()}&limit=10`)).memories.map((row) => row.id), [id, 'mention'])
+  assert.deepEqual((await get(`?q=${id}&limit=1&offset=1`)).memories.map((row) => row.id), ['mention'], 'pages stay in step')
+  for (const [status, body] of [[404, { detail: 'Memory not found' }], [502, { detail: 'upstream' }], [200, { ...memory, user_id: 'someone-else' }]]) {
+    const answer = await open(status, body).get(`?q=${id}&limit=10`)
+    assert.deepEqual([answer.ok, answer.total, answer.memories.map((row) => row.id)], [true, 1, ['mention']], String(status))
+  }
+  const listed = open(200, memory, [memory])
+  assert.equal((await listed.get(`?q=${id}&limit=10`)).total, 2)
+  assert.ok(!listed.paths.includes('by id'), 'a listed one is not read again')
+})
