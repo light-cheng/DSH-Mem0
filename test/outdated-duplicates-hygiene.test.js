@@ -66,8 +66,8 @@ const backends = {
   },
 }
 
-/** A model that answers `action(a, b)` whenever it is shown both A and B. */
-function modelFor(texts, action, seen) {
+/** A model that answers `action(a, b)` whenever it is shown both A and B; `during()` runs while it does. */
+function modelFor(texts, action, seen, during) {
   return {
     agentDefaultModel: { currentSelection: () => ({ provider: 'mock', model: 'mock' }) },
     llm: {
@@ -80,7 +80,10 @@ function modelFor(texts, action, seen) {
         try {
           const { records } = JSON.parse(options.messages[0].content[0].text.split('\n')[1])
           const [a, b] = texts.map((text, index) => records.filter((record) => record.text === text)[texts[0] === texts[1] ? index : 0])
-          if (records.length > 0) seen.push(records.length)
+          if (records.length > 0) {
+            seen.push(records.length)
+            await during?.()
+          }
           if (a && b && action) actions = [action(a.id, b.id)]
         } catch {
           // A summary call: any answer will do.
@@ -92,7 +95,7 @@ function modelFor(texts, action, seen) {
   }
 }
 
-async function setUp(t, backend, rows, action) {
+async function setUp(t, backend, rows, action, during) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-outdated-'))
   // One hook: hooks run in the order they were added, and Windows cannot
   // remove a folder whose database is still open.
@@ -110,7 +113,7 @@ async function setUp(t, backend, rows, action) {
     state: new MaintenanceState(path.join(dir, 'state.json')),
     activity: {},
     logger: { warn() {}, debug() {}, info() {} },
-    llm: modelFor([rows[0].text, rows[1].text], action, seen),
+    llm: modelFor([rows[0].text, rows[1].text], action, seen, during),
     failures: { record() {}, recordSuccess() {} },
   })
   onCleanup(() => maintenance.dispose())
@@ -221,7 +224,7 @@ test('the summary takes the valid memory, not the outdated one with the same tex
   }
 })
 
-test('confirming a preview hashes each text a fixed number of times, however many duplicates there are', async (t) => {
+for (const automatic of [false, true]) test(`${automatic ? 'an automatic patrol' : 'confirming a preview'} hashes each text a fixed number of times, however many duplicates there are`, async (t) => {
   const hashesPerRow = async (duplicates) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-outdated-'))
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
@@ -232,10 +235,11 @@ test('confirming a preview hashes each text a fixed number of times, however man
     const config = resolveConfig({ backend: 'oss', userId: USER, storePath: path.join(dir, 'x.sqlite'), hygieneEnabled: true, modelHygiene: false, profileEnabled: false })
     const maintenance = new MemoryMaintenance({ client, config, state: new MaintenanceState(path.join(dir, 'state.json')), logger: { warn() {}, debug() {}, info() {} } })
     t.after(() => maintenance.dispose())
-    const preview = await maintenance.run('manual', { dryRun: true })
+    const preview = automatic ? null : await maintenance.run('manual', { dryRun: true })
     // Each hash of a text starts with its Unicode form: count those.
     const normalize = t.mock.method(String.prototype, 'normalize')
-    await confirm(maintenance, preview)
+    if (automatic) await maintenance.run('scheduled')
+    else await confirm(maintenance, preview)
     const hashes = normalize.mock.callCount()
     normalize.mock.restore()
     assert.equal(rows.length, 400 - duplicates)
@@ -244,3 +248,97 @@ test('confirming a preview hashes each text a fixed number of times, however man
   const [few, many] = [await hashesPerRow(1), await hashesPerRow(40)]
   assert.ok(many < few + 10, `${few} hashes per memory with 1 duplicate, ${many} with 40`)
 })
+
+// While the model answers (minutes, at worst), the memory that is to stay
+// changes, through another program or the plugin's own tools.
+const waits = {
+  'model delete': { rows: [{ id: 'a', text: TEXT }, { id: 'b', text: similar }], victims: ['a'], stays: 'b', action: actions['delete A for B'] },
+  'same text': { rows: [{ id: 'a', text: TEXT }, { id: 'b', text: TEXT }, { id: 'c', text: TEXT }, { id: 'd', text: 'The office is in Berlin' }], victims: ['b', 'c'], stays: 'a' },
+  'what an earlier merge left': {
+    rows: [
+      { id: 'a', text: TEXT },
+      { id: 'b', text: 'The nightly job writes the exports' },
+      { id: 'm', text: 'The nightly job writes the exports as CSV files', metadata: { channel: 'dsh-hygiene', merged_from: ['a', 'b'], merged_at: DATE } },
+    ],
+    victims: ['a', 'b'],
+    stays: 'm',
+  },
+}
+const passes = {
+  'automatic patrol': (maintenance) => maintenance.run('scheduled'),
+  'light patrol': (maintenance) => maintenance.runPartitionLight('global', { dryRun: false }),
+}
+/** The next list lacks `id`, as from a server that lists only a part. */
+const listWithout = (client, id) => {
+  const list = client.list.bind(client)
+  client.list = async (...args) => {
+    const answer = await list(...args)
+    return { ...answer, results: answer.results.filter((row) => row.id !== id) }
+  }
+  return () => { client.list = list }
+}
+const changesMeanwhile = {
+  nothing: () => {},
+  edited: ({ client }, id) => client.update(id, { text: 'Lunch is at noon' }),
+  deleted: ({ client }, id) => client.remove(id),
+  outdated: ({ mark }, id) => mark(id),
+  'not listed': ({ client }, id) => listWithout(client, id),
+  'list fails': ({ client }) => {
+    const list = client.list
+    client.list = async () => { throw new Error('no answer') }
+    return () => { client.list = list }
+  },
+}
+for (const backend of ['local', 'server']) {
+  for (const [pass, run] of Object.entries(passes)) {
+    for (const [kind, { rows, victims, stays, action }] of Object.entries(waits)) {
+      // Only the full patrol clears up after an earlier merge.
+      if (pass === 'light patrol' && kind === 'what an earlier merge left') continue
+      for (const [name, change] of Object.entries(changesMeanwhile)) {
+        test(`${backend}, ${pass}, ${kind}: the one that stays, while the model answers: ${name}`, async (t) => {
+          let asked = false
+          let undo
+          const all = await setUp(t, backend, rows, action, async () => {
+            if (asked) return
+            asked = true
+            undo = await change(all, stays)
+          })
+          if (name === 'list fails') await assert.rejects(run(all.maintenance), /no answer/)
+          else await run(all.maintenance)
+          if (typeof undo === 'function') undo()
+          assert.equal(asked, true)
+          const left = (await all.left()).map(([id]) => id)
+          assert.deepEqual(victims.filter((id) => left.includes(id)), name === 'nothing' ? [] : victims)
+          if (name === 'nothing') assert.ok(left.includes(stays))
+        })
+      }
+    }
+
+    test(`${backend}, ${pass}: a memory changed through the plugin while the model answers replaces nothing, whatever its version says`, async (t) => {
+      let asked = false
+      const { rows, action } = waits['model delete']
+      const all = await setUp(t, backend, rows, action, () => {
+        if (!asked) all.maintenance.invalidateMemories(['b'], { reason: 'update' })
+        asked = true
+      })
+      await run(all.maintenance)
+      assert.equal(asked, true)
+      assert.deepEqual((await all.left()).map(([id]) => id), ['a', 'b'])
+    })
+
+    test(`${backend}, ${pass}: another valid copy is enough for a duplicate to go`, async (t) => {
+      // A stays at first; it is edited while a new copy, N, is stored.
+      let asked = false
+      const all = await setUp(t, backend, waits['same text'].rows, undefined, async () => {
+        if (asked) return
+        asked = true
+        await all.client.update('a', { text: 'Lunch is at noon' })
+        await all.client.add([{ role: 'user', content: TEXT }], { userId: USER, agentId: 'dsh', scope: 'global', infer: false, metadata: { source: 'dsh' } })
+      })
+      await run(all.maintenance)
+      const left = (await all.left()).map(([id]) => id)
+      assert.equal(left.length, 3)
+      assert.ok(!left.includes('b') && !left.includes('c'))
+    })
+  }
+}
