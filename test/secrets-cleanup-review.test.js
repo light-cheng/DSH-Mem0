@@ -6,11 +6,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FailureHistory } from '../lib/failure-history.js'
+import { MemoryLocalizer } from '../lib/memory-localizer.js'
 import { sessionScope } from '../lib/native-client.js'
 import { SecretsLibrary } from '../lib/secrets-library.js'
+import { NeedleSearch, maskMetadataJson, maskValue, needlesOf } from '../lib/secrets-scan.js'
 import { SessionTitles } from '../lib/session-titles.js'
 import { SqliteStore } from '../lib/store-sqlite.js'
-import { FAKE, USER, clean, dataOf, dump, libraryOf, openHere, openWorld, putRaw, restoreWhole, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { DATA_FILES, FAKE, MINE, SCOPE, USER, clean, dataOf, dump, filesWith, libraryOf, openHere, openWorld, putRaw, restoreWhole, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
 
@@ -382,4 +384,231 @@ test('32: the disk lost the rewrite all the same: not called finished', async (t
   await clean(service)
   assert.equal(service.status().state, 'done')
   assert.ok(!rowOf(dir, 'm1').text.includes(FAKE.text))
+})
+
+// ---- called clean although it is still there --------------------------------------
+
+test('0: an occurrence at the end of one piece is not counted again with the next', () => {
+  const at = []
+  const search = new NeedleSearch(['short-one', 'x'.repeat(40)], { onHit: (offset, string) => at.push([offset, string]) })
+  for (const piece of ['....short-one..', '............', 'short-', 'one']) search.feed(Buffer.from(piece))
+  assert.deepEqual(at, [[4, 'short-one'], [27, 'short-one']])
+})
+
+test('7: translations another process cached are cleaned and kept, and what this one has not saved stays', async (t) => {
+  const dir = tempDir(t)
+  const file = path.join(dir, 'translation-cache.json')
+  const write = (entries) => fs.writeFileSync(file, JSON.stringify({ version: 1, entries }))
+  const key = (text) => `zh\u0000${text}`
+  write([[key('a'), 'A'], [key('gone'), 'G']])
+  const mine = new MemoryLocalizer({ cachePath: file })
+  untilEnd(dir, () => mine.flush())
+  assert.equal((await mine.cleanSecrets()).count, 0)
+  mine.cache.set(key('unsaved'), 'U')
+  mine.dirty = true
+  assert.equal(await mine.forget(['gone']), 1)
+  write([[key('a'), 'A'], [key('gone'), 'G'], [key('b'), 'B'], [key(`password="${FAKE.cache}"`), 'x']])
+  assert.equal((await mine.cleanSecrets()).count, 1)
+  const done = await mine.cleanSecrets({ apply: true })
+  assert.deepEqual([done.count, done.ok], [1, true])
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).entries.map(([name]) => name.slice(3)).sort(), ['a', 'b', 'unsaved'])
+})
+
+for (const [number, file] of [[9, 'session-titles.json'], [24, 'failures.json'], [25, 'maintenance.json'], [26, 'recycle-bin.json'], [7, 'translation-cache.json']]) {
+  test(`${number}: ${file} cut off in the middle is named, left as it is, and blocks nothing else`, async (t) => {
+    const { dir, service } = world(t, {}, (dir) => {
+      const whole = fs.readFileSync(dataFile(dir, file), 'utf8').trim()
+      fs.writeFileSync(dataFile(dir, file), whole.slice(0, -2))
+    })
+    const damaged = fs.readFileSync(dataFile(dir, file))
+    const before = dump(libraryOf(dir))
+    assert.deepEqual((await service.scan()).others.unreadable, [file])
+    await clean(service)
+    let status = service.status()
+    assert.deepEqual([status.state, status.error.code, status.error.files], ['needs_finish', 'FILE_UNREADABLE', [file]])
+    assert.deepEqual(fs.readFileSync(dataFile(dir, file)), damaged)
+    assert.deepEqual(filesWith(dir, MINE), [path.join('data', file)], 'everything else was done')
+    service.finish()
+    await service.settled()
+    assert.equal(service.status().state, 'needs_finish')
+    await service.start({ tidy: true, confirm: true })
+    await service.settled()
+    assert.deepEqual([service.status().state, service.status().error.files], ['needs_finish', [file]])
+    assert.equal((await service.restoreOne({ id: 'm1', backupId: newest(service) })).status, 'restored')
+    // Readable again: it is finished for real.
+    const { service: fresh } = world(t)
+    fs.copyFileSync(dataFile(fresh.dataDir.replace(/data$/, ''), file), dataFile(dir, file))
+    service.finish()
+    await service.settled()
+    status = service.status()
+    assert.equal(status.state, 'done', JSON.stringify(status.error))
+    assert.deepEqual(filesWith(path.join(dir, 'data'), MINE), [])
+    await restoreWhole(service, newest(service))
+    assert.deepEqual(dump(libraryOf(dir)), before)
+  })
+}
+
+test('26: records of the recycle bin that are not complete are looked through as well', async (t) => {
+  const { dir, service } = world(t, {}, (dir) => {
+    const bin = readData(dir, 'recycle-bin.json')
+    bin.entries.push({ binId: 'broken', scopeKey: SCOPE, memory: { memory: `password="${FAKE.bin}2"` } }, `password="${FAKE.bin}3"`)
+    fs.writeFileSync(dataFile(dir, 'recycle-bin.json'), JSON.stringify(bin))
+  })
+  const { others } = await service.scan()
+  assert.deepEqual([others.recycleBin, others.recycleBinOther], [2, 1])
+  await clean(service)
+  assert.equal(service.status().state, 'done', JSON.stringify(service.status().error))
+  const text = fs.readFileSync(dataFile(dir, 'recycle-bin.json'), 'utf8')
+  assert.ok(!text.includes(`${FAKE.bin}2`) && text.includes('"broken"'))
+  assert.ok(text.includes(`${FAKE.bin}3`), 'whose that is, is not known')
+})
+
+test('25: parts of maintenance.json this version does not know are looked through as well', async (t) => {
+  const { dir, service } = world(t, {}, (dir) => {
+    const saved = readData(dir, 'maintenance.json')
+    fs.writeFileSync(dataFile(dir, 'maintenance.json'), JSON.stringify({ ...saved, profile: null, earlier: { text: `password="${FAKE.summary}"` } }))
+  })
+  assert.equal((await service.scan()).others.summaries, 1)
+  await clean(service)
+  assert.equal(service.status().state, 'done')
+  assert.deepEqual(filesWith(dir, MINE), [])
+})
+
+for (const [name, json] of [
+  ['in a list', '{"password":["abc123"]}'], ['later in a list', '{"password":["x1y2z3","abc123"]}'], ['a number', '{"password":123456}'],
+  ['numbers in a list', '{"password":[123456,654321]}'], ['with spaces', '{"password": "abc123", "n": 1}'], ['nested', '{"a":{"api_key":"abc123"}}'],
+]) {
+  test(`10: a short value ${name} is looked for as it is written`, () => {
+    const { hits } = maskMetadataJson(json)
+    const { strings, unchecked } = needlesOf(hits)
+    assert.ok(hits.length > 0 && strings.length > 0)
+    assert.equal(unchecked, 0)
+    for (const string of strings) assert.ok(json.includes(string), string)
+  })
+}
+
+test('10: a value that is not written as expected counts as not checked', () => {
+  const { strings, unchecked } = needlesOf(maskMetadataJson('{"password"  :\n "abc123"}').hits)
+  assert.deepEqual([strings, unchecked], [[], 1])
+})
+
+test('27: a value beside an old marker is looked for without it', () => {
+  const token = 'sk-abcdefgh1234567890abcd'
+  for (const text of [`[REDACTED]${token}`, `${token}[REDACTED]`, `a [REDACTED]${token} b`]) {
+    assert.deepEqual(needlesOf(maskValue(text).hits).strings, [token], text)
+  }
+  assert.deepEqual(needlesOf(maskMetadataJson(JSON.stringify({ password: `[REDACTED]${token}` })).hits).strings, [token])
+})
+
+test('14: a memory that still has the value excuses the library only, not the other files', async (t) => {
+  const { service } = world(t, {}, (dir) => {
+    elsewhere(dir, (store) => putRaw(store, { id: 'same', text: `password="${FAKE.text}" kept by the user` }))
+    fs.writeFileSync(dataFile(dir, 'session-titles.json'), JSON.stringify({ version: 1, sessions: [{ sessionId: '11111111-1111-4111-8111-111111111111', title: `about ${FAKE.text}` }] }))
+  })
+  await clean(service, (item) => item.id !== 'same')
+  assert.deepEqual([service.status().state, service.status().error], ['needs_finish', { code: 'LEFTOVERS', files: ['session-titles.json'] }])
+})
+
+test('14: nor the write-ahead log, which is emptied again first', async (t) => {
+  const { dir, service } = world(t, {}, (dir) => elsewhere(dir, (store) => putRaw(store, { id: 'same', text: `password="${FAKE.text}" kept by the user` })))
+  const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
+  untilEnd(dir, () => store.close())
+  let always = false
+  let times = 0
+  service.openLibrary = (options) => {
+    const opened = openHere(options)
+    return { ...opened, call: (method, args) => {
+      if (method === 'verify' && (always || times === 0)) {
+        times += 1
+        store.db.exec(`UPDATE memories SET importance = ${times} WHERE id = 'same'`)
+      }
+      return opened.call(method, args)
+    } }
+  }
+  await clean(service, (item) => item.id !== 'same')
+  assert.deepEqual([times, service.status().state], [1, 'done'], JSON.stringify(service.status().error))
+  always = true
+  await service.scan()
+  await clean(service, (item) => item.id !== 'same').catch(() => {})
+  elsewhere(dir, (other) => putRaw(other, { id: 'again', text: `db_password="${FAKE.text}"` }))
+  await clean(service, (item) => item.id === 'again')
+  assert.deepEqual(service.status().error, { code: 'LEFTOVERS', files: ['memory.sqlite-wal'] })
+})
+
+for (const way of ['tidy', 'finish']) {
+  test(`18: a value known only from a file, left in the library, is not called gone after a restart (${way})`, async (t) => {
+    const dir = tempDir(t)
+    seed(dir)
+    const plant = (db) => {
+      db.exec('PRAGMA secure_delete = OFF')
+      db.prepare("INSERT INTO meta(key, value) VALUES ('planted', ?)").run(`password="${FAKE.title}"`)
+      db.prepare("DELETE FROM meta WHERE key = 'planted'").run()
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    }
+    const first = reopen(dir, { openLibrary: (options) => {
+      const opened = openHere(options)
+      return { ...opened, call: (method, args) => {
+        if (method === 'verify') plant(opened.library.store.db)
+        return opened.call(method, args)
+      } }
+    } })
+    await clean(first.service)
+    assert.deepEqual(first.service.status().error, { code: 'LEFTOVERS', files: ['memory.sqlite'] })
+    await first.close()
+    const { service } = reopen(dir)
+    await service.startup()
+    if (way === 'tidy') await service.start({ tidy: true, confirm: true })
+    else service.finish()
+    await service.settled()
+    assert.deepEqual([service.status().state, service.status().error], ['needs_finish', { code: 'LEFTOVERS', files: ['memory.sqlite'] }])
+    // It blocks nothing.
+    assert.equal((await service.restoreOne({ id: 'm1', backupId: newest(service) })).status, 'restored')
+    elsewhere(dir, (store) => putRaw(store, { id: 'more', text: `password="${FAKE.text}"` }))
+    await clean(service)
+    assert.equal(service.status().state, 'done')
+  })
+}
+
+for (const [who, change] of [['profile', (dir) => ({ dataDir: path.join(dir, 'data2') })], ['user', () => ({ config: { backend: 'oss', userId: 'dsh-mem0-cleanup-third-user', agentId: 'dsh' } })]]) {
+  for (const step of ['files', 'compacting', 'verifying']) {
+    test(`28: another ${who} does not go on with a run cut off at ${step}, and leaves its own files alone`, async (t) => {
+      const dir = tempDir(t)
+      seed(dir)
+      fs.cpSync(dataOf(dir), path.join(dir, 'data2'), { recursive: true })
+      const first = reopen(dir, { onStep: (name, when) => {
+        if (`${name}:${when}` === `${step}:before`) void first.service.close()
+      } })
+      await clean(first.service)
+      await first.close()
+      const files = () => ['data', 'data2'].flatMap((name) => DATA_FILES.map((file) => fs.readFileSync(path.join(dir, name, file), 'utf8')))
+      const before = files()
+      const { service } = reopen(dir, change(dir))
+      await service.startup()
+      assert.equal(service.status().state, 'needs_finish')
+      assert.throws(() => service.finish(), code('OTHER_PROFILE'))
+      assert.deepEqual(files(), before)
+      if (who === 'profile') assert.equal((await service.restoreOne({ id: 'm1', backupId: newest(service) })).status, 'restored')
+      await assert.rejects(service.deleteBackup({ backupId: newest(service), confirm: true }), code('FINISH_FIRST'))
+      const { service: own } = reopen(dir)
+      await own.startup()
+      assert.equal(own.status().state, 'done', JSON.stringify(own.status().error))
+    })
+  }
+}
+
+test('28: another user who tidies up does not settle what was left for the first one', async (t) => {
+  const { dir, service, ...rest } = world(t, { openLibrary: (options) => {
+    const opened = openHere(options)
+    return { ...opened, call: (method, args) => (method === 'verify' ? { searched: 1, unchecked: 0, elsewhere: 0, left: ['memory.sqlite'], leftOfFiles: [] } : opened.call(method, args)) }
+  } })
+  await clean(service)
+  await rest.close()
+  const { service: other } = reopen(dir, { config: { backend: 'oss', userId: 'dsh-mem0-cleanup-third-user', agentId: 'dsh' } })
+  await other.start({ tidy: true, confirm: true })
+  await other.settled()
+  assert.deepEqual([other.status().state, other.status().error], ['needs_finish', { code: 'LEFTOVERS', files: ['memory.sqlite'] }])
+  const { service: own } = reopen(dir)
+  await own.start({ tidy: true, confirm: true })
+  await own.settled()
+  assert.equal(own.status().state, 'done')
 })

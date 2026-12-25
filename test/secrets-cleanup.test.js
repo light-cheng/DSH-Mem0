@@ -43,7 +43,7 @@ test('a scan lists this user\'s memories, counts the rest and changes nothing', 
   const files = DATA_FILES.map((name) => fs.readFileSync(path.join(dataOf(dir), name), 'utf8'))
   const scan = await service.scan()
   assert.deepEqual(scan.items.map((item) => item.id).sort(), ['m1', 'm2', 'm4'])
-  assert.deepEqual(scan.others, { recentMessages: 1, recycleBin: 1, recycleBinOther: 0, summaries: 1, caches: 3, oldBackups: 0, otherUsers: 1 })
+  assert.deepEqual(scan.others, { recentMessages: 1, recycleBin: 1, recycleBinOther: 0, summaries: 1, caches: 3, oldBackups: 0, otherUsers: 1, unreadable: [] })
   assert.deepEqual(scan.counts, { found: 3, likely: 3, foreign: 1, onlyRedacted: 0, dismissed: 0 })
   assert.equal(scan.complete, true)
   assert.equal(service.status().state, 'ready')
