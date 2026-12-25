@@ -21,7 +21,7 @@ const send = (body, status = 200) => new Response(JSON.stringify(body), { status
 
 /** `rows`: [{ id, text, project? }]. Answers the client, the ids stored, and how to mark one. */
 const backends = {
-  local(t, dir, rows) {
+  local(onCleanup, dir, rows) {
     const storePath = path.join(dir, 'memory.sqlite')
     const store = new SqliteStore({ filePath: storePath })
     const embedder = { provider: 'openai', baseUrl: 'http://embed.test/v1', model: 'test-embed', dims: 3, apiKey: 'test-key' }
@@ -33,15 +33,15 @@ const backends = {
       loadSettings: () => ({ storePath, embedder, llm: { provider: 'openai', baseUrl: 'http://embed.test/v1', model: 'x', apiKey: 'test-key', maxTokens: 100, temperature: 0 } }),
     })
     store.open()
-    t.after(() => { client.dispose(); store.close() })
+    onCleanup(() => { client.dispose(); store.close() })
     store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
     store.insert(rows.map(({ id, text, project }) => ({ id, text, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], createdAt: DATE, payload: { user_id: USER, source: 'dsh', created_at: DATE }, ...(project ? { scope: 'project', projectId: PROJECT } : { scope: 'global' }) })))
     return { client, config }
   },
-  server(t, _dir, rows) {
+  server(onCleanup, _dir, rows) {
     const memories = rows.map(({ id, text, project }) => ({ id, memory: text, user_id: USER, created_at: DATE, updated_at: DATE, metadata: { source: 'dsh', ...(project ? { dsh_scope: 'project', dsh_project_id: PROJECT } : { dsh_scope: 'global' }) } }))
     const original = globalThis.fetch
-    t.after(() => { globalThis.fetch = original })
+    onCleanup(() => { globalThis.fetch = original })
     globalThis.fetch = async (input, init = {}) => {
       const url = new URL(String(input))
       assert.equal(url.host, 'mem0-fake.test')
@@ -91,8 +91,15 @@ function modelFor(texts, action, seen) {
 
 async function setUp(t, backend, rows, action) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-outdated-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
-  const { client, config } = backends[backend](t, dir, rows)
+  // One hook: hooks run in the order they were added, and Windows cannot
+  // remove a folder whose database is still open.
+  const stops = []
+  const onCleanup = (stop) => stops.push(stop)
+  t.after(async () => {
+    for (const stop of stops.reverse()) await stop()
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  })
+  const { client, config } = backends[backend](onCleanup, dir, rows)
   const seen = []
   const maintenance = new MemoryMaintenance({
     client,
@@ -103,7 +110,7 @@ async function setUp(t, backend, rows, action) {
     llm: modelFor([rows[0].text, rows[1].text], action, seen),
     failures: { record() {}, recordSuccess() {} },
   })
-  t.after(() => maintenance.dispose())
+  onCleanup(() => maintenance.dispose())
   const mark = async (id) => assert.deepEqual((await client.markSuperseded([id], { refId: 'rule-a', at: '2026-12-01T00:00:00.000Z', exactRef: true })).updated, [id])
   const left = async () => (await client.list({ user_id: USER }, { topK: 100 })).results.map((row) => [row.id, row.superseded === true]).sort()
   return { maintenance, mark, left, seen }
