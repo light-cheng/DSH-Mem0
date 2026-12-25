@@ -201,17 +201,84 @@ test('a search by id misses a global rule, or a decision moved to global memory:
 
 const globalSearches = (server) => server.log.filter((entry) => entry.path === '/search' && entry.body.filters.dsh_scope === 'global').map(({ body: { filters: { user_id, dsh_scope, ...ref } } }) => ref)
 
-test('global memory is searched with the id: once when the event says what it is about, twice at most', async (t) => {
+const counted = (server) => ({ lists: server.count('GET', '/memories?'), searches: server.count('POST', '/search') })
+const globalRule = (metadata) => ({ id: 'rule', memory: TEXT, user_id: USER, metadata: { dsh_scope: 'global', slate_projects: [PROJECT], ...metadata } })
+
+test('nothing found: each ref is looked for in full, the project only once', async (t) => {
   const none = async (fields) => {
     const server = fakeServer(t, fillers(1000), { search: missesIds() })
     await supersede(t, server, fields)
     assert.equal(server.log.filter((entry) => entry.body?.filters?.dsh_project_id).length, 1)
+    assert.deepEqual(counted(server), { lists: 2, searches: 5 })
     return globalSearches(server)
   }
-  assert.deepEqual(await none({ kind: 'decision' }), [{ slate_decision_id: 'dec-1' }])
-  assert.deepEqual(await none({ kind: 'rule', decisionId: 'rule-1', ruleId: 'rule-1' }), [{ slate_rule_id: 'rule-1' }])
+  assert.deepEqual(await none({ kind: 'decision' }), [{ slate_decision_id: 'dec-1' }, { slate_rule_id: 'dec-1' }])
+  assert.deepEqual(await none({ kind: 'rule', decisionId: 'rule-1', ruleId: 'rule-1' }), [{ slate_rule_id: 'rule-1' }, { slate_decision_id: 'rule-1' }])
   assert.deepEqual(await none({ kind: undefined }), [{ slate_rule_id: 'dec-1' }, { slate_decision_id: 'dec-1' }])
   assert.deepEqual(await none({ kind: 'decision', ruleId: 'rule-1' }), [{ slate_decision_id: 'dec-1' }, { slate_rule_id: 'rule-1' }])
+})
+
+test('the kind is only a hint: a rule with the id of a "decision" event is found by the last search', async (t) => {
+  const rows = [...fillers(1000), globalRule({ slate_rule_id: 'dec-1' })]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  await supersede(t, server)
+  assert.deepEqual(markedIds(rows), ['rule'])
+  assert.deepEqual(counted(server), { lists: 2, searches: 5 })
+})
+
+test('a rule with the same id in the list is not marked for a decision that only the project search finds', async (t) => {
+  const rows = [globalRule({ slate_rule_id: 'dec-1' }), ...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  await supersede(t, server)
+  assert.deepEqual(markedIds(rows), ['dec'])
+  assert.deepEqual(counted(server), { lists: 1, searches: 3 })
+})
+
+test('a decision that is found but pinned settles it: a rule with the same id is not marked', async (t) => {
+  for (const place of [(rows, dec) => [dec, ...rows], (rows, dec) => [...rows, dec]]) {
+    const rows = place([globalRule({ slate_rule_id: 'dec-1' }), ...fillers(1000)], inProject('dec', TEXT, { slate_decision_id: 'dec-1', dsh_pinned: true }))
+    await supersede(t, fakeServer(t, rows, { search: missesIds() }))
+    assert.deepEqual(markedIds(rows), [])
+  }
+})
+
+test('the search by id fails: the project and global memory are still searched', async (t) => {
+  const search = (request) => (Object.keys(request.filters).length < 3 ? { status: 502, body: { detail: 'upstream' } } : undefined)
+  const rows = [...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  await supersede(t, fakeServer(t, rows, { search }))
+  assert.deepEqual(markedIds(rows), ['dec'])
+
+  // Found nowhere: an error, and a rule with the same id is not taken for it.
+  const other = [globalRule({ slate_rule_id: 'dec-1' }), ...fillers(1000)]
+  const logger = quiet()
+  await supersede(t, fakeServer(t, other, { search }), {}, logger)
+  assert.deepEqual(markedIds(other), [])
+  assert.ok(logger.lines.debug.some((line) => /decision-superseded failed open.*HTTP 502/.test(line)), logger.lines.debug.join('\n'))
+})
+
+test('a decision edited since, missed by the search by id: found in its project by its id, not stored again', async (t) => {
+  const edited = () => inProject('dec', 'Orders API pages with a cursor, 50 at a time', { slate_decision_id: 'dec-1' })
+  const rows = [...fillers(1000), edited()]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: 'dec' })
+  assert.equal(rows.length, 1001)
+
+  // Another memory holds the text, in the list or beyond it: it does not get the id.
+  for (const place of [(all, same) => [same, ...all], (all, same) => [...all, same]]) {
+    const all = place([...fillers(1000), edited()], inProject('same', TEXT))
+    const next = fakeServer(t, all, { search: missesIds() })
+    assert.deepEqual(await next.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: 'dec' })
+    assert.equal(all.find((row) => row.id === 'same').metadata.slate_decision_id, undefined)
+    assert.equal(all.length, 1002)
+  }
+})
+
+test('recording a new decision costs one list and two searches, also when the list holds its text', async (t) => {
+  for (const rows of [fillers(1000), [inProject('same', TEXT), ...fillers(1000)]]) {
+    const server = fakeServer(t, rows)
+    assert.equal((await server.sync.recordDecision(decision('dec-1'))).ok, true)
+    assert.deepEqual(counted(server), { lists: 1, searches: 2 })
+  }
 })
 
 test('an event with a decision id and another rule id: the rule in global memory is found by the second search, and not looked for once the first finds', async (t) => {
