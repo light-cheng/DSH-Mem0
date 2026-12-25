@@ -61,8 +61,8 @@ window.__ModuleLoader__.load({
       captureSlateMilestones: 'Save milestones from dsh-slate',
       captureSlateMilestonesHint: 'On by default. Needs the local backend with project partitions on. When you click "Save to memory" on a verified milestone in Slate, it is stored as written (no extraction) in that project. Separate from Automatic capture.',
       slateSupersedeGlobal: 'Also mark global memories outdated when Slate replaces a rule',
-      slateSupersedeGlobalHint: 'Off by default; with it off, nothing changes from 0.6.4. When Slate supersedes, deletes or un-promotes a rule or decision, also mark the matching global memory and the matching memory on the self-hosted server as outdated. Matched by exact Slate id only, never by summary. Platform cannot update a memory and is skipped.',
-      slateSupersedeGlobalPlatformHint: 'Not available with Platform: it has no way to update a memory. Switch to the local or server backend to use it.',
+      slateSupersedeGlobalHint: 'Off by default; with it off, nothing changes from 0.6.4. When Slate supersedes, deletes or un-promotes a rule or decision, also mark the matching global memory and the matching memory on the self-hosted server as outdated. Matched by exact Slate id only, never by summary. Platform is not supported yet and is skipped.',
+      slateSupersedeGlobalPlatformHint: 'This feature does not support Platform yet. Switch to the local or server backend to use it.',
       familyTitle: 'Works with',
       familyState_linked: 'Linked',
       familyState_installed: 'Installed',
@@ -197,7 +197,7 @@ window.__ModuleLoader__.load({
       hygienePending: '{count} new or changed {count|memory|memories} still to review; the next pass comes in a day.',
       hygienePendingSlow: '{count} new or changed {count|memory|memories} still to review.',
       hygieneMergesPending: '{count} {count|merge is|merges are} written but not confirmed yet; {count|its|their} sources stay until a later pass.',
-      hygieneScanLimited: 'Only the first {limit} memories were scanned (this backend lists one page); the safety limit is checked on the local backend only.',
+      hygieneScanLimited: 'Only the {limit} {limit|memory|memories} the backend listed {limit|was|were} checked; there may be others.',
       hygieneBusy: 'A hygiene pass is running. Try again when it has finished.',
       hygieneModelStarting: 'The model service is still starting. Please try again shortly.',
       hygieneUnconfigured: 'Mem0 is not set up yet; run hygiene once it is. Set it up with the card at the top.',
@@ -213,6 +213,8 @@ window.__ModuleLoader__.load({
       hygieneReportDuration: 'Duration',
       hygieneReportStore: 'Stored memories',
       hygieneReportStoreTokens: 'Stored tokens',
+      hygieneReportListed: 'Listed memories',
+      hygieneReportListedTokens: 'Listed tokens',
       hygieneReportProfile: 'Memory summary',
       hygieneDuplicateDetails: 'Duplicate details',
       hygienePrunedDetails: 'Budget-pruned details',
@@ -796,7 +798,7 @@ window.__ModuleLoader__.load({
       srvPendingKeyNotice: 'The AI setup session staged {url}, which requires an API key. Enter the API key above and click "Test connection" to save.',
       srvRecheckFound: 'Detected a Mem0 Server on this computer ({url}) when you came back. The address is filled in below — enter the API key if needed and click "Test connection".',
       srvResOk: 'Connected, {count} {count|memory|memories} found. Authentication: {auth}{auto}.',
-      srvResOkCapped: 'Connected, 1000+ memories found. Authentication: {auth}{auto}.',
+      srvResOkCapped: 'Connected, at least {count} {count|memory|memories} found. Authentication: {auth}{auto}.',
       srvResOkNoCount: 'Connected. Authentication: {auth}{auto}.',
       srvResAuthAuto: ' (auto-detected)',
       srvResNeedsKey: 'This server needs an API key: enter it above and click "Test connection". Create a key on the Mem0 dashboard (usually http://localhost:3000) under API Keys.',
@@ -978,6 +980,7 @@ window.__ModuleLoader__.load({
       memorySearchPlaceholder: 'Search memory text or ID…',
       memoryLoading: 'Loading memories…',
       memoryEmpty: 'No memories match this search.',
+      memoryEmptyListed: 'No match among the memories the backend listed. There may be others it did not list.',
       memoryBrowserError: 'Could not read memories',
       memoryDelete: 'Delete',
       memoryPin: 'Pin',
@@ -1038,6 +1041,7 @@ window.__ModuleLoader__.load({
       profileReset: 'Rebuild from memories',
       profileResetHint: 'Discard manual edits and rebuild from stored memories.',
       profileManual: 'Edited manually',
+      profileScanLimited: 'Built from the {limit} {limit|memory|memories} the backend listed; there may be others.',
       profileGenerated: 'Generated',
       profileTooLong: 'Memory summary is too long.',
       recallPreviewEmpty: 'The last recall returned no memory text.',
@@ -1105,7 +1109,7 @@ window.__ModuleLoader__.load({
       jumpNotFound: 'This memory is no longer in the library.',
       libraryHint: 'Every memory, newest first.',
       libraryHintPartitioned: 'Every memory, newest first. The local backend keeps memories by project.',
-      libraryServerCap: 'Self-hosted servers show the newest 1,000 memories.',
+      libraryServerCap: 'The backend listed {count} {count|memory|memories}. There may be more, and {count|this|these} may not be the newest.',
       librarySemantic: 'Platform search finds memories by meaning, sorted by relevance.',
       libraryEmpty: 'No memories yet. With automatic capture on, facts from your chats show up here; the agent can also save one with mem0_add.',
       filterAll: 'All',
@@ -1480,8 +1484,8 @@ window.__ModuleLoader__.load({
       captureSlateMilestones: '保存 dsh-slate 的里程碑',
       captureSlateMilestonesHint: '默认开启。需要本地后端并开启按项目分区。在 Slate 里对通过验证的里程碑点「存入记忆」时，原样存进该项目（不经过抽取）。和自动保存互不影响。',
       slateSupersedeGlobal: 'Slate 替换规则时，也把全局记忆标为过期',
-      slateSupersedeGlobalHint: '默认关闭；关闭时与 0.6.4 完全相同。Slate 作废、删除或撤回规则或决策时，也把对应的全局记忆和自建 Server 上的对应记忆标为过期。只按 Slate 的 id 精确匹配，从不按摘要猜测。Platform 无法更新记忆，会跳过。',
-      slateSupersedeGlobalPlatformHint: 'Platform 后端不可用：它没有更新记忆的接口。改用本地或 Server 后端后才能开启。',
+      slateSupersedeGlobalHint: '默认关闭；关闭时与 0.6.4 完全相同。Slate 作废、删除或撤回规则或决策时，也把对应的全局记忆和自建 Server 上的对应记忆标为过期。只按 Slate 的 id 精确匹配，从不按摘要猜测。暂不支持 Platform，会跳过。',
+      slateSupersedeGlobalPlatformHint: '这个功能暂不支持 Platform。改用本地或 Server 后端后才能开启。',
       familyTitle: '联动',
       familyState_linked: '已联动',
       familyState_installed: '已安装',
@@ -1616,7 +1620,7 @@ window.__ModuleLoader__.load({
       hygienePending: '还有 {count} 条待巡检，下次巡检提前到一天后。',
       hygienePendingSlow: '还有 {count} 条待巡检。',
       hygieneMergesPending: '{count} 组合并已写入但还没确认，原记忆保留，下次巡检再处理。',
-      hygieneScanLimited: '只扫描了前 {limit} 条（这个后端一次只列一页）；安全上限的提醒只在本地后端有效。',
+      hygieneScanLimited: '只检查了后端列出的 {limit} 条，可能还有没列出的。',
       hygieneBusy: '巡检正在进行，请等它结束后再试。',
       hygieneModelStarting: '模型服务还在启动，请稍后再试。',
       hygieneUnconfigured: 'Mem0 还没配置，配好后再巡检。用顶部的卡片配置。',
@@ -1632,6 +1636,8 @@ window.__ModuleLoader__.load({
       hygieneReportDuration: '耗时',
       hygieneReportStore: '存储记忆',
       hygieneReportStoreTokens: '存储 tokens',
+      hygieneReportListed: '列出的记忆',
+      hygieneReportListedTokens: '列出的 tokens',
       hygieneReportProfile: '记忆摘要',
       hygieneDuplicateDetails: '重复明细',
       hygienePrunedDetails: '预算清理明细',
@@ -2215,7 +2221,7 @@ window.__ModuleLoader__.load({
       srvPendingKeyNotice: 'AI 搭建会话已为你填好地址（{url}），该服务需要 API Key。在上面粘贴 API Key 后点「测试连接」即可保存。',
       srvRecheckFound: '回到设置页时在本机找到了 Mem0 Server（{url}），已填入地址。如需认证请粘贴 API Key 后点「测试连接」。',
       srvResOk: '连上了，已有 {count} 条记忆。认证方式：{auth}{auto}。',
-      srvResOkCapped: '连上了，已有 1000 条以上记忆。认证方式：{auth}{auto}。',
+      srvResOkCapped: '连上了，至少有 {count} 条记忆。认证方式：{auth}{auto}。',
       srvResOkNoCount: '连上了。认证方式：{auth}{auto}。',
       srvResAuthAuto: '（自动试出）',
       srvResNeedsKey: '这个服务要 key：在上面填 API Key，再点「测试连接」。Key 在 Mem0 控制台（通常是 http://localhost:3000）的 API Keys 页创建。',
@@ -2397,6 +2403,7 @@ window.__ModuleLoader__.load({
       memorySearchPlaceholder: '搜索记忆内容或 ID…',
       memoryLoading: '正在读取记忆…',
       memoryEmpty: '没有匹配的记忆。',
+      memoryEmptyListed: '后端列出的记忆里没有匹配的，可能还有没列出的。',
       memoryBrowserError: '读取记忆失败',
       memoryDelete: '删除',
       memoryPin: '置顶',
@@ -2457,6 +2464,7 @@ window.__ModuleLoader__.load({
       profileReset: '从记忆重建',
       profileResetHint: '丢弃手动编辑，按已存记忆重新生成。',
       profileManual: '手动编辑',
+      profileScanLimited: '只根据后端列出的 {limit} 条记忆生成，可能还有没列出的。',
       profileGenerated: '自动生成',
       profileTooLong: '记忆摘要内容超出预算。',
       recallPreviewEmpty: '上次召回没有返回可展示的记忆内容。',
@@ -2524,7 +2532,7 @@ window.__ModuleLoader__.load({
       jumpNotFound: '记忆库里已经没有这条记忆。',
       libraryHint: '所有记忆都在这里，按写入时间倒序。',
       libraryHintPartitioned: '所有记忆都在这里，按写入时间倒序。本地后端按项目分区保存。',
-      libraryServerCap: '自建 Server 最多显示最新 1,000 条。',
+      libraryServerCap: '后端只列出了 {count} 条，可能没有列全，也不一定是最新的。',
       librarySemantic: 'Platform 按语义搜索，结果按相关度排序。',
       libraryEmpty: '还没有记忆。开启自动保存后，对话里的事实会出现在这里；也可以让 Agent 用 mem0_add 记一条。',
       filterAll: '全部',
@@ -3655,6 +3663,11 @@ window.__ModuleLoader__.load({
       return String(text).replace(/\{(\w+)(?:\|([^|{}]*)\|([^|{}]*))?\}/g, (_, key, one, many) =>
         many === undefined ? String(values?.[key] ?? '') : Number(values?.[key]) === 1 ? one : many,
       )
+    }
+
+    /** "1,000", or "1,000+" when a server may hold more than it listed. Pure. */
+    function countText(count, incomplete) {
+      return `${count.toLocaleString()}${incomplete ? '+' : ''}`
     }
 
     /** 950 ms → "950 ms", 75 s → "1 min 15 s", 3 h → "3 h 0 min". */
@@ -9115,6 +9128,7 @@ window.__ModuleLoader__.load({
       if (profile.manual) meta.push(t('profileManual'))
       if (profile.sourcesChanged) meta.push(t('profileSourcesChanged'))
       if (profile.stale) meta.push(t('profileStale'))
+      if (profile.scanLimit) meta.push(template(t('profileScanLimited'), { limit: profile.scanLimit }))
       if (profile.updatedAt) meta.push(`${t('profileSummaryUpdated')} ${activityTime(profile.updatedAt)}`)
       return meta
     }
@@ -9245,8 +9259,8 @@ window.__ModuleLoader__.load({
             { className: 'mem0-report-grid' },
             h('span', null, `${t('hygieneReportWindow')}: ${activityTime(report.startedAt)} → ${activityTime(report.finishedAt)}`),
             h('span', null, `${t('hygieneReportDuration')}: ${report.durationMs ?? '—'} ms`),
-            h('span', null, `${t('hygieneReportStore')}: ${report.storeBefore ?? report.scanned ?? 0} → ${report.storeCount ?? 0}`),
-            h('span', null, `${t('hygieneReportStoreTokens')}: ${report.storeTokensBefore ?? 0} → ${report.storeTokens ?? 0}`),
+            h('span', null, `${t(report.scanLimited ? 'hygieneReportListed' : 'hygieneReportStore')}: ${report.storeBefore ?? report.scanned ?? 0} → ${report.storeCount ?? 0}`),
+            h('span', null, `${t(report.scanLimited ? 'hygieneReportListedTokens' : 'hygieneReportStoreTokens')}: ${report.storeTokensBefore ?? 0} → ${report.storeTokens ?? 0}`),
             h('span', null, `${t('hygieneReportProfile')}: ${report.profileItems ?? 0} · ${report.profileTokens ?? 0} tok`),
           ),
           ['duplicateDetails', 'mergedDetails', 'deletedDetails', 'failedDetails', 'prunedDetails'].some((key) => Array.isArray(report[key]))
@@ -9309,7 +9323,7 @@ window.__ModuleLoader__.load({
         const auto = probe.authAutoDetected ? t('srvResAuthAuto') : ''
         let text
         if (probe.countCapped) {
-          text = template(t('srvResOkCapped'), { auth, auto })
+          text = template(t('srvResOkCapped'), { count: (probe.memoryCount ?? 0).toLocaleString(), auth, auto })
         } else if (Number.isInteger(probe.memoryCount)) {
           text = template(t('srvResOk'), { count: probe.memoryCount.toLocaleString(), auth, auto })
         } else {
@@ -9840,14 +9854,14 @@ window.__ModuleLoader__.load({
      * The header's one status line: state (connected / not connected / off),
      * backend, memory count, where memories are stored. Pure.
      */
-    function headerStatusView(t, { phase, data, enabled, memoryCount }) {
+    function headerStatusView(t, { phase, data, enabled, memoryCount, countIncomplete = false }) {
       // Not configured yet: grey, no backend or address (auto's Platform fallback is not a choice).
       if (enabled && data?.unconfigured) return { state: 'unconfigured', label: t('statusUnconfigured'), parts: [t(data.unconfigured === 'no-embedder' ? 'statusNoEmbedderHint' : 'statusUnconfiguredHint')], where: null }
       const state = !enabled ? 'off' : phase === 'loading' && !data ? 'checking' : phase === 'ready' && data?.ok ? 'ok' : 'error'
       const label = { off: t('statusOff'), checking: t('checking'), ok: t('statusReady'), error: t('statusDegraded') }[state]
       const parts = []
       if (data?.backend) parts.push(statusLabel(t, data.backend))
-      if (Number.isFinite(memoryCount)) parts.push(template(t('statusMemoryCount'), { count: memoryCount.toLocaleString() }))
+      if (Number.isFinite(memoryCount)) parts.push(template(t('statusMemoryCount'), { count: countText(memoryCount, countIncomplete) }))
       let where = null
       if (data?.backend === 'oss') {
         const path = data.store?.path || data.collection
@@ -10165,7 +10179,7 @@ window.__ModuleLoader__.load({
           id: project.id,
           // Session memories belong to their project (user decision 8):
           // the filter asks for `tree:<id>`.
-          label: sessions > 0 ? template(t('filterProjectSessions'), { name, count, sessions }) : template(t('filterProjectCount'), { name, count }),
+          label: sessions > 0 ? template(t('filterProjectSessions'), { name, count: countText(count, tree.incomplete), sessions: countText(sessions, tree.incomplete) }) : template(t('filterProjectCount'), { name, count: countText(count, tree.incomplete) }),
         }
       })
     }
@@ -10603,7 +10617,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    function TabBar({ t, tab, onSelect, memoryCount, maintenanceIssue, diagnosticsIssue }) {
+    function TabBar({ t, tab, onSelect, memoryCount, countIncomplete = false, maintenanceIssue, diagnosticsIssue }) {
       const labels = { memories: 'tabMemories', settings: 'tabSettings', maintenance: 'tabMaintenance', diagnostics: 'tabDiagnostics' }
       return h(
         'div',
@@ -10613,7 +10627,7 @@ window.__ModuleLoader__.load({
             'button',
             { key: id, type: 'button', role: 'tab', className: 'mem0-tab', 'aria-selected': tab === id ? 'true' : 'false', onClick: () => onSelect(id) },
             t(labels[id]),
-            id === 'memories' && Number.isFinite(memoryCount) ? h('span', { className: 'mem0-tab-count' }, memoryCount.toLocaleString()) : null,
+            id === 'memories' && Number.isFinite(memoryCount) ? h('span', { className: 'mem0-tab-count' }, countText(memoryCount, countIncomplete)) : null,
             (id === 'maintenance' && maintenanceIssue) || (id === 'diagnostics' && diagnosticsIssue) ? h('span', { className: 'mem0-tab-dot', 'aria-hidden': true }) : null,
           ),
         ),
@@ -10877,7 +10891,7 @@ window.__ModuleLoader__.load({
       const sum = (list) => (Array.isArray(list) ? list : []).reduce((total, item) => total + (item.count ?? 0), 0)
       const loose = sum(tree.sessions)
       if (loose > 0 && filter === 'global') {
-        rows.push({ id: 'global-sessions', label: template(t('navLooseSessions'), { count: loose }), depth: 1, active: sessions === true, pick: ['global', '', true] })
+        rows.push({ id: 'global-sessions', label: template(t('navLooseSessions'), { count: countText(loose, tree.incomplete) }), depth: 1, active: sessions === true, pick: ['global', '', true] })
         if (sessions) rows.push(...sessionRows(t, tree.sessions, 'global', '', sessions, 2))
       }
       const projects = Array.isArray(tree.projects) ? tree.projects : []
@@ -10889,7 +10903,7 @@ window.__ModuleLoader__.load({
         rows.push({ id: `project:${item.id}`, label: projectName(t, item), count: item.count ?? 0, depth: 1, active: open && !sessions, pick: ['project', item.id, false] })
         const inSessions = sum(item.sessions)
         if (inSessions > 0 && open) {
-          rows.push({ id: `sessions:${item.id}`, label: template(t('navProjectSessions'), { count: inSessions }), depth: 2, active: sessions === true, pick: ['project', item.id, true] })
+          rows.push({ id: `sessions:${item.id}`, label: template(t('navProjectSessions'), { count: countText(inSessions, tree.incomplete) }), depth: 2, active: sessions === true, pick: ['project', item.id, true] })
           if (sessions) rows.push(...sessionRows(t, item.sessions, 'project', item.id, sessions, 3))
         }
       }
@@ -10916,7 +10930,7 @@ window.__ModuleLoader__.load({
             },
             h('span', { className: 'mem0-tree-label' }, row.label),
             row.mark ? h('span', { className: row.warn ? 'mem0-tag mem0-tag-warn' : 'mem0-tag' }, row.mark) : null,
-            Number.isFinite(row.count) ? h('span', { className: 'mem0-tree-count' }, row.count.toLocaleString()) : null,
+            Number.isFinite(row.count) ? h('span', { className: 'mem0-tree-count' }, countText(row.count, tree.incomplete)) : null,
           ),
         ),
       )
@@ -11242,9 +11256,16 @@ window.__ModuleLoader__.load({
     }
 
     /** The library's empty line: "once Mem0 is set up" only while not configured. */
-    function libraryEmptyKey({ filtered, unconfigured }) {
+    function libraryEmptyKey({ filtered, unconfigured, incomplete = false }) {
+      if (incomplete) return 'memoryEmptyListed'
       if (filtered) return 'memoryEmpty'
       return unconfigured ? 'libraryUnconfigured' : 'libraryEmpty'
+    }
+
+    /** What to say after a jump to a memory: null when it was found, or when the library shows an error itself; "gone" only when that is sure. Pure. */
+    function jumpNoticeKey(data) {
+      if (!data || data.ok === false || data.located) return null
+      return data.locateUnknown ? 'memoryEmptyListed' : 'jumpNotFound'
     }
 
     function MemoryLibrary({ t, backend, tree, library, actions, unconfigured = null }) {
@@ -11252,7 +11273,7 @@ window.__ModuleLoader__.load({
       const data = state.data
       const view = libraryView(data)
       const notes = []
-      if (backend === 'server') notes.push(t('libraryServerCap'))
+      if (data?.incomplete) notes.push(template(t('libraryServerCap'), { count: (data.listed ?? 0).toLocaleString() }))
       // The Platform searches by meaning and keeps its own order.
       if (data?.mode === 'semantic') notes.push(t('librarySemantic'))
       const local = backend === 'oss'
@@ -11433,7 +11454,7 @@ window.__ModuleLoader__.load({
                   ),
                 ),
               )
-            : h('p', { className: 'mem0-empty' }, t(libraryEmptyKey({ filtered, unconfigured })))
+            : h('p', { className: 'mem0-empty' }, t(libraryEmptyKey({ filtered, unconfigured, incomplete: data?.incomplete === true })))
           : null,
         data && data.ok !== false && (view.items.length > 0 || view.hasPrev)
           ? h(
@@ -11445,7 +11466,7 @@ window.__ModuleLoader__.load({
                 // No total from the Platform: "page n" and "next" only.
                 view.pages === null
                   ? template(t('pageLineOpen'), { page: view.page })
-                  : template(t('pageLine'), { page: view.page, pages: view.pages, count: view.total.toLocaleString() }),
+                  : template(t('pageLine'), { page: view.page, pages: view.pages, count: countText(view.total, data?.incomplete) }),
               ),
               h(
                 'span',
@@ -11459,7 +11480,7 @@ window.__ModuleLoader__.load({
       )
       return h(
         Card,
-        { id: 'mem0-library', title: t('memoryBrowserTitle'), meta: notes.join(' '), hint: tree?.partitioned ? t('libraryHintPartitioned') : t('libraryHint') },
+        { id: 'mem0-library', title: t('memoryBrowserTitle'), meta: notes.join(' '), hint: data?.incomplete || tree?.incomplete ? null : tree?.partitioned ? t('libraryHintPartitioned') : t('libraryHint') },
         tree?.partitioned
           ? h('div', { className: 'mem0-explorer' }, h(LibraryNav, { t, tree, filter, project, sessions, onPick: actions.pickNav }), list)
           : h('div', { className: 'mem0-explorer mem0-explorer-flat' }, list),
@@ -13630,7 +13651,8 @@ window.__ModuleLoader__.load({
             setLibraryPage(1)
             // Leave the library as a plain list, not an empty id lookup.
             if (data?.mode === 'id') void loadMemories({ order: libraryOrder })
-            setLibraryNotice({ error: true, text: t('jumpNotFound') })
+            const notice = jumpNoticeKey(data)
+            if (notice) setLibraryNotice({ error: true, text: t(notice) })
             setScrollTarget('mem0-library')
             return
           }
@@ -14701,8 +14723,10 @@ window.__ModuleLoader__.load({
           : Number.isInteger(data?.memoryCount)
             ? data.memoryCount
             : undefined
+      // A server that may hold more than it listed: "20+".
+      const countIncomplete = data?.backend === 'server' && Number.isInteger(data?.memoryCount) ? data.countCapped === true : memoryTree?.incomplete === true
       // The header shows what is saved; the switch shows the draft.
-      const headerView = headerStatusView(t, { phase: status.phase, data, enabled: initial?.enabled !== false, memoryCount })
+      const headerView = headerStatusView(t, { phase: status.phase, data, enabled: initial?.enabled !== false, memoryCount, countIncomplete })
       const banners = bannerItems(t, data, { phase: status.phase, message: status.message, enabled: initial?.enabled !== false })
       // Tab dots: the setup wizard lives on Maintenance, failures on Diagnostics.
       const maintenanceIssue = banners.some((item) => item.action === 'wizard')
@@ -14938,7 +14962,7 @@ window.__ModuleLoader__.load({
           ? h(GuideCard, { t, view: guideView, assist: guideAssist, onAssist: () => void openGuideAssist(guideView), onWizard: openWizard, onOther: () => onBannerAction('settings') })
           : null,
         data?.appliedSetup && !wizardOpen ? h(AppliedSetupBanner, { t, applied: data.appliedSetup, onDismiss: (at) => void dismissApplied(at) }) : null,
-        h(TabBar, { t, tab, onSelect: setTab, memoryCount, maintenanceIssue, diagnosticsIssue }),
+        h(TabBar, { t, tab, onSelect: setTab, memoryCount, countIncomplete, maintenanceIssue, diagnosticsIssue }),
         !snapshot.writable ? h('p', { className: 'mem0-error' }, t('readOnly')) : null,
         h('div', { className: 'mem0-tab-body', role: 'tabpanel' }, body),
         h(SaveBar, { t, dirty, saveState, saveMessage, onSave: () => void save(), onDiscard: discard, writable: snapshot.writable }),
@@ -15001,6 +15025,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, duplicateEntriesText, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason, memoriesTabView, libraryEmptyKey, probeOnEnter, libraryLoadAction, libraryReloadRequest, createIntentTicket, assistIntentStillWanted, hygieneErrorView } }
+    return { inject: ['slots', 'locale', 'configForms'], apply, __test__: { en, zh, jumpNoticeKey, duplicateEntriesText, pageLanguage, dateLocale, activityTime, dockView, dockChip, dockNotices, dockDisplay, createDockFeed, withoutStaleError, clockTime, DockPanel, ScopeChip, MemoryDockStatus, DOCK_DWELL_MS, DOCK_RECENT_MAX, captureWritten, chipState, activityChipSpec, deleteMemoryFlow, deleteErrorText, createLibraryOps, failureSummary, activityDetails, storeLines, formatDuration, emptyWizardDraft, wizardPayload, outDimsValue, storeCheckText, llmAdvice, llmTestView, recallTimingLine, missingLocalSetup, migrationText, wizardServer, storedKeyApplies, wizardError, failureText, probeLineText, probeAutofill, omlxActionText, SuggestedUrl, ConnectionFields, wizardStepName, reportMemoryIds, reportBody, mergeLine, importanceLine, treeEntries, scopeLabel, projectName, sessionLabel, makeGlobalReason, scopeChipView, scopeMenuItems, ScopeAsk, numericDraft, normalise, FIELD_ORDER, FIELD_SPECS, SETTINGS_LAYOUT, visibleFields, headerStatusView, bannerItems, openFailures, diagnosticsMeta, settingsCopyPayload, restoreOps, COPY_FIELDS, Banners, captureView, lastWriteView, captureMetaLine, recallMetaLine, projectOptions, libraryPartitionKey, libraryUrl, libraryView, memoryScopeTag, profileMetaFor, navRows, isCustomKindId, kindLabel, MemoryRow, MemoryDrawer, LibraryNav, findProject, MergeProjectDialog, batchOptions, pickedRow, batchGroups, batchNotice, BatchDialog, BatchActionBar, BatchGroupHead, migrationState, PageHeader, SettingsTab, familyView, FamilyCard, MaintenanceTab, DiagnosticsTab, TabBar, CapturePanel, RecallPanel, ActivityErrorNote, activityErrorText, ActivityCard, MemoryLibrary, SaveBar, DeleteDialog, ReembedDialog, isEmbedderMismatch, formatEmbedderLabel, reembedRetryText, FailureList, failureMessage, storePathPlaceholder, diagnoseAdvice, diagnoseServices, runDiagnosis, permissionOf, diagnosePayload, FailureAdvice, adviceText, timeoutBudgetAdvice, DIAGNOSE_REPEAT_COUNT, DiagnoseDialog, DiagnoseEntry, diagnoseDialogState, diagnoseRowAction, diagnoseWorkspaceOptions, diagnoseModelOptions, diagnosePermission, DIAGNOSE_WORKSPACE, useDiagnose, restoreEnablement, enablementText, createRecheckStore, assistRechecks, runAssistSession, assistDialogState, AssistDialog, useAssist, InstallHelp, ASSIST_LOCAL_EMBEDDER, ASSIST_SELF_HOSTED_SERVER, ASSIST_SWITCH_EMBEDDER, ASSIST_TEXT, SwitchHelp, preferredEmbeddingModel, showInstallHelp, showSwitchHelp, embedderModelLists, embedderModelOptions, runningServiceIds, usableService, elementShown, isAppliedSince, appliedSetupText, AppliedSetupBanner, hasUnsavedWizardDraft, syncWizardDraftOnApplied, SetupWizard, qdrantImportPending, endpointLine, stripEmbedPath, llmOrStoreChanged, saveMigrateMode, hasUnsavedEmbedder, keyAttentionFor, sameLiteralAddress, presetPatch, wizardSteps, wizardStepLabels, embedResultView, EmbedTestResult, WizardDetails, ASSIST_CLOUD_EMBEDDER, assistTitleKey, assistContextChips, cloudAssistContext, dshDraftToLoad, dshDraftEmbedder, dshDraftLine, ModelChangeLine, qdrantImported, QdrantImportFold, defaultServerPath, serverProbeResultView, serverSetupCommands, serverSetupCheckText, ServerSetupChecklist, ServerConnectionView, HygieneReport, kindSelectValue, kindModelLine, decisionOptionLabel, kindRunLine, kindSelectionKey, kindModelUnsaved, validateCategoryForm, categoryErrorText, revertErrorText, resolveSuggestionTargetName, KindModelCard, KindBackfillCard, RecycleBinCard, guideCardView, GuideCard, createLocalProbe, createPageIntents, notConnectedReason, memoriesTabView, libraryEmptyKey, probeOnEnter, libraryLoadAction, libraryReloadRequest, createIntentTicket, assistIntentStillWanted, hygieneErrorView } }
   },
 })

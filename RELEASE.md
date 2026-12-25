@@ -50,7 +50,7 @@ No breaking changes. The `mem0Sync` service stays on version 1 (`compat: 1`); th
 
 - A memory extracted from a conversation (not sent by Slate) that you moved to global memory and that a new decision later replaced is not marked: it carries no Slate id, and Mem0 does not guess by summary outside a project.
 - Older decisions are not back-filled with ids.
-- Decisions are not synced with project partitions off (local or server) or on Platform; `recordDecision` answers `unavailable` and writes nothing. Platform cannot update a memory, so `slateSupersedeGlobal` skips it.
+- Decisions are not synced with project partitions off (local or server) or on Platform; `recordDecision` answers `unavailable` and writes nothing. `slateSupersedeGlobal` does not support Platform yet and skips it.
 - On the self-hosted server, exact lookups and de-duplication read at most the first 1,000 memories the server lists; a memory beyond that is not found.
 
 #### Included PRs
@@ -503,7 +503,7 @@ A large update. The settings page now has four tabs and always shows the memory 
 
 - **Four tabs under a fixed header.** The header shows the connection state, the backend, the number of memories and where they are stored, plus the **Memory on** master switch and **Check again**. Problems show as banners under the header, each with a button to the fix: no connection, legacy Qdrant memories, no local setup, a configuration or profile warning, the pause after repeated failures, and memory problems not yet recovered. The tabs are **Memories** (summary, activity, library), **Settings**, **Maintenance** (the memory check, local setup and migration) and **Diagnostics** (AI troubleshoot, connection details, the store and the failure list). Unsaved changes stay when you switch tabs, and a save bar shows while there are any. On the local backend, a blank **Memory database file** field shows the path in use in grey (nothing is saved).
 - **The memory library is always on the Memories tab.** It lists every memory, newest first, 20 per page. You can search, sort by newest or oldest, and on the local backend filter by **All / Global / Project**. Deleting asks in a dialog on the page. The **Recently written memories** block and the **View all memories** button are gone: the library's first page shows the newest memories.
-- **Large libraries stay quick.** Each page asks the backend for 20 memories only. On the local backend every memory can be reached, however many there are (5,000 take a few milliseconds a page). A self-hosted server shows the newest 1,000, and the page says so. Mem0 Platform uses its own pages; search finds memories by meaning, sorted by relevance, with no order or partition filter. Changing the search, the filter or the order goes back to page 1. Clicking a recalled or saved memory opens the library page it is on.
+- **Large libraries stay quick.** Each page asks the backend for 20 memories only. On the local backend every memory can be reached, however many there are (5,000 take a few milliseconds a page). A self-hosted server shows the first 1,000 it returns, not necessarily the newest, and the page says there is a limit. Mem0 Platform uses its own pages; search finds memories by meaning, sorted by relevance, with no order or partition filter. Changing the search, the filter or the order goes back to page 1. Clicking a recalled or saved memory opens the library page it is on.
 - **The Auto save card lists what it wrote.** When the backend reports it, each memory gets a **New / Updated / Removed** tag, and an update shows the old wording struck through. On Mem0 Platform, which saves in the background, the card says so. Otherwise it shows the one-line counts as before. On the local backend a note says it only adds memories; merging and cleanup happen in the weekly memory check.
 - **The last write stays on the card.** When a later round finds nothing new, the card still shows **Last write · {time}** with the memories it wrote (or "N written" when there are no rows). It is kept in memory until DSH restarts or the plugin reloads.
 - **The failure banner goes away once memory works again.** It reads "N memory problems not recovered yet". A failure counts as recovered once a later call of the same kind succeeds, and the banner clears by itself. **Got it** hides the current problems; only a newer failure brings the banner back. In the failure list, recovered rows are dimmed and end with **Recovered · {time}**. The Diagnostics status reads **All good · N recovered failures**, or **N unrecovered problems ignored** after **Got it**.
@@ -762,7 +762,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 - 从对话里普通抽取（不是 Slate 发来）的记忆，移到全局后又被新决策替换的，不会被标：它不带 Slate id，Mem0 也不在项目外按摘要猜。
 - 历史决策不回填 id。
-- 本地或 Server 关闭项目分区、以及 Platform 后端，不同步决策：`recordDecision` 返回 `unavailable`，不写入。Platform 无法更新记忆，`slateSupersedeGlobal` 跳过它。
+- 本地或 Server 关闭项目分区、以及 Platform 后端，不同步决策：`recordDecision` 返回 `unavailable`，不写入。`slateSupersedeGlobal` 暂不支持 Platform，会跳过它。
 - 自建 Server 上，精确查找和去重最多只读 Server 列出的前 1000 条记忆；之后的找不到。
 
 #### 包含的 PR
@@ -1215,7 +1215,7 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 
 - **常驻页头加四个标签页。** 页头显示连接状态、后端、记忆条数和存放位置，以及「启用记忆」总开关和「重新检查」。出问题时，页头下方出现横幅，每条都带一个按钮，直接跳到处理的地方：没连上、旧版 Qdrant 里还有记忆、本地没配置、配置或 profile 警告、连续失败后的暂停、还没恢复的记忆问题。四个标签页是「记忆」（摘要、活动、记忆库）、「设置」、「维护」（巡检、本地配置和迁移）和「诊断」（AI 排查、连接详情、存储状态、失败列表）。切换标签页时未保存的修改不会丢，有修改时底部出现保存条。本地后端的「记忆数据库文件」留空时，输入框里用灰字显示实际在用的路径（只是显示，不会写进配置）。
 - **记忆库常驻「记忆」标签页。** 按时间倒序列出全部记忆，每页 20 条。可以搜索，可以按最新或最早排序，本地后端还能按「全部 / 全局 / 项目」筛选。删除时在页面内弹框确认。「最近写入的记忆」和「查看全部记忆」按钮已删除：记忆库第一页就是最新的记忆。
-- **记忆多了也不卡。** 每一页只向后端要 20 条。本地后端不管有多少条都能翻到（5,000 条时每页只要几毫秒）。自建 Server 最多显示最新 1,000 条，页面上会注明。Mem0 Platform 用它自己的分页；搜索按语义查找，结果按相关度排序，没有排序和分区筛选。改搜索词、筛选或排序会回到第 1 页。点召回或保存里的某条记忆，会打开它在记忆库里所在的那一页。
+- **记忆多了也不卡。** 每一页只向后端要 20 条。本地后端不管有多少条都能翻到（5,000 条时每页只要几毫秒）。自建 Server 只显示服务器返回的前 1,000 条，不一定是最新的，页面上会注明有上限。Mem0 Platform 用它自己的分页；搜索按语义查找，结果按相关度排序，没有排序和分区筛选。改搜索词、筛选或排序会回到第 1 页。点召回或保存里的某条记忆，会打开它在记忆库里所在的那一页。
 - **「自动保存」卡片列出这次写了什么。** 后端提供明细时，逐条列出记忆并标上「新增 / 更新 / 删除」，更新会显示划掉的旧说法。Mem0 Platform 在后台处理保存，卡片会说明这一点。其他情况仍显示原来的一行统计。本地后端另有一行说明：本地后端只新增记忆，合并和清理在每周巡检里做。
 - **上次写入的内容留在卡片上。** 之后某一轮没有新内容时，卡片仍然显示「上次写入 · {时间}」和那次写入的记忆（没有明细时显示「写入 N 条」）。它只存在内存里，DSH 重启或插件重新加载后就没了。
 - **记忆恢复正常后，失败横幅自动消失。** 横幅写的是「有 N 个记忆问题还没恢复」。同类操作之后成功一次，这条失败就算已恢复，横幅自己消失。点「知道了」会隐藏当前这些问题，只有更新的失败才会让横幅再出现。失败列表里，已恢复的行变灰，末尾标「已恢复 · {时间}」。「诊断」的状态显示「一切正常 · N 条已恢复的失败记录」；点过「知道了」后显示「已忽略 N 个未恢复的问题」。
