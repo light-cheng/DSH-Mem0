@@ -510,7 +510,13 @@ export async function apply(ctx, rawConfig) {
   const mem0Context = createMem0Context({ config, projects, maintenance })
   provideMem0Context(ctx, runtime, mem0Context)
   provideMem0Recall(ctx, runtime, createMem0Recall({ config, client, projects, logger }))
-  provideMem0Sync(ctx, runtime, createMem0Sync({ config, client, logger }))
+  provideMem0Sync(ctx, runtime, createMem0Sync({
+    config,
+    client,
+    logger,
+    inQueue: (task) => lifecycle.afterSlateSuperseded(task),
+    onRestored: (projectId) => maintenance?.invalidateProjects?.([projectId], { rebuildMissing: true }),
+  }))
   ctx.on(MILESTONE_EVENT, (payload) => {
     try {
       void Promise.resolve(lifecycle.onSlateMilestone(payload, { accepts: mem0Context.accepts })).catch(() => {})

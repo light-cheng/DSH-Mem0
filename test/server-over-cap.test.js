@@ -82,7 +82,7 @@ async function supersede(t, server, fields = {}, logger) {
   seq += 1
   const lifecycle = new MemoryLifecycle({ client: server.client, config: server.config, breaker: new CircuitBreaker(), projects: {}, maintenance: { invalidateProjects() {} }, ...(logger ? { logger } : {}) })
   t.after(() => lifecycle.dispose())
-  lifecycle.onSlateSuperseded({ version: 1, projectId: PROJECT, decisionId: 'dec-1', kind: 'decision', oldSummary: TEXT, at: `2026-12-24T08:00:${String(seq).padStart(2, '0')}.000Z`, ...fields })
+  lifecycle.onSlateSuperseded({ version: 1, projectId: PROJECT, decisionId: 'dec-1', kind: 'decision', oldSummary: TEXT, at: new Date(Date.UTC(2026, 11, 24, 8, 0, seq)).toISOString(), ...fields })
   await lifecycle.supersededQueue
 }
 
@@ -242,6 +242,79 @@ test('a decision that is found but pinned settles it: a rule with the same id is
   }
 })
 
+// Slate records a rule it learned with recordDecision under the rule's own id; promoted later, the rule is in global
+// memory as well, under the same id.
+const bothCopies = (project = {}, global = {}) => [inProject('copy', TEXT, { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT, ...project }), globalRule({ slate_rule_id: 'u.rule-1', ...global })]
+const ruleGone = { kind: 'rule', decisionId: 'u.rule-1', ruleId: 'u.rule-1', scope: 'all' }
+
+test('a rule that is outdated: its copy in the project and its copy in global memory are both marked', async (t) => {
+  for (const fields of [ruleGone, { ...ruleGone, ruleId: undefined }]) {
+    for (const search of [undefined, missesIds()]) {
+      for (const before of [0, 1000]) {
+        const rows = [...fillers(before), ...bothCopies()]
+        const server = fakeServer(t, rows, { search })
+        await supersede(t, server, fields)
+        assert.deepEqual(markedIds(rows), ['copy', 'rule'], `${before} before, ${search ? 'ids missed' : 'ids found'}`)
+        assert.deepEqual(rows.slice(-2).map((row) => row.metadata.slate_superseded_ref), ['u.rule-1', 'u.rule-1'])
+        assert.ok(counted(server).lists <= 2 && counted(server).searches <= 5, JSON.stringify(counted(server)))
+      }
+    }
+  }
+})
+
+test('a rule that is outdated: each copy is judged by itself, and one search that fails does not keep the other from being marked', async (t) => {
+  for (const [rows, marked] of [[bothCopies({}, { dsh_pinned: true }), ['copy']], [bothCopies({ dsh_pinned: true }), ['rule']], [bothCopies().slice(0, 1), ['copy']], [bothCopies().slice(1), ['rule']]]) {
+    const server = fakeServer(t, rows)
+    await supersede(t, server, ruleGone)
+    assert.deepEqual(markedIds(rows), marked)
+  }
+  for (const [failing, marked] of [[(filters) => filters.slate_rule_id, ['copy']], [(filters) => filters.slate_decision_id || filters.dsh_scope === 'project', ['rule']]]) {
+    const rows = [...fillers(1000), ...bothCopies()]
+    const server = fakeServer(t, rows, { search: (request) => (failing(request.filters) ? { status: 502, body: { detail: 'upstream' } } : undefined) })
+    const lines = []
+    await supersede(t, server, ruleGone, { debug: (line) => lines.push(String(line)), warn() {}, info() {}, error() {} })
+    assert.deepEqual(markedIds(rows), marked)
+    assert.ok(lines.some((line) => /HTTP 502/.test(line) && !line.includes(TEXT)), 'the failure is logged')
+  }
+})
+
+test('a rule that is outdated: copies of other projects are left alone, and both marked copies can be restored', async (t) => {
+  const others = [
+    { ...inProject('other-copy', TEXT), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'u.rule-1', slate_project_id: 'p-other' } },
+    { ...globalRule({ slate_rule_id: 'u.rule-1' }), id: 'other-rule', metadata: { dsh_scope: 'global', slate_rule_id: 'u.rule-1', slate_projects: ['p-other'] } },
+  ]
+  for (const search of [undefined, missesIds()]) {
+    const rows = [...structuredClone(others), ...fillers(1000), ...bothCopies()]
+    const server = fakeServer(t, rows, { search })
+    await supersede(t, server, ruleGone)
+    assert.deepEqual(markedIds(rows), ['copy', 'rule'])
+    // What the library's Restore button does.
+    for (const id of ['copy', 'rule']) assert.deepEqual((await server.client.markSuperseded([id], { superseded: false })).updated, [id])
+    for (const id of ['copy', 'rule']) {
+      const now = await server.client.get(id)
+      assert.equal(now.superseded, undefined)
+      assert.ok(now.metadata.slate_restored_by_ref['u.rule-1'], 'remembered: not marked again for this version')
+    }
+  }
+})
+
+test('a rule that is outdated: how many searches the copies cost', async (t) => {
+  for (const [rows, cost] of [[bothCopies(), { lists: 2, searches: 2 }], [bothCopies().slice(1), { lists: 2, searches: 4 }], [bothCopies().slice(0, 1), { lists: 2, searches: 4 }], [[], { lists: 2, searches: 5 }]]) {
+    const server = fakeServer(t, rows)
+    await supersede(t, server, ruleGone)
+    assert.deepEqual(counted(server), cost)
+  }
+})
+
+test('a decision event, or a rule event with two ids, marks one of them as before', async (t) => {
+  for (const [fields, marked] of [[{ kind: 'decision', decisionId: 'u.rule-1' }, ['copy']], [{ kind: 'rule', ruleId: 'u.rule-1', decisionId: 'dec-9' }, ['rule']], [{ kind: undefined, decisionId: 'u.rule-1' }, ['rule']]]) {
+    const rows = [...bothCopies(), inProject('nine', TEXT, { slate_decision_id: 'dec-9' })]
+    const server = fakeServer(t, rows)
+    await supersede(t, server, fields)
+    assert.deepEqual(markedIds(rows), marked, JSON.stringify(fields))
+  }
+})
+
 test('the search by id fails: the project and global memory are still searched', async (t) => {
   const search = (request) => (Object.keys(request.filters).length < 3 ? { status: 502, body: { detail: 'upstream' } } : undefined)
   const rows = [...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
@@ -271,6 +344,16 @@ test('a decision edited since, missed by the search by id: found in its project 
     assert.equal(all.find((row) => row.id === 'same').metadata.slate_decision_id, undefined)
     assert.equal(all.length, 1002)
   }
+})
+
+test('a decision edited since, behind 100 nearer memories of its project: found by its id within the project', async (t) => {
+  // An index that takes the nearest rows first when a search has two filters, not when it has more.
+  const near = Array.from({ length: 100 }, (_, i) => inProject(`near${i}`, `${TEXT}, part ${i}`))
+  const rows = [...fillers(1000), ...near, inProject('dec', 'Exports are streamed', { slate_decision_id: 'dec-1' }), { ...inProject('elsewhere', TEXT, { slate_decision_id: 'dec-1' }), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'dec-1' } }]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: 'dec' })
+  assert.deepEqual(counted(server), { lists: 1, searches: 1 })
+  assert.deepEqual(server.log.at(-1).body.filters, { user_id: USER, slate_decision_id: 'dec-1', dsh_scope: 'project', dsh_project_id: PROJECT })
 })
 
 test('recording a new decision costs one list and two searches, also when the list holds its text', async (t) => {
@@ -417,7 +500,8 @@ const newRule = { ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser
 
 test('a 1.x server whose scores do not say what they are: only the same text is a duplicate of a rule', async (t) => {
   for (const rows of [[far('a', 0)], [far('a', 0), far('b', 0)]]) {
-    const server = v1Answers(t, () => rows)
+    // A similarity: 1 for the memory's own text.
+    const server = v1Answers(t, (body) => rows.map((row) => ({ ...row, score: row.memory === body.query ? 1 : 0 })))
     assert.equal((await server.sync.promoteRule(newRule)).event, 'ADD', 'a similarity of 0 is not one of 1')
     assert.equal(server.count('POST', '/memories'), 1)
   }
@@ -425,6 +509,47 @@ test('a 1.x server whose scores do not say what they are: only the same text is 
   const server = v1Answers(t, () => rows)
   server.client.linkMetadata = async () => ({ status: 'linked' })
   assert.deepEqual(await server.sync.promoteRule(newRule), { ok: true, event: 'DEDUP', id: 'same' })
+})
+
+test('a 1.x server with one memory: a rule changed a little is not stored twice, one changed a lot is stored', async (t) => {
+  const old = { id: 'old', memory: 'Keep PR diffs small', user_id: USER, metadata: { dsh_scope: 'global', slate_rule_id: 'rule-1', slate_projects: [PROJECT] } }
+  const near = { 'Keep PR diffs small': 1, 'Keep the PR diffs small': 0.96, 'Keep every PR under 200 lines and split refactors out': 0.55 }
+  for (const store of ['distance', 'similarity']) {
+    // The embedding of a search may differ a little from the stored one.
+    for (const drift of [0, 0.1]) {
+      const open = () => {
+        const server = v1Answers(t, (body) => { const alike = Math.min(near[body.query] ?? 0.1, 1 - drift); return [{ ...old, score: store === 'distance' ? 1 - alike : alike }] })
+        return { server, promote: (text) => server.sync.promoteRule({ ruleId: 'rule-1', text, confirmedByUser: true, sourceProjects: [PROJECT] }) }
+      }
+      const little = open()
+      if (drift === 0) {
+        assert.deepEqual(await little.promote('Keep the PR diffs small'), { ok: true, event: 'DEDUP', id: 'old' }, store)
+        assert.equal(little.server.count('POST', '/memories'), 0)
+      }
+      const lot = open()
+      assert.equal((await lot.promote('Keep every PR under 200 lines and split refactors out')).event, 'ADD', store)
+      const sent = lot.server.log.filter((entry) => entry.path === '/search' && entry.body.user_id).map((entry) => entry.body)
+      assert.deepEqual(sent.map((body) => body.query), ['Keep every PR under 200 lines and split refactors out', 'Keep PR diffs small'], 'one search more, with the text of the memory it found')
+      assert.deepEqual(sent[1].filters, sent[0].filters)
+      await lot.promote('Keep every PR under 200 lines and split refactors out')
+      assert.equal(lot.server.count('POST', '/search'), 4, 'remembered: no such search again')
+    }
+  }
+})
+
+test('a 1.x server whose scores stay unclear: asked once, then only the same text is a duplicate; a failed second search is an error', async (t) => {
+  const unclear = v1Answers(t, () => [far('a', 0.5)])
+  for (let n = 1; n <= 2; n += 1) {
+    assert.equal((await unclear.sync.promoteRule(newRule)).event, 'ADD')
+    assert.equal(unclear.count('POST', '/search'), n === 1 ? 3 : 4)
+  }
+  const failing = fakeServer(t, [], { listSize: 0, search: (body) => (body.user_id && body.query === newRule.text ? { status: 200, body: { results: [far('a', 0)] } } : { status: 500, body: { detail: 'user_id must be provided' } }) })
+  assert.deepEqual(await failing.sync.promoteRule(newRule), { ok: false, reason: 'error' })
+  assert.equal(failing.count('POST', '/memories'), 0)
+  // Where the scores do not matter, nothing more is asked.
+  const other = v1Answers(t, () => [far('a', 0)])
+  await other.sync.recordDecision(decision('dec-1'))
+  assert.equal(other.count('POST', '/search'), 3, 'the newer way once, then two')
 })
 
 test('a 1.x server: what its scores are is remembered once an answer tells, and a later one can correct it', async (t) => {
@@ -580,4 +705,141 @@ test('a mark by someone else on a memory pinned meanwhile is not taken back', as
   await server.client.markSuperseded(['dec'], { refId: 'dec-1', at: '2026-12-24T08:00:00Z', exactRef: true })
   assert.equal(server.count('PUT', '/memories'), 1)
   assert.equal(rows[0].metadata.slate_superseded_ref, 'dec-9')
+})
+
+test('undoing a promotion (scope: global): only the promoted copy is marked, and the project is not searched', async (t) => {
+  for (const search of [undefined, missesIds()]) {
+    const rows = [...fillers(1000), ...bothCopies()]
+    const server = fakeServer(t, rows, { search })
+    await supersede(t, server, { ...ruleGone, scope: 'global' })
+    assert.deepEqual(markedIds(rows), ['rule'])
+    assert.ok(!server.log.some((entry) => entry.body?.filters?.dsh_project_id))
+  }
+  // Nothing to find, and the project's copy moved to global memory by the user: never marked.
+  const moved = bothCopies()[0]
+  moved.metadata = { ...moved.metadata, dsh_scope: 'global' }
+  const rows = [moved]
+  const server = fakeServer(t, rows)
+  await supersede(t, server, { ...ruleGone, scope: 'global' })
+  assert.deepEqual(markedIds(rows), [])
+  assert.deepEqual(counted(server), { lists: 1, searches: 2 })
+})
+
+test('a rule event without a known scope (older Slate): as before 0.6.6, the first copy found settles it', async (t) => {
+  for (const scope of [undefined, 'planet', 7]) {
+    for (const [rows, marked, cost] of [
+      [bothCopies(), ['rule'], { lists: 1, searches: 1 }],
+      [bothCopies().slice(0, 1), ['copy'], { lists: 2, searches: 4 }],
+      [bothCopies({}, { dsh_pinned: true }), [], { lists: 1, searches: 1 }],
+      [[], [], { lists: 2, searches: 5 }],
+    ]) {
+      const server = fakeServer(t, rows)
+      await supersede(t, server, { ...ruleGone, scope })
+      assert.deepEqual([markedIds(rows), counted(server)], [marked, cost])
+    }
+  }
+})
+
+test('a decision event ignores scope', async (t) => {
+  for (const scope of ['all', 'global', 'project']) {
+    const rows = [inProject('dec', TEXT, { slate_decision_id: 'dec-1', slate_project_id: PROJECT }), globalRule({ slate_rule_id: 'dec-1' })]
+    await supersede(t, fakeServer(t, rows), { scope })
+    assert.deepEqual(markedIds(rows), ['dec'])
+  }
+})
+
+test('undoing a rule Slate recorded (scope: project): only the copy of this project; global memory is not searched', async (t) => {
+  const others = { ...inProject('other-copy', TEXT), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'u.rule-1', slate_project_id: 'p-other' } }
+  for (const search of [undefined, missesIds()]) {
+    for (const pinned of [false, true]) {
+      const rows = [...fillers(1000), others, ...bothCopies({ dsh_pinned: pinned })]
+      const server = fakeServer(t, rows, { search })
+      await supersede(t, server, { ...ruleGone, scope: 'project' })
+      assert.deepEqual(markedIds(rows), pinned ? [] : ['copy'])
+      assert.ok(!server.log.some((entry) => entry.body?.filters?.dsh_scope === 'global'))
+    }
+  }
+  const rows = bothCopies().slice(1)
+  await supersede(t, fakeServer(t, rows), { ...ruleGone, scope: 'project' })
+  assert.deepEqual(markedIds(rows), [], 'the global copy is never taken instead')
+  const off = fakeServer(t, bothCopies())
+  off.config.slateSupersedeGlobal = false
+  for (const scope of ['all', 'global', 'project']) await supersede(t, off, { ...ruleGone, scope })
+  assert.equal(off.log.length, 0, 'switch off: a server is not asked')
+})
+
+const later = '2026-12-24T09:00:00.000Z'
+const reenabled = [
+  ['a deleted rule is restored: promoteRule', 'rule', ruleGone, () => ({ ...promoted, at: later }), 'promoteRule', () => globalRule({ slate_rule_id: 'u.rule-1', via: 'dsh-slate-promoted' })],
+  ['a rule Slate recorded is on again: recordDecision', 'copy', ruleGone, () => ({ ...decision('u.rule-1'), kind: 'decision', at: later }), 'recordDecision', () => inProject('copy', TEXT, { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT, via: 'dsh-slate-decision' })],
+  ['a deleted decision is restored: recordDecision', 'dec', {}, () => ({ ...decision('dec-1'), kind: 'decision', at: later }), 'recordDecision', () => inProject('dec', TEXT, { slate_decision_id: 'dec-1', slate_project_id: PROJECT, via: 'dsh-slate-decision' })],
+]
+const promoted = { ruleId: 'u.rule-1', text: TEXT, sourceProjects: [PROJECT], confirmedByUser: true }
+
+for (const [name, id, gone, payload, call, row] of reenabled) {
+  test(`server: ${name} clears the outdated mark`, async (t) => {
+    const rows = [row()]
+    const server = fakeServer(t, rows)
+    await supersede(t, server, gone)
+    assert.deepEqual(markedIds(rows), [id])
+    assert.deepEqual(await server.sync[call](payload()), { ok: true, event: 'DEDUP', id, restored: true })
+    assert.deepEqual(markedIds(rows), [])
+    assert.equal(rows[0].memory, TEXT)
+
+    // Outdated once more: the older request sent again, one without a time, one of the same instant change nothing.
+    // (Its own instant: an event is taken once per process.)
+    const again = `2026-12-24T10:00:0${reenabled.findIndex((entry) => entry[0] === name)}.000Z`
+    await supersede(t, server, { ...gone, at: again })
+    for (const at of [later, undefined, again]) assert.deepEqual(await server.sync[call]({ ...payload(), at }), { ok: true, event: 'DEDUP', id })
+    assert.deepEqual(markedIds(rows), [id])
+    // The write fails: still a duplicate, and nothing is claimed.
+    const failing = fakeServer(t, rows, { onPut: () => ({ status: 500, body: { detail: 'x' } }) })
+    assert.deepEqual(await failing.sync[call]({ ...payload(), at: '2026-12-24T11:00:00.000Z' }), { ok: true, event: 'DEDUP', id })
+    assert.deepEqual(markedIds(rows), [id])
+  })
+
+  test(`server: ${name}: a memory that was there before is valid again, without \`restored\`; a mark for another id stays`, async (t) => {
+    for (const mine of [true, false]) {
+      const rows = [row()]
+      delete rows[0].metadata.via
+      Object.assign(rows[0].metadata, { dsh_superseded_at: '2026-12-24T08:00:00.000Z', slate_superseded_ref: mine ? (payload().ruleId ?? payload().decisionId) : 'other' })
+      const server = fakeServer(t, rows)
+      // Outdated for another id: a rule is stored as a new memory; a decision with this very id is the same one.
+      const answer = await server.sync[call](payload())
+      assert.deepEqual([answer.event, answer.restored], [mine || call === 'recordDecision' ? 'DEDUP' : 'ADD', undefined])
+      assert.deepEqual(markedIds(rows), mine ? [] : [id])
+    }
+  })
+}
+
+test('server: each call clears its own copy only', async (t) => {
+  for (const [call, payload, left] of [['promoteRule', { ...promoted, at: later }, 'copy'], ['recordDecision', { ...decision('u.rule-1'), at: later }, 'rule']]) {
+    const rows = bothCopies({ via: 'dsh-slate-decision' }, { via: 'dsh-slate-promoted' })
+    const server = fakeServer(t, rows)
+    await supersede(t, server, ruleGone)
+    assert.equal((await server.sync[call](payload)).restored, true)
+    assert.deepEqual(markedIds(rows), [left])
+  }
+})
+
+test('server: `via` is kept by an edit, a move, a pin, a mark and a restore', async (t) => {
+  const rows = [globalRule({ slate_rule_id: 'u.rule-1', via: 'dsh-slate-promoted' })]
+  const { client } = fakeServer(t, rows, { onPut: (row, body) => { if (body.text) row.memory = body.text } })
+  const via = async () => assert.equal((await client.get('rule')).metadata.via, 'dsh-slate-promoted')
+  await client.update('rule', { text: 'Edited' }); await via()
+  await client.setAttributes('rule', { pinned: true }); await client.setAttributes('rule', { pinned: false }); await via()
+  await client.setScope('rule', { scope: 'project', projectId: PROJECT }); await via()
+  assert.deepEqual((await client.markSuperseded(['rule'], { refId: 'u.rule-1', at: later })).updated, ['rule']); await via()
+  assert.deepEqual((await client.markSuperseded(['rule'], { superseded: false })).updated, ['rule']); await via()
+})
+
+test('server, switch off: no mark is cleared, and nothing is stored twice', async (t) => {
+  for (const [, id, , payload, call, row] of reenabled) {
+    const rows = [row()]
+    Object.assign(rows[0].metadata, { dsh_superseded_at: '2026-12-24T08:00:00.000Z', slate_superseded_ref: payload().ruleId ?? payload().decisionId })
+    const server = fakeServer(t, rows)
+    server.config.slateSupersedeGlobal = false
+    assert.deepEqual(await server.sync[call](payload()), { ok: true, event: 'DEDUP', id })
+    assert.deepEqual([markedIds(rows), rows.length], [[id], 1])
+  }
 })
