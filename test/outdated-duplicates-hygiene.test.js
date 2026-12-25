@@ -1,0 +1,168 @@
+// The patrol and a memory outdated by Slate (A) with the same or a similar
+// text as a valid one (B): B is never removed for A or merged with it, and A
+// keeps its mark. Both backends; no real model, store or server.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { resolveConfig } from '../lib/config.js'
+import { MaintenanceState } from '../lib/maintenance-state.js'
+import { MemoryMaintenance, dedupeMemories } from '../lib/memory-maintenance.js'
+import { Mem0NativeClient } from '../lib/native-client.js'
+import { Mem0RestClient } from '../lib/rest-client.js'
+import { SqliteStore } from '../lib/store-sqlite.js'
+
+const USER = 'test-user-outdated-hygiene'
+const PROJECT = 'p0000000000000009'
+const TEXT = 'Exports are written as CSV files'
+const DATE = '2026-11-01T00:00:00.000000+00:00'
+const send = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+/** `rows`: [{ id, text, project? }]. Answers the client, the ids stored, and how to mark one. */
+const backends = {
+  local(t, dir, rows) {
+    const storePath = path.join(dir, 'memory.sqlite')
+    const store = new SqliteStore({ filePath: storePath })
+    const embedder = { provider: 'openai', baseUrl: 'http://embed.test/v1', model: 'test-embed', dims: 3, apiKey: 'test-key' }
+    const config = resolveConfig({ backend: 'oss', userId: USER, storePath, hygieneEnabled: true, modelHygiene: true })
+    const client = new Mem0NativeClient({
+      config,
+      store,
+      fetchImpl: async (_url, init) => send({ data: [JSON.parse(init.body).input].flat().map((_, index) => ({ index, embedding: [0.6, 0.6, 0.529] })) }),
+      loadSettings: () => ({ storePath, embedder, llm: { provider: 'openai', baseUrl: 'http://embed.test/v1', model: 'x', apiKey: 'test-key', maxTokens: 100, temperature: 0 } }),
+    })
+    store.open()
+    t.after(() => { client.dispose(); store.close() })
+    store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+    store.insert(rows.map(({ id, text, project }) => ({ id, text, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], createdAt: DATE, payload: { user_id: USER, source: 'dsh', created_at: DATE }, ...(project ? { scope: 'project', projectId: PROJECT } : { scope: 'global' }) })))
+    return { client, config }
+  },
+  server(t, _dir, rows) {
+    const memories = rows.map(({ id, text, project }) => ({ id, memory: text, user_id: USER, created_at: DATE, updated_at: DATE, metadata: { source: 'dsh', ...(project ? { dsh_scope: 'project', dsh_project_id: PROJECT } : { dsh_scope: 'global' }) } }))
+    const original = globalThis.fetch
+    t.after(() => { globalThis.fetch = original })
+    globalThis.fetch = async (input, init = {}) => {
+      const url = new URL(String(input))
+      assert.equal(url.host, 'mem0-fake.test')
+      const body = init.body ? JSON.parse(init.body) : {}
+      const at = memories.findIndex((item) => url.pathname === `/memories/${item.id}`)
+      if (at >= 0 && init.method === 'DELETE') return send({ message: 'ok', gone: memories.splice(at, 1).length })
+      if (at >= 0 && init.method === 'PUT') Object.assign(memories[at].metadata, body.metadata)
+      if (at >= 0) return send(memories[at])
+      if (url.pathname === '/search') return send({ results: memories.filter((item) => Object.entries(body.filters).every(([key, value]) => key === 'user_id' || item.metadata[key] === value)).map((item) => ({ ...item, score: 0.95 })) })
+      if (url.pathname === '/memories' && init.method === 'POST') {
+        memories.push({ id: `n${memories.length}`, memory: body.messages[0].content, user_id: USER, created_at: DATE, updated_at: DATE, metadata: body.metadata })
+        return send({ results: [{ id: memories.at(-1).id, event: 'ADD' }] })
+      }
+      if (url.pathname === '/memories') return send({ results: memories, total: memories.length })
+      return send({ detail: 'not found' }, 404)
+    }
+    const baseUrl = 'http://mem0-fake.test'
+    return { client: new Mem0RestClient({ mode: 'server', baseUrl, authType: 'none', userId: USER, agentId: 'dsh' }), config: resolveConfig({ backend: 'server', baseUrl, userId: USER, hygieneEnabled: true, modelHygiene: true }) }
+  },
+}
+
+/** A model that answers `action(a, b)` whenever it is shown both A and B. */
+function modelFor(texts, action, seen) {
+  return {
+    agentDefaultModel: { currentSelection: () => ({ provider: 'mock', model: 'mock' }) },
+    llm: {
+      listProviders: () => ['mock'],
+      async prepareCall(config, _signal, configure) {
+        return { config: configure({ ...config }, {}), stream: (options) => this.stream(options) }
+      },
+      async *stream(options) {
+        let actions = []
+        try {
+          const { records } = JSON.parse(options.messages[0].content[0].text.split('\n')[1])
+          const [a, b] = texts.map((text, index) => records.filter((record) => record.text === text)[texts[0] === texts[1] ? index : 0])
+          if (records.length > 0) seen.push(records.length)
+          if (a && b && action) actions = [action(a.id, b.id)]
+        } catch {
+          // A summary call: any answer will do.
+        }
+        yield { type: 'text-delta', text: JSON.stringify({ actions }) }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+  }
+}
+
+async function setUp(t, backend, rows, action) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-outdated-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }))
+  const { client, config } = backends[backend](t, dir, rows)
+  const seen = []
+  const maintenance = new MemoryMaintenance({
+    client,
+    config,
+    state: new MaintenanceState(path.join(dir, 'state.json')),
+    activity: {},
+    logger: { warn() {}, debug() {}, info() {} },
+    llm: modelFor([rows[0].text, rows[1].text], action, seen),
+    failures: { record() {}, recordSuccess() {} },
+  })
+  t.after(() => maintenance.dispose())
+  const mark = async (id) => assert.deepEqual((await client.markSuperseded([id], { refId: 'rule-a', at: '2026-12-01T00:00:00.000Z', exactRef: true })).updated, [id])
+  const left = async () => (await client.list({ user_id: USER }, { topK: 100 })).results.map((row) => [row.id, row.superseded === true]).sort()
+  return { maintenance, mark, left, seen }
+}
+
+const confirm = async (maintenance, preview) => maintenance.runPlan({ planId: preview.planId, idempotencyKey: `t-${preview.planId}` })
+const UNTOUCHED = [['a', true], ['b', false]]
+const similar = 'Exports are written as CSV files!'
+const pairs = [
+  ['the same text', { id: 'a', text: TEXT, project: true }, { id: 'b', text: TEXT, project: true }],
+  ['the same text, A in global memory', { id: 'a', text: TEXT }, { id: 'b', text: TEXT, project: true }],
+  ['the same text, both in global memory', { id: 'a', text: TEXT }, { id: 'b', text: TEXT }],
+  ['a similar text', { id: 'a', text: TEXT, project: true }, { id: 'b', text: similar, project: true }],
+]
+const actions = {
+  merge: (a, b) => ({ type: 'merge', ids: [a, b], text: 'Exports are CSV files', reason: 'same fact' }),
+  'delete B for A': (a, b) => ({ type: 'delete', ids: [b], by: a, reason: 'replaced' }),
+  'delete A for B': (a, b) => ({ type: 'delete', ids: [a], by: b, reason: 'replaced' }),
+}
+
+for (const backend of ['local', 'server']) {
+  for (const [name, a, b] of pairs) {
+    test(`${backend}, ${name}: the patrol neither removes nor suggests anything`, async (t) => {
+      for (const action of [undefined, ...Object.values(actions)]) {
+        const { maintenance, mark, left } = await setUp(t, backend, [a, b], action)
+        await mark('a')
+        const preview = await maintenance.run('manual', { dryRun: true })
+        for (const key of ['duplicateDetails', 'suspectedDetails', 'plannedDetails', 'mergePlan']) assert.deepEqual(preview[key] ?? [], [], key)
+        await confirm(maintenance, preview)
+        await maintenance.run('scheduled')
+        await maintenance.runPartitionLight(a.project ? `project:${PROJECT}` : 'global', { dryRun: false })
+        assert.deepEqual(await left(), UNTOUCHED)
+      }
+    })
+  }
+
+  test(`${backend}: outdated between the preview and its confirmation: nothing of the pair is removed or merged`, async (t) => {
+    for (const [b, action] of [[pairs[0][2], undefined], ...Object.values(actions).map((each) => [pairs[3][2], each])]) {
+      const { maintenance, mark, left } = await setUp(t, backend, [pairs[0][1], b], action)
+      const preview = await maintenance.run('manual', { dryRun: true })
+      assert.ok((preview.plannedDetails ?? []).length + (preview.mergePlan ?? []).length > 0, 'the preview had something to do')
+      await mark('a')
+      await confirm(maintenance, preview)
+      assert.deepEqual(await left(), UNTOUCHED)
+    }
+  })
+
+  test(`${backend}: a valid pair is still cleaned up`, async (t) => {
+    const { maintenance, left } = await setUp(t, backend, pairs[0].slice(1))
+    await confirm(maintenance, await maintenance.run('manual', { dryRun: true }))
+    assert.equal((await left()).length, 1)
+  })
+}
+
+test('the summary takes the valid memory, not the outdated one with the same text', () => {
+  const a = { id: 'a', memory: TEXT, superseded: true, scope: 'global' }
+  for (const b of [{ id: 'b', memory: TEXT, scope: 'global' }, { id: 'b', memory: TEXT, scope: 'project', project_id: PROJECT }]) {
+    const { unique, duplicates } = dedupeMemories([a, b])
+    assert.ok(unique.some((memory) => memory.id === 'b'))
+    assert.deepEqual(duplicates, [])
+  }
+})
