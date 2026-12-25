@@ -108,7 +108,7 @@ function event(fields = {}) {
     projectId: PROJECT,
     decisionId: 'rule-7',
     oldSummary: 'Keep PR diffs small and focused',
-    at: `2026-12-18T08:00:${String(eventSeq).padStart(2, '0')}.000Z`,
+    at: new Date(Date.UTC(2026, 11, 18, 8, 0, eventSeq)).toISOString(),
     ...fields,
   }
 }
@@ -818,3 +818,76 @@ test('normalizeSupersededEvent keeps scope only when it is global', () => {
   assert.equal(normalizeSupersededEvent(event({ scope: 'global' })).scope, 'global')
   for (const scope of [undefined, 'project', '', 7, null]) assert.equal('scope' in normalizeSupersededEvent(event({ scope })), false)
 })
+
+const LATER = '2026-12-19T00:00:00.000Z'
+const slateCalls = {
+  promoteRule: { payload: { ruleId: 'u.rule-1', text: 'Rule text', sourceProjects: [PROJECT], confirmedByUser: true }, kind: 'rule', ref: 'u.rule-1' },
+  recordDecision: { payload: { decisionId: 'dec-1', projectId: PROJECT, text: 'Rule text', kind: 'decision' }, kind: 'decision', ref: 'dec-1' },
+}
+
+for (const [call, { payload, kind, ref }] of Object.entries(slateCalls)) {
+  test(`local backend: ${call} again after it was outdated clears the mark`, async (t) => {
+    const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+    const sync = createMem0Sync({ config, client })
+    const lc = makeLifecycle(t, client, config)
+    const { id } = await sync[call](payload)
+    lc.onSlateSuperseded(event({ decisionId: ref, kind, oldSummary: 'Rule text' }))
+    await lc.supersededQueue
+    assert.equal(store.get(id).superseded, true)
+    assert.deepEqual(await sync[call]({ ...payload, at: LATER }), { ok: true, event: 'DEDUP', id, restored: true })
+    assert.notEqual(store.get(id).superseded, true)
+    const { text, vector } = store.get(id)
+    assert.equal(store.get(id).metadata.slate_restored_by_ref[ref].at.slice(0, 10), '2026-12-18')
+
+    // Outdated once more: the older request sent again, or one without a time, changes nothing.
+    lc.onSlateSuperseded(event({ decisionId: ref, kind, oldSummary: 'Rule text', at: '2026-12-20T00:00:00.000Z' }))
+    await lc.supersededQueue
+    for (const at of [LATER, undefined]) assert.deepEqual(await sync[call]({ ...payload, at }), { ok: true, event: 'DEDUP', id })
+    assert.equal(store.get(id).superseded, true)
+    assert.deepEqual([store.get(id).text, store.get(id).vector], [text, vector])
+  })
+
+  test(`local backend: ${call} on a memory that was there before clears the mark without \`restored\``, async (t) => {
+    for (const markedFor of [ref, 'other']) {
+      const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+      const where = call === 'promoteRule' ? { scope: 'global' } : { scope: 'project', projectId: PROJECT }
+      store.insert([{ id: 'mine', text: 'Rule text', hash: 'h', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh' }, ...where }])
+      const sync = createMem0Sync({ config, client })
+      assert.deepEqual(await sync[call](payload), { ok: true, event: 'DEDUP', id: 'mine' })
+      await client.markSuperseded(['mine'], { refId: markedFor, at: '2026-12-18T00:00:00.000Z', exactRef: true })
+      assert.equal(store.get('mine').superseded, true)
+      assert.deepEqual(await sync[call]({ ...payload, at: LATER }), { ok: true, event: 'DEDUP', id: 'mine' })
+      assert.equal(store.get('mine').superseded === true, markedFor === 'other')
+    }
+  })
+
+  test(`local backend: ${call} right after the event waits for it; an event right after the call is not lost`, async (t) => {
+    const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+    const lc = makeLifecycle(t, client, config)
+    const restored = []
+    const sync = createMem0Sync({ config, client, inQueue: (task) => lc.afterSlateSuperseded(task), onRestored: (id) => restored.push(id) })
+    const { id } = await sync[call](payload)
+    lc.onSlateSuperseded(event({ decisionId: ref, kind, oldSummary: 'Rule text' }))
+    assert.equal((await sync[call]({ ...payload, at: LATER })).restored, true)
+    assert.deepEqual(restored, call === 'recordDecision' ? [PROJECT] : [])
+    lc.onSlateSuperseded(event({ decisionId: ref, kind, oldSummary: 'Rule text', at: '2026-12-20T00:00:00.000Z' }))
+    const again = sync[call]({ ...payload, at: '2026-12-21T00:00:00.000Z' })
+    lc.onSlateSuperseded(event({ decisionId: ref, kind, oldSummary: 'Rule text', at: '2026-12-22T00:00:00.000Z' }))
+    await again
+    await lc.supersededQueue
+    assert.equal(store.get(id).superseded, true, 'the last event counts')
+  })
+
+  test(`local backend: the \`via\` of ${call} is kept by an edit, a move, a pin, a mark and a restore`, async (t) => {
+    const { store, client, config } = makeNative(t)
+    const { id } = await createMem0Sync({ config, client })[call](payload)
+    const { via } = store.get(id).metadata
+    assert.ok(via)
+    const kept = () => assert.equal(store.get(id).metadata.via, via)
+    await client.update(id, { text: 'Edited' }); kept()
+    await client.setAttributes(id, { pinned: true }); await client.setAttributes(id, { pinned: false }); kept()
+    await client.setScope(id, { scope: 'project', projectId: 'p-other' }); kept()
+    assert.deepEqual((await client.markSuperseded([id], { refId: ref, exactRef: true })).updated, [id]); kept()
+    assert.deepEqual((await client.markSuperseded([id], { superseded: false })).updated, [id]); kept()
+  })
+}
