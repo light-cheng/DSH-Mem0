@@ -303,3 +303,23 @@ test('switching local server type from OpenAI-compatible to Ollama clears outDim
   assert.equal(sent.draft.embedder.sendDims, undefined)
   assert.equal(sent.draft.embedder.dims, '')
 })
+
+test('a cleanup of old secrets that began while the embedder was asked: no re-embedding is started', async (t) => {
+  const { storePath, ossConfigPath } = legacyPlusNew(t)
+  const { fetchImpl } = gateway()
+  const secretsCleanup = { running: false }
+  const runtime = { config: { backend: 'oss', ossConfigPath, userId: 'u1' }, secretsCleanup }
+  const during = { fetchImpl: (...args) => {
+    secretsCleanup.running = true
+    return fetchImpl(...args)
+  } }
+  const draft = draftOf(storePath, {})
+  draft.storeConfirmed = true
+  const { confirmFor } = await handleSetupAction(ctx, runtime, { action: 'save', draft }, { fetchImpl })
+  assert.ok(confirmFor)
+  for (const body of [{ action: 'reembed' }, { action: 'save', draft, confirmReembed: true, confirmFor }, { action: 'selfTest', draft }]) {
+    secretsCleanup.running = false
+    const answer = await handleSetupAction(ctx, runtime, body, during)
+    assert.deepEqual([answer.ok, answer.code, answer.job], [false, 'CLEANUP_RUNNING', undefined], body.action)
+  }
+})

@@ -6,13 +6,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FailureHistory } from '../lib/failure-history.js'
+import { MaintenanceState } from '../lib/maintenance-state.js'
 import { MemoryLocalizer } from '../lib/memory-localizer.js'
+import { MemoryMaintenance } from '../lib/memory-maintenance.js'
 import { sessionScope } from '../lib/native-client.js'
 import { SecretsLibrary } from '../lib/secrets-library.js'
 import { NeedleSearch, maskMetadataJson, maskValue, needlesOf } from '../lib/secrets-scan.js'
 import { SessionTitles } from '../lib/session-titles.js'
 import { SqliteStore } from '../lib/store-sqlite.js'
-import { DATA_FILES, FAKE, MINE, SCOPE, USER, clean, dataOf, dump, filesWith, libraryOf, openHere, openWorld, putRaw, restoreWhole, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { DATA_FILES, FAKE, MINE, OTHER, SCOPE, USER, clean, dataOf, dump, embedText, filesWith, libraryOf, openHere, openWorld, putRaw, restoreWhole, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
 
@@ -611,4 +613,113 @@ test('28: another user who tidies up does not settle what was left for the first
   await own.start({ tidy: true, confirm: true })
   await own.settled()
   assert.equal(own.status().state, 'done')
+})
+
+// ---- the rest ----------------------------------------------------------------------
+
+test('1: a metadata change does not store the vector of a text that is gone meanwhile', async (t) => {
+  const { dir, client } = world(t)
+  const real = client.fetchImpl
+  const current = 'edited by another process while this was embedded'
+  client.fetchImpl = async (...args) => {
+    elsewhere(dir, (store) => store.update('m3', { text: current, hash: 'h', vector: embedText(current), embedModel: 'test-embed' }))
+    return real(...args)
+  }
+  await client.update('m3', { metadata: { note: 'n' } })
+  const row = rowOf(dir, 'm3')
+  assert.deepEqual([row.text, JSON.parse(row.metadata_json).note], [current, 'n'])
+  assert.equal(row.embedding, Buffer.from(Float32Array.from(embedText(current)).buffer).toString('hex'))
+})
+
+test('4: vectors of another size than the library\'s are not stored, although the model has the same name', (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  elsewhere(dir, (store) => {
+    store.setEmbedderInfo({ model: 'test-embed', dims: 8 })
+    const before = store.getRaw('m3')
+    const old = { text: before.text, metadata_json: before.metadata_json, actor_id: null, attributed_to: null }
+    const vector = Float32Array.from({ length: 4 }, () => 1)
+    assert.deepEqual(store.replaceRows([{ id: 'm3', old, next: { ...old, text: 'new words' }, vector, embedModel: 'test-embed' }]), { replaced: ['m3'], embedded: [], skipped: [] })
+    assert.equal(store.setVectorsOf([{ id: 'm3', text: 'new words', vector }], { model: 'test-embed' }), null)
+    assert.equal(store.getRaw('m3').embed_dims, 8)
+    assert.deepEqual(store.setVectorsOf([{ id: 'm3', text: 'new words', vector: Float32Array.from(embedText('new words')) }], { model: 'test-embed' }), ['m3'])
+  })
+})
+
+test('6: a summary about to be rebuilt when a cleanup begins is rebuilt after it', async (t) => {
+  const dir = tempDir(t)
+  const state = new MaintenanceState(path.join(dir, 'maintenance.json'))
+  const maintenance = new MemoryMaintenance({ client: {}, config: { backend: 'oss', userId: USER, agentId: 'dsh' }, state, activity: {}, logger: {}, rebuildDelayMs: 20 })
+  untilEnd(dir, () => maintenance.dispose())
+  state.write({ version: 2, scopes: { [maintenance.scopeKey]: { scope: { userId: USER }, profile: { text: 'about', memoryIds: ['m1'] } } } })
+  const passes = []
+  maintenance.maybeRun = async (reason) => passes.push(reason)
+  assert.equal(maintenance.invalidateMemories(['m1']), true)
+  const release = maintenance.hold()
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.deepEqual(passes, [])
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.deepEqual(passes, ['summary'])
+})
+
+test('11: a library that cannot be opened for a cleanup does not hold later writes for ever', async (t) => {
+  const dir = tempDir(t)
+  fs.mkdirSync(path.dirname(libraryOf(dir)), { recursive: true })
+  fs.mkdirSync(libraryOf(dir))
+  const { client } = reopen(dir)
+  assert.throws(() => client.holdWrites())
+  fs.rmdirSync(libraryOf(dir))
+  const late = new Promise((resolve) => {
+    setTimeout(() => resolve('still waiting'), 2_000).unref()
+  })
+  assert.notEqual(await Promise.race([client.add([{ role: 'user', content: 'a note' }], { filters: { user_id: USER }, infer: false }), late]), 'still waiting')
+})
+
+const THIRD = { backend: 'oss', userId: OTHER, agentId: 'dsh' }
+
+test('17: what the cleanup of another user changed is not listed', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  const backupId = newest(service)
+  const { service: other } = reopen(dir, { config: THIRD })
+  assert.deepEqual((await other.listCleaned({ backupId })).items, [])
+  assert.equal((await service.listCleaned({ backupId })).items.length, 3)
+  await assert.rejects(other.restoreOne({ id: 'm1', backupId }), code('NOT_IN_BACKUP'))
+})
+
+test('20: words of another user are not sent to this one\'s embedder, and stay queued for them', async (t) => {
+  const { dir, service, ...rest } = world(t, { embedder: { mode: 'down', model: 'test-embed' } })
+  await clean(service)
+  const pending = service.status().embed.pending
+  assert.ok(pending > 0)
+  await rest.close()
+  const other = reopen(dir, { config: THIRD })
+  await other.service.startup()
+  other.service.tick()
+  await other.service.settled()
+  assert.deepEqual(other.requests, [])
+  assert.deepEqual(other.service.status().embed, { pending: 0, reason: null })
+  assert.throws(() => other.service.finish(), code('NOTHING_TO_FINISH'))
+  const own = reopen(dir)
+  assert.equal(own.service.status().embed.pending, pending)
+  await own.service.startup()
+  assert.equal(own.service.status().embed.pending, 0)
+  assert.equal(own.requests.flat().length, pending)
+})
+
+test('23: a deleted memory comes back without a vector of another embedder', async (t) => {
+  const token = 'sk-abcdefgh1234567890abcd'
+  const { dir, service, embedder } = world(t, {}, (dir) => elsewhere(dir, (store) => putRaw(store, { id: 'k1', text: token })))
+  const scan = await service.scan()
+  service.start({ scanId: scan.scanId, ids: ['k1'], deleteIds: ['k1'], confirm: true })
+  await service.settled()
+  assert.equal(rowOf(dir, 'k1'), undefined)
+  // Re-embedded by another process: another model, another size.
+  elsewhere(dir, (store) => store.replaceVectors(store.allTexts().map(({ id }) => ({ id, vector: Float32Array.from({ length: 4 }, () => 1) })), { model: 'new-embed', dims: 4 }))
+  embedder.mode = 'down'
+  assert.equal((await service.restoreOne({ id: 'k1', backupId: newest(service) })).status, 'restored')
+  const row = rowOf(dir, 'k1')
+  assert.deepEqual([row.text, row.embedding, row.embed_model, row.embed_dims], [token, null, null, null])
+  assert.equal(service.status().embed.pending, 1)
 })

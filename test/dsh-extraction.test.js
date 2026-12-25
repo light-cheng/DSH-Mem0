@@ -357,6 +357,15 @@ test('wizard: the live model name, the test and the self-test use the current mo
   assert.equal(self.ok, true, JSON.stringify(self))
   assert.deepEqual(self.steps[0], { step: 'model', ok: true, model: 'deepseek/deepseek-reasoner' })
 
+  // A cleanup of old secrets that began during the self-test: nothing is saved.
+  runtime.secretsCleanup = { asked: 0, get running() {
+    this.asked += 1
+    return this.asked > 2
+  } }
+  const refused = await call({ action: 'save', draft, keys })
+  assert.deepEqual([refused.ok, refused.code, refused.selfTest?.ok, fs.existsSync(ossConfigPath)], [false, 'CLEANUP_RUNNING', true, false])
+  delete runtime.secretsCleanup
+
   const saved = await call({ action: 'save', draft, keys })
   assert.equal(saved.ok, true, JSON.stringify(saved))
   const file = fs.readFileSync(ossConfigPath, 'utf8')

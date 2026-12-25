@@ -559,6 +559,13 @@ test('a running migration can be cancelled: the job ends cancelled and leaves no
     }
     return new Response(JSON.stringify({ result: { points_count: 2, config: { params: { vectors: { size: DIMS, distance: 'Cosine' } } } }, status: 'ok' }), { status: 200 })
   }
+  // A cleanup of old secrets that began while the services were asked: nothing is started.
+  const cleaning = { ...runtime, secretsCleanup: { running: false } }
+  const refused = await handleSetupAction({ logger: {} }, cleaning, { action: 'migrate' }, { fetchImpl: (...args) => {
+    cleaning.secretsCleanup.running = true
+    return fetchImpl(...args)
+  } })
+  assert.deepEqual([refused.ok, refused.code, scrolls], [false, 'CLEANUP_RUNNING', 0])
   const started = await handleSetupAction({ logger: {} }, runtime, { action: 'migrate' }, { fetchImpl })
   assert.equal(started.ok, true, JSON.stringify(started))
   const id = started.job.id
