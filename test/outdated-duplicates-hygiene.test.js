@@ -35,11 +35,11 @@ const backends = {
     store.open()
     onCleanup(() => { client.dispose(); store.close() })
     store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
-    store.insert(rows.map(({ id, text, project }) => ({ id, text, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], createdAt: DATE, payload: { user_id: USER, source: 'dsh', created_at: DATE }, ...(project ? { scope: 'project', projectId: PROJECT } : { scope: 'global' }) })))
+    store.insert(rows.map(({ id, text, project, metadata }) => ({ id, text, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], createdAt: DATE, payload: { user_id: USER, source: 'dsh', created_at: DATE, ...metadata }, ...(project ? { scope: 'project', projectId: PROJECT } : { scope: 'global' }) })))
     return { client, config }
   },
   server(onCleanup, _dir, rows) {
-    const memories = rows.map(({ id, text, project }) => ({ id, memory: text, user_id: USER, created_at: DATE, updated_at: DATE, metadata: { source: 'dsh', ...(project ? { dsh_scope: 'project', dsh_project_id: PROJECT } : { dsh_scope: 'global' }) } }))
+    const memories = rows.map(({ id, text, project, metadata }) => ({ id, memory: text, user_id: USER, created_at: DATE, updated_at: DATE, metadata: { source: 'dsh', ...metadata, ...(project ? { dsh_scope: 'project', dsh_project_id: PROJECT } : { dsh_scope: 'global' }) } }))
     const original = globalThis.fetch
     onCleanup(() => { globalThis.fetch = original })
     globalThis.fetch = async (input, init = {}) => {
@@ -172,6 +172,36 @@ for (const backend of ['local', 'server']) {
       const report = await confirm(maintenance, preview)
       assert.deepEqual((await left()).map(([id]) => id), ['a', 'b'])
       assert.ok(report.skippedDetails.some((item) => item.id === planned.id && item.reason === 'changed'))
+    }
+  })
+
+  test(`${backend}: what an earlier merge left goes only while the merged memory is there, valid and as merged`, async (t) => {
+    const rows = [
+      { id: 'a', text: 'Exports are written as CSV files' },
+      { id: 'b', text: 'The nightly job writes the exports' },
+      { id: 'm', text: 'The nightly job writes the exports as CSV files', metadata: { channel: 'dsh-hygiene', merged_from: ['a', 'b'], merged_at: DATE } },
+    ]
+    const changes = {
+      nothing: () => {},
+      deleted: ({ client }) => client.remove('m'),
+      outdated: ({ mark }) => mark('m'),
+      edited: ({ client }) => client.update('m', { text: 'The nightly job was removed' }),
+    }
+    for (const [name, change] of Object.entries(changes)) {
+      const kept = async ({ left }) => (await left()).filter(([id]) => id !== 'm').map(([id]) => id)
+      const expected = name === 'nothing' ? [] : ['a', 'b']
+
+      const before = await setUp(t, backend, rows)
+      await change(before)
+      await before.maintenance.run('manual')
+      assert.deepEqual(await kept(before), expected, `${name} before the pass`)
+
+      const between = await setUp(t, backend, rows)
+      const preview = await between.maintenance.run('manual', { dryRun: true })
+      assert.deepEqual(preview.plannedDetails.map((item) => [item.id, item.reason]).sort(), [['a', 'merged'], ['b', 'merged']])
+      await change(between)
+      await confirm(between.maintenance, preview)
+      assert.deepEqual(await kept(between), expected, `${name} after the preview`)
     }
   })
 
