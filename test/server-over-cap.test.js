@@ -804,7 +804,9 @@ for (const [name, id, gone, payload, call, row] of reenabled) {
       delete rows[0].metadata.via
       Object.assign(rows[0].metadata, { dsh_superseded_at: '2026-12-24T08:00:00.000Z', slate_superseded_ref: mine ? (payload().ruleId ?? payload().decisionId) : 'other' })
       const server = fakeServer(t, rows)
-      assert.deepEqual(await server.sync[call](payload()), { ok: true, event: 'DEDUP', id })
+      // Outdated for another id: a rule is stored as a new memory; a decision with this very id is the same one.
+      const answer = await server.sync[call](payload())
+      assert.deepEqual([answer.event, answer.restored], [mine || call === 'recordDecision' ? 'DEDUP' : 'ADD', undefined])
       assert.deepEqual(markedIds(rows), mine ? [] : [id])
     }
   })
@@ -829,4 +831,15 @@ test('server: `via` is kept by an edit, a move, a pin, a mark and a restore', as
   await client.setScope('rule', { scope: 'project', projectId: PROJECT }); await via()
   assert.deepEqual((await client.markSuperseded(['rule'], { refId: 'u.rule-1', at: later })).updated, ['rule']); await via()
   assert.deepEqual((await client.markSuperseded(['rule'], { superseded: false })).updated, ['rule']); await via()
+})
+
+test('server, switch off: no mark is cleared, and nothing is stored twice', async (t) => {
+  for (const [, id, , payload, call, row] of reenabled) {
+    const rows = [row()]
+    Object.assign(rows[0].metadata, { dsh_superseded_at: '2026-12-24T08:00:00.000Z', slate_superseded_ref: payload().ruleId ?? payload().decisionId })
+    const server = fakeServer(t, rows)
+    server.config.slateSupersedeGlobal = false
+    assert.deepEqual(await server.sync[call](payload()), { ok: true, event: 'DEDUP', id })
+    assert.deepEqual([markedIds(rows), rows.length], [[id], 1])
+  }
 })

@@ -876,7 +876,8 @@ for (const [call, { payload, kind, ref }] of Object.entries(slateCalls)) {
       assert.deepEqual(await sync[call](payload), { ok: true, event: 'DEDUP', id: 'mine' })
       await client.markSuperseded(['mine'], { refId: markedFor, at: '2026-12-18T00:00:00.000Z', exactRef: true })
       assert.equal(store.get('mine').superseded, true)
-      assert.deepEqual(await sync[call]({ ...payload, at: LATER }), { ok: true, event: 'DEDUP', id: 'mine' })
+      const answer = await sync[call]({ ...payload, at: LATER })
+      assert.deepEqual([answer.event, answer.restored], [markedFor === ref || call === 'recordDecision' ? 'DEDUP' : 'ADD', undefined])
       assert.equal(store.get('mine').superseded === true, markedFor === 'other')
     }
   })
@@ -911,3 +912,103 @@ for (const [call, { payload, kind, ref }] of Object.entries(slateCalls)) {
     assert.deepEqual((await client.markSuperseded([id], { superseded: false })).updated, [id]); kept()
   })
 }
+
+// An outdated memory is no duplicate. The same cases on both backends: `rows`
+// hold what is stored, `call` stores B, and `after` is what must be there.
+const OLD_AT = '2026-12-18T00:00:00.000Z'
+const RULE_B = { ruleId: 'B', text: 'Timeout is 30 seconds', sourceProjects: [PROJECT], confirmedByUser: true, at: LATER }
+const DECISION_B = { decisionId: 'B', projectId: PROJECT, text: 'Timeout is 30 seconds', at: LATER }
+const outdatedBy = (ref) => ({ dsh_superseded_at: OLD_AT, slate_superseded_ref: ref })
+const NO_DUPLICATE = [
+  // name, call, payload, [[id, text, metadata]], event, id of the answer, switch
+  ['promoteRule: the same text, outdated for another rule', 'promoteRule', RULE_B, [['A', 'Timeout is 30 seconds', { slate_rule_id: 'A', ...outdatedBy('A') }]], 'ADD'],
+  ['promoteRule: a similar text, outdated for another rule', 'promoteRule', RULE_B, [['A', 'Timeout is 60 seconds', { slate_rule_id: 'A', ...outdatedBy('A') }]], 'ADD'],
+  ['promoteRule: a similar text, outdated for this rule', 'promoteRule', RULE_B, [['A', 'Timeout is 60 seconds', { slate_rule_id: 'B', slate_projects: [PROJECT], ...outdatedBy('B') }]], 'ADD'],
+  ['promoteRule: an outdated and a valid one with the same text', 'promoteRule', RULE_B, [['A', 'Timeout is 30 seconds', { slate_rule_id: 'A', ...outdatedBy('A') }], ['C', 'Timeout is 30 seconds', {}]], 'DEDUP', 'C'],
+  ['promoteRule: outdated for this rule, and a valid one with the same text', 'promoteRule', RULE_B, [['A', 'Timeout is 30 seconds', { slate_rule_id: 'B', slate_projects: [PROJECT], ...outdatedBy('B') }], ['C', 'Timeout is 30 seconds', {}]], 'DEDUP', 'C'],
+  ['promoteRule: an outdated and a valid similar one', 'promoteRule', RULE_B, [['A', 'Timeout is 60 seconds', { slate_rule_id: 'A', ...outdatedBy('A') }], ['C', 'Timeout is 45 seconds', {}]], 'DEDUP', 'C'],
+  ['promoteRule: an older request sent again', 'promoteRule', { ...RULE_B, at: '2026-12-17T00:00:00.000Z' }, [['A', 'Timeout is 30 seconds', { slate_rule_id: 'B', slate_projects: [PROJECT], ...outdatedBy('B') }]], 'DEDUP', 'A'],
+  ['promoteRule: without a time', 'promoteRule', { ...RULE_B, at: undefined }, [['A', 'Timeout is 30 seconds', { slate_rule_id: 'B', slate_projects: [PROJECT], ...outdatedBy('B') }]], 'DEDUP', 'A'],
+  ['promoteRule: switch off', 'promoteRule', RULE_B, [['A', 'Timeout is 30 seconds', { slate_rule_id: 'B', slate_projects: [PROJECT], ...outdatedBy('B') }]], 'DEDUP', 'A', false],
+  ['recordDecision: the same text, outdated for another decision', 'recordDecision', DECISION_B, [['A', 'Timeout is 30 seconds', { slate_decision_id: 'A', slate_project_id: PROJECT, ...outdatedBy('A') }]], 'ADD'],
+  ['recordDecision: the same text without an id, outdated for another decision', 'recordDecision', DECISION_B, [['A', 'Timeout is 30 seconds', outdatedBy('A')]], 'ADD'],
+  ['recordDecision: an outdated and a valid one with the same text', 'recordDecision', DECISION_B, [['A', 'Timeout is 30 seconds', outdatedBy('A')], ['C', 'Timeout is 30 seconds', {}]], 'DEDUP', 'C'],
+  ['recordDecision: the same id with another text is the same decision', 'recordDecision', { ...DECISION_B, at: '2026-12-17T00:00:00.000Z' }, [['A', 'Timeout is 60 seconds', { slate_decision_id: 'B', slate_project_id: PROJECT, ...outdatedBy('B') }]], 'DEDUP', 'A'],
+  ['recordDecision: an older request sent again', 'recordDecision', { ...DECISION_B, at: '2026-12-17T00:00:00.000Z' }, [['A', 'Timeout is 30 seconds', outdatedBy('B')]], 'DEDUP', 'A'],
+]
+
+for (const [name, call, payload, stored, expected, id, slateSupersedeGlobal = true] of NO_DUPLICATE) {
+  const project = call === 'recordDecision'
+  const check = async (answer, sync, count, read) => {
+    assert.deepEqual([answer.ok, answer.event, answer.restored], [true, expected, undefined])
+    if (id) assert.equal(answer.id, id)
+    assert.equal(await count(), stored.length + (expected === 'ADD' ? 1 : 0))
+    if (expected === 'ADD') {
+      const added = await read(answer.id)
+      assert.equal(added.memory ?? added.text, payload.text)
+      assert.equal(recallWeight(added, 0), 1, 'recalled in full')
+    }
+    const a = await read('A')
+    assert.ok(recallWeight(a, 0) < 1, 'still outdated')
+    assert.equal(a.memory ?? a.text, stored[0][1])
+    if (expected === 'ADD' || id === 'C') for (const key of ['slate_rule_id', 'slate_decision_id']) assert.equal(a.metadata[key], stored[0][2][key], 'no id added')
+    // The same request again stores nothing more.
+    assert.equal((await sync[call](payload)).event, 'DEDUP')
+    assert.equal(await count(), stored.length + (expected === 'ADD' ? 1 : 0))
+  }
+
+  test(`local backend, ${name}`, async (t) => {
+    const { store, client, config } = makeNative(t, { slateSupersedeGlobal })
+    const place = project ? { scope: 'project', projectId: PROJECT } : { scope: 'global' }
+    store.insert(stored.map(([rowId, text, metadata]) => {
+      const { dsh_superseded_at: _at, slate_superseded_ref: _ref, ...payload_ } = metadata
+      return { id: rowId, text, hash: `h-${rowId}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...payload_ }, ...place }
+    }))
+    for (const [rowId, , metadata] of stored) if (metadata.dsh_superseded_at) assert.deepEqual((await client.markSuperseded([rowId], { refId: metadata.slate_superseded_ref, at: OLD_AT, exactRef: true })).updated, [rowId])
+    const sync = createMem0Sync({ config, client })
+    await check(await sync[call](payload), sync, async () => (await client.list({ user_id: USER }, { topK: 100 })).results.length, (rowId) => store.get(rowId))
+  })
+
+  test(`server, ${name}`, async (t) => {
+    const place = project ? { dsh_scope: 'project', dsh_project_id: PROJECT } : { dsh_scope: 'global' }
+    const { client, config, memories } = syncServer(t, stored.map(([rowId, text, metadata]) => ({ id: rowId, memory: text, user_id: USER, metadata: { ...place, ...metadata } })), slateSupersedeGlobal)
+    const sync = createMem0Sync({ config, client })
+    await check(await sync[call](payload), sync, () => memories.length, (rowId) => client.get(rowId))
+  })
+}
+
+/** A small Mem0 server: every text is alike (0.95), the same text 1. */
+function syncServer(t, memories, slateSupersedeGlobal) {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input))
+    assert.equal(url.host, 'mem0-fake.test')
+    const send = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+    const body = init.body ? JSON.parse(init.body) : {}
+    const row = memories.find((item) => url.pathname === `/memories/${item.id}`)
+    if (row && init.method === 'PUT') Object.assign(row.metadata, body.metadata)
+    if (row) return send(row)
+    if (url.pathname === '/search') {
+      const { user_id: _user, ...filters } = body.filters
+      return send({ results: memories.filter((item) => Object.entries(filters).every(([key, value]) => item.metadata[key] === value)).map((item) => ({ ...item, score: item.memory === body.query ? 1 : 0.95 })) })
+    }
+    if (url.pathname === '/memories' && init.method === 'POST') {
+      memories.push({ id: `n${memories.length}`, memory: body.messages[0].content, user_id: USER, metadata: body.metadata })
+      return send({ results: [{ id: memories.at(-1).id, event: 'ADD' }] })
+    }
+    if (url.pathname === '/memories') return send({ results: memories })
+    return send({ detail: 'not found' }, 404)
+  }
+  const baseUrl = 'http://mem0-fake.test'
+  return { memories, client: new Mem0RestClient({ mode: 'server', baseUrl, authType: 'none', userId: USER, agentId: 'dsh' }), config: resolveConfig({ backend: 'server', baseUrl, userId: USER, slateSupersedeGlobal }) }
+}
+
+test('local backend, switch off: the copy in the project is still cleared', async (t) => {
+  const { store, client, config } = makeNative(t)
+  const sync = createMem0Sync({ config, client })
+  const { id } = await sync.recordDecision({ ...DECISION_B, at: OLD_AT })
+  await client.markSuperseded([id], { refId: 'B', at: OLD_AT, exactRef: true })
+  assert.equal((await sync.recordDecision(DECISION_B)).restored, true)
+  assert.notEqual(store.get(id).superseded, true)
+})
