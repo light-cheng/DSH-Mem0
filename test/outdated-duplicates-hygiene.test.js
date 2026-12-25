@@ -166,3 +166,27 @@ test('the summary takes the valid memory, not the outdated one with the same tex
     assert.deepEqual(duplicates, [])
   }
 })
+
+test('confirming a preview hashes each text a fixed number of times, however many duplicates there are', async (t) => {
+  const hashesPerRow = async (duplicates) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-outdated-'))
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+    const row = (id, text) => ({ id, user_id: USER, created_at: DATE, updated_at: DATE, metadata: { source: 'dsh' }, memory: text })
+    // The pairs are last: a scan per duplicate would go through the whole list.
+    const rows = Array.from({ length: 400 }, (_, i) => row(`r${String(i).padStart(3, '0')}`, `fact ${i >= 400 - duplicates * 2 ? Math.floor(i / 2) : i + 1000}`))
+    const client = { list: async () => ({ results: rows }), get: async (id) => rows.find((item) => item.id === id) ?? null, remove: async (id) => { rows.splice(rows.findIndex((item) => item.id === id), 1) }, search: async () => ({ results: [] }) }
+    const config = resolveConfig({ backend: 'oss', userId: USER, storePath: path.join(dir, 'x.sqlite'), hygieneEnabled: true, modelHygiene: false, profileEnabled: false })
+    const maintenance = new MemoryMaintenance({ client, config, state: new MaintenanceState(path.join(dir, 'state.json')), logger: { warn() {}, debug() {}, info() {} } })
+    t.after(() => maintenance.dispose())
+    const preview = await maintenance.run('manual', { dryRun: true })
+    // Each hash of a text starts with its Unicode form: count those.
+    const normalize = t.mock.method(String.prototype, 'normalize')
+    await confirm(maintenance, preview)
+    const hashes = normalize.mock.callCount()
+    normalize.mock.restore()
+    assert.equal(rows.length, 400 - duplicates)
+    return hashes / 400
+  }
+  const [few, many] = [await hashesPerRow(1), await hashesPerRow(40)]
+  assert.ok(many < few + 10, `${few} hashes per memory with 1 duplicate, ${many} with 40`)
+})
