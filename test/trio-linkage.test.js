@@ -1303,3 +1303,20 @@ test('index.js: a decision that is valid again comes back into the summary of it
   for (let i = 0; i < 80 && !/offset/.test(summary().text); i += 1) await new Promise((resolve) => setTimeout(resolve, 25))
   assert.match(summary().text, /offset pagination/)
 })
+
+test('index.js: the summary of a project does not keep the old text of a rewritten decision', async (t) => {
+  const project = 'proj-wired'
+  const text = 'Orders list uses offset pagination'
+  const { dir, sync } = await startedPlugin(t, async ({ dir: root, store, config, client }) => {
+    store.setProject(project, { name: 'Wired', kind: 'git' })
+    assert.equal((await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec_wired-2', projectId: project, text, at: '2026-12-20T09:00:00.000Z' })).event, 'ADD')
+    const earlier = new MemoryMaintenance({ client, config: { ...config, profileEnabled: true }, state: new MaintenanceState(path.join(root, 'dsh-mem0', 'maintenance.json')) })
+    await earlier.run('manual')
+    earlier.dispose()
+  })
+  const summary = () => Object.values(JSON.parse(fs.readFileSync(path.join(dir, 'dsh-mem0', 'maintenance.json'), 'utf8')).scopes)[0].profiles[`project:${project}`]
+  assert.match(summary().text, /offset/)
+  assert.notEqual(summary().stale, true)
+  assert.equal((await sync.recordDecision({ decisionId: 'dec_wired-2', projectId: project, text: 'Orders list uses cursor pagination', at: '2026-12-20T10:00:00.000Z' })).updated, true)
+  assert.ok(summary().stale === true || !/offset/.test(summary().text))
+})
