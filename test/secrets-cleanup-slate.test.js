@@ -209,7 +209,9 @@ for (const [what, words] of [['new words', NEW], ['the same words', RAW], ['only
 test('recycle bin: a cleaned entry has the fingerprint of its cleaned words, or none', async (t) => {
   const world = setUp(t, CASES[0])
   const file = path.join(dataOf(world.dir), 'recycle-bin.json')
-  const entry = (binId, hash) => ({ binId, scopeKey: SCOPE, deletedAt: new Date().toISOString(), reason: 'model', memory: { id: binId, memory: RAW, metadata: { ...SLATE, slate_text_at: TIME, ...hash } } })
+  // One time for all: the recycle bin lists the newest first.
+  const deletedAt = new Date().toISOString()
+  const entry = (binId, hash) => ({ binId, scopeKey: SCOPE, deletedAt, reason: 'model', memory: { id: binId, memory: RAW, metadata: { ...SLATE, slate_text_at: TIME, ...hash } } })
   fs.writeFileSync(file, JSON.stringify({ version: 1, entries: [entry('same', { slate_text_hash: hashOf(RAW) }), entry('edited', { slate_text_hash: EDITED }), entry('none')] }))
   world.maintenance.recycleBin = new RecycleBin({ filePath: file })
   await clean(world.service)
