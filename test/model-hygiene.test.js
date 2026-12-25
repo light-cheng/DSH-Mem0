@@ -794,6 +794,44 @@ test(`at most ${MAX_MODEL_DELETES} model deletes per pass; the rest wait for the
   assert.equal(store.rows.has(waiting[0]), true)
 })
 
+test('a model delete that waits is dropped when the memory that replaces it was edited, or its version was not saved', async (t) => {
+  const rows = []
+  const neighbors = {}
+  const count = MAX_MODEL_DELETES + 3
+  for (let i = 0; i < count; i += 1) {
+    rows.push(memory(`old${i}`, `Fact ${i} version one`), memory(`new${i}`, `Fact ${i} version two`))
+    neighbors[`old${i}`] = [`new${i}`]
+  }
+  const store = memoryStore(rows, { neighbors })
+  let armed = false
+  const llm = fakeLlm((records) => ({
+    actions: !armed ? [] : records.flatMap((record) => {
+      const match = /^Fact (\d+) version one$/.exec(record.text)
+      const newer = match && refOf(records, `Fact ${match[1]} version two`)
+      return newer ? [{ type: 'delete', ids: [record.id], by: newer, reason: 'superseded' }] : []
+    }),
+  }))
+  const { maintenance, file } = maintenanceWith(t, store, llm)
+  await authorise(maintenance)
+  for (let i = 0; i < count; i += 1) {
+    store.rows.get(`old${i}`).updated_at = soon(1_000)
+    store.rows.get(`new${i}`).updated_at = soon(2_000)
+  }
+  armed = true
+  await maintenance.run('schedule')
+  armed = false
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const waiting = Object.values(saved.scopes)[0].hygiene.deferredDeletes
+  assert.equal(waiting.length, 3)
+  // One is replaced by a memory edited since, one was saved by an earlier version, one is as it was.
+  const [edited, earlier, same] = waiting
+  Object.assign(store.rows.get(edited.by), { memory: 'Something else', updated_at: soon(9_000) })
+  delete earlier.byVersion
+  fs.writeFileSync(file, JSON.stringify(saved))
+  await maintenance.run('schedule')
+  assert.deepEqual([edited, earlier, same].map((item) => store.rows.has(item.id)), [true, true, false])
+})
+
 test('two lanes: new or changed memories first, the backlog with what is left; other apps only as neighbours', async () => {
   const at = (day) => `2026-11-${String(day).padStart(2, '0')}T00:00:00.000Z`
   const memories = [

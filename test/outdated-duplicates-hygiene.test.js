@@ -48,7 +48,10 @@ const backends = {
       const body = init.body ? JSON.parse(init.body) : {}
       const at = memories.findIndex((item) => url.pathname === `/memories/${item.id}`)
       if (at >= 0 && init.method === 'DELETE') return send({ message: 'ok', gone: memories.splice(at, 1).length })
-      if (at >= 0 && init.method === 'PUT') Object.assign(memories[at].metadata, body.metadata)
+      if (at >= 0 && init.method === 'PUT') {
+        Object.assign(memories[at].metadata, body.metadata)
+        Object.assign(memories[at], { memory: body.text ?? body.data ?? memories[at].memory, updated_at: '2026-12-10T00:00:00.000000+00:00' })
+      }
       if (at >= 0) return send(memories[at])
       if (url.pathname === '/search') return send({ results: memories.filter((item) => Object.entries(body.filters).every(([key, value]) => key === 'user_id' || item.metadata[key] === value)).map((item) => ({ ...item, score: 0.95 })) })
       if (url.pathname === '/memories' && init.method === 'POST') {
@@ -113,7 +116,7 @@ async function setUp(t, backend, rows, action) {
   onCleanup(() => maintenance.dispose())
   const mark = async (id) => assert.deepEqual((await client.markSuperseded([id], { refId: 'rule-a', at: '2026-12-01T00:00:00.000Z', exactRef: true })).updated, [id])
   const left = async () => (await client.list({ user_id: USER }, { topK: 100 })).results.map((row) => [row.id, row.superseded === true]).sort()
-  return { maintenance, mark, left, seen }
+  return { client, maintenance, mark, left, seen }
 }
 
 const confirm = async (maintenance, preview) => maintenance.runPlan({ planId: preview.planId, idempotencyKey: `t-${preview.planId}` })
@@ -155,6 +158,20 @@ for (const backend of ['local', 'server']) {
       await mark('a')
       await confirm(maintenance, preview)
       assert.deepEqual(await left(), UNTOUCHED)
+    }
+  })
+
+  test(`${backend}: the one that stays is edited between the preview and its confirmation: the other is kept`, async (t) => {
+    for (const [b, action, reason] of [[pairs[0][2], undefined, 'duplicate'], [pairs[3][2], actions['delete A for B'], 'model']]) {
+      const { client, maintenance, left } = await setUp(t, backend, [pairs[0][1], b], action)
+      const preview = await maintenance.run('manual', { dryRun: true })
+      const [planned] = preview.plannedDetails
+      assert.equal(planned.reason, reason)
+      const stays = planned.id === 'a' ? 'b' : 'a'
+      await client.update(stays, { text: 'Reports are sent on Mondays' })
+      const report = await confirm(maintenance, preview)
+      assert.deepEqual((await left()).map(([id]) => id), ['a', 'b'])
+      assert.ok(report.skippedDetails.some((item) => item.id === planned.id && item.reason === 'changed'))
     }
   })
 
