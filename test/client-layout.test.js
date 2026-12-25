@@ -988,3 +988,11 @@ test('a server that may hold more than it listed: every count reads "at least"',
   assert.equal(client.libraryEmptyKey({ filtered: true, incomplete: true }), 'memoryEmptyListed')
   assert.equal(client.libraryEmptyKey({ filtered: true }), 'memoryEmpty')
 })
+
+test('a jump that finds nothing: "no longer in the library" only when that is sure', () => {
+  assert.equal(client.jumpNoticeKey({ ok: true, located: true }), null)
+  assert.equal(client.jumpNoticeKey({ ok: true, located: false }), 'jumpNotFound')
+  assert.equal(client.jumpNoticeKey({ ok: true, located: false, locateUnknown: true }), 'memoryEmptyListed')
+  assert.equal(client.jumpNoticeKey({ ok: false, error: 'HTTP 502' }), null, 'the library shows the error itself')
+  assert.equal(client.jumpNoticeKey(null), null)
+})

@@ -295,3 +295,122 @@ test('the saved-server message says "at least"', () => {
   assert.match(serverCountText({ memoryCount: 1 }, 'en'), /, 1 memory found/)
   assert.equal(serverCountText({}, 'en'), '')
 })
+
+// ---- what is shown when not everything was listed ----
+
+const PROJECTS = { resolve: async () => null }
+const EXEC = { agent: { session: { id: 's1' } } }
+const toolsOf = (client, config, options = { projects: PROJECTS }) => {
+  const all = [...createProgressiveTools(client, config, options), ...createMem0Tools(client, config, options)]
+  return (name, args = {}) => all.find((item) => item.name === name).execute(args, EXEC)
+}
+
+test('mem0_get: fewer rows than asked for from an incomplete list says there may be more', async (t) => {
+  const rows = [...rowsOf(18, { dsh_scope: 'project', dsh_project_id: 'p2' }), ...rowsOf(12).map((row, i) => ({ ...row, id: `g${i}` }))]
+  const old = server(t, rows, { listSize: 20 })
+  const get = toolsOf(old.client, old.config)
+  assert.match(await get('mem0_get', { scope: 'global', top_k: 100 }), /g0[\s\S]*g1[\s\S]*may hold more/)
+  assert.doesNotMatch(await get('mem0_get', { scope: 'global', top_k: 2 }), /may hold more/, 'as many as asked for')
+  const now = server(t, rows, { total: 30 })
+  assert.doesNotMatch(await toolsOf(now.client, now.config)('mem0_get', { scope: 'global', top_k: 100 }), /may hold more/)
+})
+
+test('memory_ls and memory_tree on Platform: a listing cut short is "at least", never the total or "empty"', async () => {
+  const config = resolveConfig({ backend: 'platform', apiKey: 'test-key-not-real', userId: USER })
+  const platform = (rows) => toolsOf({ list: async (_filters, { topK }) => ({ results: rows.slice(0, topK), truncated: true }), search: async () => ({ results: [] }), get: async () => null }, config, {})
+  const some = platform(rowsOf(300))
+  assert.match(await some('memory_ls', { uri: 'memory://global' }), /^memory:\/\/global: at least 300 memories, showing 1-20[\s\S]*may hold more/)
+  assert.match(await some('memory_tree'), /global: at least 300 memories[\s\S]*may hold more/)
+  const hidden = platform(rowsOf(300).map(({ id: _id, ...row }) => row))
+  assert.match(await hidden('memory_ls', { uri: 'memory://global' }), /^memory:\/\/global: none listed[\s\S]*may hold more/)
+})
+
+test('memory_tree without partition counts says what its own lists prove', async (t) => {
+  for (const [options, expected, note] of [[{ listSize: 20 }, /global: at least 20 memories/, true], [{ total: 30 }, /global: 30 memories/, false]]) {
+    const { client, config } = server(t, rowsOf(30), options)
+    client.partitionCounts = async () => { throw new Error('HTTP 502') }
+    const out = await toolsOf(client, config)('memory_tree')
+    assert.match(out, expected)
+    assert.equal(/may hold more/.test(out), note)
+  }
+})
+
+test('memory_ls: a directory of more than 500 is "at least 500"; one of 500 is 500', async (t) => {
+  const local = (count) => ({ list: async (_filters, { topK }) => ({ results: rowsOf(count).slice(0, topK) }), search: async () => ({ results: [] }), get: async () => null })
+  const oss = resolveConfig({ backend: 'oss', userId: USER })
+  const cases = [
+    [(count) => { const { client, config } = server(t, rowsOf(count), { total: count }); return toolsOf(client, config) }, 'first'],
+    [(count) => toolsOf(local(count), oss, {}), 'newest'],
+  ]
+  for (const [open, word] of cases) {
+    const more = open(600)
+    const out = await more('memory_ls', { uri: 'memory://global' })
+    assert.ok(out.startsWith(`memory://global: at least 500 memories (${word} 500 shown), showing 1-20\n`), out.slice(0, 120))
+    assert.doesNotMatch(out, /may hold more/)
+    assert.equal(await more('memory_ls', { uri: 'memory://global', offset: 500 }), `memory://global: at least 500 memories (${word} 500 shown).`)
+    assert.match(await more('memory_ls', { uri: 'memory://global', offset: 480 }), /showing 481-500\n/)
+    const exact = open(500)
+    assert.match(await exact('memory_ls', { uri: 'memory://global' }), /^memory:\/\/global: 500 memories, showing 1-20\n/)
+    assert.equal(await exact('memory_ls', { uri: 'memory://global', offset: 500 }), 'memory://global: 500 memories; offset 500 is past the end.')
+  }
+})
+
+test('the tree on Platform without a count: a listing cut at 1000 is marked incomplete', async () => {
+  const config = resolveConfig({ backend: 'platform', apiKey: 'test-key-not-real', userId: USER })
+  const treeOf = (count) => {
+    const client = new Mem0RestClient({ mode: 'platform', baseUrl: 'https://platform.invalid', apiKey: 'test-key-not-real', userId: USER })
+    client.request = async (_method, url) => {
+      const query = new URL(url, 'https://x').searchParams
+      const [page, size] = [Number(query.get('page')), Number(query.get('page_size'))]
+      return { next: page * size < count ? 'n' : null, results: rowsOf(count).slice((page - 1) * size, page * size) }
+    }
+    return gui(client, config)('?tree=1')
+  }
+  const cut = await treeOf(1300)
+  assert.deepEqual([cut.total, cut.incomplete], [1000, true])
+  const all = await treeOf(900)
+  assert.deepEqual([all.total, all.incomplete], [900, undefined])
+})
+
+test('the tree marks sessions from the counts it shows, read once', async () => {
+  let reads = 0
+  const session = { scope: 'session', session_id: 's-gone', project_id: null, count: 3, newest: OLD }
+  const answers = [Object.assign([], {}), Object.assign([session], { unproven: true })]
+  const open = (list) => {
+    reads = 0
+    const client = { partitionCounts: async () => list[Math.min(reads++, list.length - 1)] }
+    const get = harness({ config: resolveConfig({ backend: 'server', baseUrl: BASE, userId: USER }), client, sessionStatus: async () => ({ complete: true, existing: new Set(['s-other']), archived: new Set(), recent: new Set() }) })
+    return get('GET', `${GUI_MEMORIES_PATH}?tree=1`)
+  }
+  await open(answers)
+  assert.equal(reads, 1)
+  assert.equal((await open([answers[1]])).sessions[0].state, undefined, 'not proven complete: no mark')
+  assert.equal((await open([[session]])).sessions[0].state, 'missing')
+})
+
+test('a jump to a memory the server did not list reads it by id; only a sure answer says it is gone', async (t) => {
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
+  const open = (status, body, listSize = 20) => {
+    const { client, config, paths } = server(t, rowsOf(30), { listSize })
+    const inner = globalThis.fetch
+    globalThis.fetch = async (input, init) => (new URL(String(input)).pathname === `/memories/${id}` ? (paths.push('by id'), new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })) : inner(input, init))
+    return { get: gui(client, config), paths }
+  }
+  const memory = { id, memory: 'Beyond the list', user_id: USER, metadata: { dsh_scope: 'global' }, created_at: OLD }
+  const { get, paths } = open(200, memory)
+  for (const query of [`?locate=${id}&limit=10`, `?q=${id}&limit=10`]) {
+    const found = await get(query)
+    assert.deepEqual([found.mode, found.total, found.offset, found.incomplete, found.memories.map((row) => row.id)], ['id', 1, 0, undefined, [id]], query)
+  }
+  assert.equal((await get(`?locate=${id}&limit=10`)).located, true)
+  assert.deepEqual((await get(`?q=${id}&partition=project:p2`)).memories, [], 'not of that project')
+  paths.length = 0
+  assert.equal((await get('?locate=m3&limit=10')).located, true)
+  assert.ok(!paths.includes('by id'), 'a listed one is not read again')
+
+  for (const [status, body, unknown] of [[404, { detail: 'Memory not found' }], [200, null], [200, { ...memory, user_id: 'someone-else' }], [502, { detail: 'upstream' }, true], [200, { ...memory, user_id: undefined }, true]]) {
+    const answer = await open(status, body).get(`?locate=${id}&limit=10`)
+    assert.deepEqual([answer.ok, answer.located, answer.locateUnknown, answer.memories.length], [true, false, unknown, 10], `${status} ${JSON.stringify(body)}`)
+    assert.ok(!JSON.stringify(answer).includes('Beyond the list'))
+  }
+})

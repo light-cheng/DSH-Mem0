@@ -211,4 +211,7 @@ test('Platform search is semantic (by relevance); an id or locate reads that mem
   const missing = await get('GET', `${GUI_MEMORIES_PATH}?locate=m9999&limit=20`)
   assert.equal(missing.located, false)
   assert.equal(missing.total, 0)
+  client.get = async () => { throw Object.assign(new Error('HTTP 502'), { status: 502 }) }
+  const failed = await get('GET', `${GUI_MEMORIES_PATH}?locate=m0012&limit=20`)
+  assert.equal(failed.ok, false, 'could not be read: an error, not "gone"')
 })
