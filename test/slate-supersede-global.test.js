@@ -794,3 +794,27 @@ test('r3-2: promoteRule on the server does not link or DEDUP an expired same-tex
   assert.equal(memories['srv-expired'].metadata.slate_rule_id, undefined)
   assert.deepEqual(server.puts, [])
 })
+
+test('local backend: undoing a promotion (scope: global) leaves the project alone, by id and by summary', async (t) => {
+  for (const [slateSupersedeGlobal, scope, expected] of [[true, 'global', ['promoted']], [false, 'global', []], [true, 'planet', ['copy', 'promoted']], [true, 7, ['copy', 'promoted']]]) {
+    const { store, client, config } = makeNative(t, { slateSupersedeGlobal })
+    store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+    const row = (id, payload) => ({ id, text: 'Rule text', hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...payload }, scope: 'project', projectId: PROJECT })
+    store.insert([row('copy', { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT }), promotedRow('promoted', 'Rule text', 'u.rule-1')])
+    const lc = makeLifecycle(t, client, config)
+    lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', kind: 'rule', oldSummary: 'Rule text', scope }))
+    await lc.supersededQueue
+    assert.deepEqual(['copy', 'promoted'].filter((id) => store.get(id).superseded === true), expected)
+    // No copy in the project holds the id: the summary match must not run either.
+    const other = event({ decisionId: 'u.rule-2', kind: 'rule', oldSummary: 'Rule text', scope: 'global' })
+    store.insert([row('alike', {})])
+    lc.onSlateSuperseded(other)
+    await lc.supersededQueue
+    assert.notEqual(store.get('alike').superseded, true)
+  }
+})
+
+test('normalizeSupersededEvent keeps scope only when it is global', () => {
+  assert.equal(normalizeSupersededEvent(event({ scope: 'global' })).scope, 'global')
+  for (const scope of [undefined, 'project', '', 7, null]) assert.equal('scope' in normalizeSupersededEvent(event({ scope })), false)
+})

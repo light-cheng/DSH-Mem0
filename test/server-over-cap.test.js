@@ -706,3 +706,25 @@ test('a mark by someone else on a memory pinned meanwhile is not taken back', as
   assert.equal(server.count('PUT', '/memories'), 1)
   assert.equal(rows[0].metadata.slate_superseded_ref, 'dec-9')
 })
+
+test('undoing a promotion (scope: global): only the promoted copy is marked, and the project is not searched', async (t) => {
+  for (const search of [undefined, missesIds()]) {
+    const rows = [...fillers(1000), ...bothCopies()]
+    const server = fakeServer(t, rows, { search })
+    await supersede(t, server, { ...ruleGone, scope: 'global' })
+    assert.deepEqual(markedIds(rows), ['rule'])
+    assert.ok(!server.log.some((entry) => entry.body?.filters?.dsh_project_id))
+  }
+  // Nothing to find, and the project's copy moved to global memory by the user: never marked.
+  const moved = bothCopies()[0]
+  moved.metadata = { ...moved.metadata, dsh_scope: 'global' }
+  const rows = [moved]
+  const server = fakeServer(t, rows)
+  await supersede(t, server, { ...ruleGone, scope: 'global' })
+  assert.deepEqual(markedIds(rows), [])
+  assert.deepEqual(counted(server), { lists: 1, searches: 2 })
+  // A value this version does not know changes nothing.
+  const both = bothCopies()
+  await supersede(t, fakeServer(t, both), { ...ruleGone, scope: 'planet' })
+  assert.deepEqual(markedIds(both), ['copy', 'rule'])
+})
