@@ -416,6 +416,9 @@ test('library card per backend: Platform hides order and filter, says "by releva
   assert.match(textOf(server), /libraryServerCap/)
   assert.equal(selects(server).length, 1, 'order only; no partition filter')
   assert.deepEqual(buttons(server).map((node) => node.props.disabled), [false, true])
+  const byId = { ok: true, memories: memories.slice(0, 1), total: 1, offset: 0, mode: 'id' }
+  assert.doesNotMatch(textOf(card('server', byId, { partitioned: true, global: 20, projects: [], incomplete: true })), /libraryHint/, 'one read by id: the library still leaves some out')
+  assert.match(textOf(card('server', byId, { partitioned: true, global: 20, projects: [] })), /libraryHintPartitioned/)
   const empty = card('oss', { ok: true, memories: [], total: 0, offset: 0, mode: 'sql' }, { partitioned: true, global: 0, projects: [] })
   assert.match(textOf(empty), /libraryEmpty/)
   assert.doesNotMatch(textOf(empty), /pageLine/)
