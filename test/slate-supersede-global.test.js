@@ -530,7 +530,8 @@ test('gap: the superseded mark is decided and built from one read, so a pin on t
     },
   })
   await server.client.markSuperseded(['srv-pin'], { refId: 'rule-pin', exactRef: true })
-  assert.equal(reads['srv-pin'], 1, 'one read per memory')
+  assert.equal(reads['srv-pin'], 2, 'one read the mark is built from, one after it (a pin made meanwhile)')
+  assert.equal(server.puts.length, 1)
   for (const put of server.puts) {
     assert.ok(!(put.body.metadata.dsh_pinned === true && put.body.metadata.dsh_superseded_at), 'a pinned record was marked')
   }

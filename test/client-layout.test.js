@@ -411,10 +411,14 @@ test('library card per backend: Platform hides order and filter, says "by releva
   assert.deepEqual(buttons(platform).map((node) => node.props.disabled), [false, false])
   const semantic = card('platform', { ok: true, memories: memories.slice(0, 3), total: 3, offset: 0, mode: 'semantic' })
   assert.match(textOf(semantic), /librarySemantic/)
-  const server = card('server', { ok: true, memories, total: 1000, offset: 980, mode: 'cached', capped: true })
+  const server = card('server', { ok: true, memories, total: 1000, offset: 980, mode: 'cached', incomplete: true, listed: 1000 })
+  assert.doesNotMatch(textOf(server), /libraryHint/, 'not "every memory, newest first" next to a list that may leave some out')
   assert.match(textOf(server), /libraryServerCap/)
   assert.equal(selects(server).length, 1, 'order only; no partition filter')
   assert.deepEqual(buttons(server).map((node) => node.props.disabled), [false, true])
+  const byId = { ok: true, memories: memories.slice(0, 1), total: 1, offset: 0, mode: 'id' }
+  assert.doesNotMatch(textOf(card('server', byId, { partitioned: true, global: 20, projects: [], incomplete: true })), /libraryHint/, 'one read by id: the library still leaves some out')
+  assert.match(textOf(card('server', byId, { partitioned: true, global: 20, projects: [] })), /libraryHintPartitioned/)
   const empty = card('oss', { ok: true, memories: [], total: 0, offset: 0, mode: 'sql' }, { partitioned: true, global: 0, projects: [] })
   assert.match(textOf(empty), /libraryEmpty/)
   assert.doesNotMatch(textOf(empty), /pageLine/)
@@ -627,7 +631,7 @@ test('S1/S2/S3/S4 server wizard views render expected controls, button labels, a
   assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'forbidden' }).text, /没有权限/)
   assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'unreachable' }).text, /连不上这个地址/)
   assert.match(client.serverProbeResultView(tlZh, { ok: false, reason: 'not-mem0', isDashboard: true }).text, /控制台.*8888/)
-  assert.match(client.serverProbeResultView(tlEn, { ok: true, reason: 'ok', authType: 'apiKey', authAutoDetected: true, memoryCount: 1000, countCapped: true }).text, /1000\+ memories/)
+  assert.match(client.serverProbeResultView(tlEn, { ok: true, reason: 'ok', authType: 'apiKey', authAutoDetected: true, memoryCount: 1000, countCapped: true }).text, /at least 1,000 memories/)
 
   // S4 setup view: OSS tip + 4 steps in decided order (Docker -> .env with MEM0_TELEMETRY=false -> start & check -> dashboard API key) + "让 DSH 帮我搭"
   const s4 = render(client.SettingsTab({
@@ -957,4 +961,41 @@ test('library navigation: long rows wrap, they are never cut with an ellipsis', 
   assert.equal(css.length, 1)
   assert.doesNotMatch(css[0], /ellipsis|nowrap|overflow:hidden/)
   assert.match(css[0], /overflow-wrap:anywhere/)
+})
+
+test('the summary card says when not every memory may have been read', () => {
+  for (const [lang, pattern] of [[client.en, /the 1001 memories the backend listed/], [client.zh, /后端列出的 1001 条记忆/]]) {
+    const text = (profile) => client.profileMetaFor((key) => lang[key] ?? key, { profile }).join(' ')
+    assert.match(text({ items: 3, scanLimit: 1001 }), pattern)
+    assert.doesNotMatch(text({ items: 3 }), /1001|undefined/)
+  }
+})
+
+test('a server that may hold more than it listed: every count reads "at least"', () => {
+  const tl = (lang) => (key) => client[lang][key] ?? key
+  const tree = { partitioned: true, incomplete: true, total: 20, global: 3, projects: [{ id: 'p1', key: 'project:p1', name: 'app', count: 12, sessions: [{ id: 's1', key: 'session:s1', count: 5 }] }], sessions: [] }
+  for (const lang of ['en', 'zh']) {
+    const t = tl(lang)
+    const nav = textOf(client.LibraryNav({ t, tree, filter: 'project', project: 'p1', sessions: false, onPick() {} }))
+    for (const count of ['20+', '3+', '12+', '5+']) assert.ok(nav.includes(count), `${lang} ${count}: ${nav}`)
+    assert.doesNotMatch(textOf(client.LibraryNav({ t, tree: { ...tree, incomplete: undefined }, filter: 'all', project: '', sessions: false, onPick() {} })), /\+/)
+    assert.match(client.projectOptions(t, tree)[0].label, /17\+.*5\+/)
+    assert.ok(client.headerStatusView(t, { phase: 'ready', data: { ok: true, backend: 'server' }, enabled: true, memoryCount: 20, countIncomplete: true }).parts.some((part) => part.startsWith('20+ ')))
+    assert.match(client.serverProbeResultView(t, { ok: true, authType: 'none', memoryCount: 20, countCapped: true }).text, lang === 'zh' ? /至少有 20 条记忆/ : /at least 20 memories/)
+  }
+  // One memory reads as one, whatever the text.
+  const one = (key, values) => client.en[key].replace(/\{(\w+)\|([^|{}]*)\|[^|{}]*\}/g, '$2').replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '')
+  assert.equal(one('hygieneScanLimited', { limit: 1 }), 'Only the 1 memory the backend listed was checked; there may be others.')
+  assert.equal(one('profileScanLimited', { limit: 1 }), 'Built from the 1 memory the backend listed; there may be others.')
+  assert.equal(one('libraryServerCap', { count: 1 }), 'The backend listed 1 memory. There may be more, and this may not be the newest.')
+  assert.equal(client.libraryEmptyKey({ filtered: true, incomplete: true }), 'memoryEmptyListed')
+  assert.equal(client.libraryEmptyKey({ filtered: true }), 'memoryEmpty')
+})
+
+test('a jump that finds nothing: "no longer in the library" only when that is sure', () => {
+  assert.equal(client.jumpNoticeKey({ ok: true, located: true }), null)
+  assert.equal(client.jumpNoticeKey({ ok: true, located: false }), 'jumpNotFound')
+  assert.equal(client.jumpNoticeKey({ ok: true, located: false, locateUnknown: true }), 'memoryEmptyListed')
+  assert.equal(client.jumpNoticeKey({ ok: false, error: 'HTTP 502' }), null, 'the library shows the error itself')
+  assert.equal(client.jumpNoticeKey(null), null)
 })
