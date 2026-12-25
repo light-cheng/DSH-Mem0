@@ -410,6 +410,41 @@ test('a 1.x server whose store gives a similarity already: it is kept', async (t
   assert.deepEqual((await server.client.search('a', { user_id: USER }, { threshold: 0.5 })).results.map((row) => [row.id, row.score]), [['near', 0.9]])
 })
 
+// One row, or rows with one score, do not tell a distance from a similarity.
+const v1Answers = (t, answer) => fakeServer(t, [], { listSize: 0, search: (body) => (body.user_id ? { status: 200, body: { results: answer(body) } } : { status: 500, body: { detail: 'user_id must be provided' } }) })
+const far = (id, score) => ({ id, memory: `unrelated ${id}`, user_id: USER, metadata: { dsh_scope: 'global' }, score })
+const newRule = { ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser: true }
+
+test('a 1.x server whose scores do not say what they are: only the same text is a duplicate of a rule', async (t) => {
+  for (const rows of [[far('a', 0)], [far('a', 0), far('b', 0)]]) {
+    const server = v1Answers(t, () => rows)
+    assert.equal((await server.sync.promoteRule(newRule)).event, 'ADD', 'a similarity of 0 is not one of 1')
+    assert.equal(server.count('POST', '/memories'), 1)
+  }
+  const rows = [{ ...far('same', 0), memory: 'keep  PR diffs small' }]
+  const server = v1Answers(t, () => rows)
+  server.client.linkMetadata = async () => ({ status: 'linked' })
+  assert.deepEqual(await server.sync.promoteRule(newRule), { ok: true, event: 'DEDUP', id: 'same' })
+})
+
+test('a 1.x server: what its scores are is remembered once an answer tells, and a later one can correct it', async (t) => {
+  let rows
+  const server = v1Answers(t, () => rows)
+  const scores = async (threshold) => (await server.client.search('q', { user_id: USER }, threshold === undefined ? {} : { threshold })).results.map((row) => row.score)
+  rows = [far('a', 0.1)]
+  assert.deepEqual(await scores(0.5), [0.9], 'not known: read as the distance the official server gives, and found')
+  rows = [far('a', 0.9), far('b', 0.2)]
+  assert.deepEqual(await scores(), [0.9, 0.2])
+  rows = [far('a', 0.96)]
+  assert.deepEqual(await scores(0.5), [0.96], 'a similarity from now on')
+  assert.deepEqual(await server.sync.promoteRule(newRule), { ok: true, event: 'DEDUP', id: 'a' })
+  rows = [far('a', 0.25), far('b', 0.75)]
+  assert.deepEqual(await scores(), [0.75, 0.25])
+  rows = [far('a', 0.04)]
+  assert.deepEqual(await scores(0.5), [0.96])
+  assert.deepEqual(await server.sync.promoteRule(newRule), { ok: true, event: 'DEDUP', id: 'a' })
+})
+
 test('a server updated from 1.x while the plugin runs is asked the newer way again', async (t) => {
   let old = true
   const refuse = { status: 500, body: { detail: 'user_id' } }
