@@ -5,8 +5,9 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SqliteStore } from '../lib/store-sqlite.js'
-import { DATA_FILES, MINE, clean, dataOf, deleteAsBefore, dump, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { SecretsLibrary } from '../lib/secrets-library.js'
+import { BULK_WORDS, SqliteStore } from '../lib/store-sqlite.js'
+import { DATA_FILES, MINE, USER, clean, dataOf, deleteAsBefore, dump, embedText, filesWith, libraryOf, openWorld, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
 
@@ -242,4 +243,35 @@ test('another process empties the write-ahead log all the time: the cleanup goes
   assert.equal(status, 0)
   assert.ok(Number(/scrubbed (\d+)/.exec(said)[1]) > 10, said)
   assert.deepEqual(filesWith(dir, [...MINE, ...passwords]), [])
+})
+
+test('many memories rewritten, deleted or restored in one go, and killed: all or nothing, with nothing left to tidy up', { concurrency: 2 }, async (t) => {
+  const RARE = '龘靐龗'
+  const many = BULK_WORDS + 20
+  const memory = (id, text) => ({ id, text, hash: 'h', vector: embedText(text), embedModel: 'test-embed', payload: { user_id: USER } })
+  await Promise.all(['rewrite', 'delete', 'restore'].flatMap((what) => ['words', 'merged', 'committed'].map((point) => t.test(`${what}, ${point}`, async (t) => {
+    const dir = tempDir(t)
+    fs.mkdirSync(path.dirname(libraryOf(dir)))
+    const open = () => new SqliteStore({ filePath: libraryOf(dir) }).open()
+    const store = open()
+    const plain = Array.from({ length: many * 12 }, (_, index) => memory(`p${index}`, `an ordinary note ${index}`))
+    const words = Array.from({ length: many }, (_, index) => memory(`r${index}`, `password ${index} ${RARE}`))
+    store.insert(what === 'restore' ? plain : [...plain, ...words])
+    if (what === 'restore') {
+      const library = new SecretsLibrary({ filePath: libraryOf(dir), userId: USER })
+      library.backup({ name: 'saved.sqlite' })
+      library.close()
+    }
+    if (what === 'restore') store.insert(words)
+    store.close()
+    const ended = await child(t, 'bulk', dir, `${what}:${point}`).ended
+    assert.ok(ended.signal === 'SIGKILL' || (process.platform === 'win32' && ended.status !== 0), JSON.stringify(ended))
+    const after = open()
+    const count = Number(after.db.prepare("SELECT COUNT(*) AS n FROM memories WHERE id LIKE 'r%' AND text LIKE 'password%'").get().n)
+    assert.equal(count, point === 'committed' ? 0 : many)
+    assert.equal(Number(after.db.prepare("SELECT v FROM memories_fts_config WHERE k = 'secure-delete'").get().v), 1)
+    assert.equal(Object.values(after.db.prepare('PRAGMA integrity_check').get())[0], 'ok')
+    after.close()
+    assert.equal(fs.readFileSync(libraryOf(dir)).includes(Buffer.from(RARE).subarray(1)), point !== 'committed')
+  }))))
 })

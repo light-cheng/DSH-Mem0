@@ -6,6 +6,8 @@
  *   begin           scans and starts a cleanup, says the code when it is refused, else its state at the end
  *   restore         restores the whole library from its newest backup, waits inside until told to go on
  *   read            holds a read transaction open until it is told to end
+ *   bulk <what:point>  rewrites, deletes or restores many memories in one transaction and is killed: before the
+ *                   index is merged (words), before the commit (merged), right after it (committed)
  *   write           adds and edits memories until it is told to end
  *   scrub           empties the write-ahead log over and over, as every connection does after a delete
  * It says what it does on stdout, one word per line.
@@ -55,6 +57,25 @@ if (['clean', 'tidy', 'start'].includes(mode)) {
   await world.service.settled()
   say(world.service.status().state)
   await world.close()
+} else if (mode === 'bulk') {
+  const [what, point] = detail.split(':')
+  const change = SqliteStore.prototype.changeWords
+  SqliteStore.prototype.changeWords = function changeWords(count, fn) {
+    const result = change.call(this, count, () => {
+      const done = fn()
+      if (point === 'words') die()
+      return done
+    })
+    if (point === 'merged') die()
+    return result
+  }
+  const library = new SecretsLibrary({ filePath: libraryOf(dir), userId: USER })
+  if (what === 'restore') library.restoreAll({ backup: 'saved.sqlite' })
+  else {
+    const store = library.store.open()
+    library.store.replaceRows(store.db.prepare("SELECT id, text, metadata_json, actor_id, attributed_to FROM memories WHERE text LIKE '%password%'").all().map(({ id, ...old }) => ({ id, old, next: { ...old, text: 'cleaned' }, remove: what === 'delete' })))
+  }
+  die()
 } else if (mode === 'begin') {
   const world = openWorld(dir)
   try {
