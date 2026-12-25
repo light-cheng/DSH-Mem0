@@ -652,7 +652,7 @@ test('local backend: two memories of one project under the same rule id, one per
   const row = (id, ref) => ({ id, text: `Text ${id}`, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...ref }, scope: 'project', projectId: PROJECT })
   store.insert([row('by-rule', { slate_rule_id: 'u.rule-1' }), row('by-decision', { slate_decision_id: 'u.rule-1' })])
   const lc = makeLifecycle(t, client, config)
-  lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', kind: 'rule', oldSummary: 'Zebra quokka marmalade' }))
+  lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', kind: 'rule', scope: 'all', oldSummary: 'Zebra quokka marmalade' }))
   await lc.supersededQueue
   assert.deepEqual(['by-rule', 'by-decision'].map((id) => store.get(id).superseded), [true, true])
 })
@@ -795,28 +795,48 @@ test('r3-2: promoteRule on the server does not link or DEDUP an expired same-tex
   assert.deepEqual(server.puts, [])
 })
 
-test('local backend: undoing a promotion (scope: global) leaves the project alone, by id and by summary', async (t) => {
-  for (const [slateSupersedeGlobal, scope, expected] of [[true, 'global', ['promoted']], [false, 'global', []], [true, 'planet', ['copy', 'promoted']], [true, 7, ['copy', 'promoted']]]) {
+test('local backend: scope says which copies are marked; without a known one, as before 0.6.6', async (t) => {
+  const both = ['copy', 'promoted']
+  for (const [slateSupersedeGlobal, scope, expected, summary] of [
+    [true, 'all', both, true], [false, 'all', ['copy'], true],
+    [true, 'global', ['promoted'], false], [false, 'global', [], false],
+    [true, 'project', ['copy'], false], [false, 'project', ['copy'], false],
+    [true, undefined, both, true], [false, undefined, ['copy'], true], [true, 'planet', both, true], [true, 7, both, true],
+  ]) {
     const { store, client, config } = makeNative(t, { slateSupersedeGlobal })
     store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
-    const row = (id, payload) => ({ id, text: 'Rule text', hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...payload }, scope: 'project', projectId: PROJECT })
-    store.insert([row('copy', { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT }), promotedRow('promoted', 'Rule text', 'u.rule-1')])
+    const row = (id, payload, projectId = PROJECT) => ({ id, text: 'Rule text', hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...payload }, scope: 'project', projectId })
+    store.insert([row('copy', { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT }), row('other', { slate_decision_id: 'u.rule-1', slate_project_id: 'p-other' }, 'p-other'), promotedRow('promoted', 'Rule text', 'u.rule-1')])
     const lc = makeLifecycle(t, client, config)
-    lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', kind: 'rule', oldSummary: 'Rule text', scope }))
-    await lc.supersededQueue
-    assert.deepEqual(['copy', 'promoted'].filter((id) => store.get(id).superseded === true), expected)
-    // No copy in the project holds the id: the summary match must not run either.
-    const other = event({ decisionId: 'u.rule-2', kind: 'rule', oldSummary: 'Rule text', scope: 'global' })
+    const send = async (decisionId) => {
+      lc.onSlateSuperseded(event({ decisionId, kind: 'rule', oldSummary: 'Rule text', scope }))
+      await lc.supersededQueue
+    }
+    await send('u.rule-1')
+    assert.deepEqual(['copy', 'promoted', 'other'].filter((id) => store.get(id).superseded === true), expected, String(scope))
+    // No copy in the project holds this id: does the summary match run?
     store.insert([row('alike', {})])
-    lc.onSlateSuperseded(other)
-    await lc.supersededQueue
-    assert.notEqual(store.get('alike').superseded, true)
+    await send('u.rule-2')
+    assert.equal(store.get('alike').superseded === true, summary, `summary match, ${scope}`)
   }
 })
 
-test('normalizeSupersededEvent keeps scope only when it is global', () => {
-  assert.equal(normalizeSupersededEvent(event({ scope: 'global' })).scope, 'global')
-  for (const scope of [undefined, 'project', '', 7, null]) assert.equal('scope' in normalizeSupersededEvent(event({ scope })), false)
+test('local backend: scope project leaves a pinned copy alone', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.insert([{ id: 'copy', text: 'Rule text', hash: 'h', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'u.rule-1', slate_project_id: PROJECT }, scope: 'project', projectId: PROJECT }])
+  await client.setAttributes('copy', { pinned: true })
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', kind: 'rule', oldSummary: 'Rule text', scope: 'project' }))
+  await lc.supersededQueue
+  assert.notEqual(store.get('copy').superseded, true)
+})
+
+test('normalizeSupersededEvent keeps a known scope, for a rule only', () => {
+  for (const scope of ['all', 'global', 'project']) {
+    assert.equal(normalizeSupersededEvent(event({ scope, kind: 'rule' })).scope, scope)
+    for (const kind of ['decision', undefined]) assert.equal('scope' in normalizeSupersededEvent(event({ scope, kind })), false)
+  }
+  for (const scope of [undefined, '', 'planet', 7, null, ['all']]) assert.equal('scope' in normalizeSupersededEvent(event({ scope, kind: 'rule' })), false)
 })
 
 const LATER = '2026-12-19T00:00:00.000Z'

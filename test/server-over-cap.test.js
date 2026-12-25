@@ -245,7 +245,7 @@ test('a decision that is found but pinned settles it: a rule with the same id is
 // Slate records a rule it learned with recordDecision under the rule's own id; promoted later, the rule is in global
 // memory as well, under the same id.
 const bothCopies = (project = {}, global = {}) => [inProject('copy', TEXT, { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT, ...project }), globalRule({ slate_rule_id: 'u.rule-1', ...global })]
-const ruleGone = { kind: 'rule', decisionId: 'u.rule-1', ruleId: 'u.rule-1' }
+const ruleGone = { kind: 'rule', decisionId: 'u.rule-1', ruleId: 'u.rule-1', scope: 'all' }
 
 test('a rule that is outdated: its copy in the project and its copy in global memory are both marked', async (t) => {
   for (const fields of [ruleGone, { ...ruleGone, ruleId: undefined }]) {
@@ -723,10 +723,49 @@ test('undoing a promotion (scope: global): only the promoted copy is marked, and
   await supersede(t, server, { ...ruleGone, scope: 'global' })
   assert.deepEqual(markedIds(rows), [])
   assert.deepEqual(counted(server), { lists: 1, searches: 2 })
-  // A value this version does not know changes nothing.
-  const both = bothCopies()
-  await supersede(t, fakeServer(t, both), { ...ruleGone, scope: 'planet' })
-  assert.deepEqual(markedIds(both), ['copy', 'rule'])
+})
+
+test('a rule event without a known scope (older Slate): as before 0.6.6, the first copy found settles it', async (t) => {
+  for (const scope of [undefined, 'planet', 7]) {
+    for (const [rows, marked, cost] of [
+      [bothCopies(), ['rule'], { lists: 1, searches: 1 }],
+      [bothCopies().slice(0, 1), ['copy'], { lists: 2, searches: 4 }],
+      [bothCopies({}, { dsh_pinned: true }), [], { lists: 1, searches: 1 }],
+      [[], [], { lists: 2, searches: 5 }],
+    ]) {
+      const server = fakeServer(t, rows)
+      await supersede(t, server, { ...ruleGone, scope })
+      assert.deepEqual([markedIds(rows), counted(server)], [marked, cost])
+    }
+  }
+})
+
+test('a decision event ignores scope', async (t) => {
+  for (const scope of ['all', 'global', 'project']) {
+    const rows = [inProject('dec', TEXT, { slate_decision_id: 'dec-1', slate_project_id: PROJECT }), globalRule({ slate_rule_id: 'dec-1' })]
+    await supersede(t, fakeServer(t, rows), { scope })
+    assert.deepEqual(markedIds(rows), ['dec'])
+  }
+})
+
+test('undoing a rule Slate recorded (scope: project): only the copy of this project; global memory is not searched', async (t) => {
+  const others = { ...inProject('other-copy', TEXT), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'u.rule-1', slate_project_id: 'p-other' } }
+  for (const search of [undefined, missesIds()]) {
+    for (const pinned of [false, true]) {
+      const rows = [...fillers(1000), others, ...bothCopies({ dsh_pinned: pinned })]
+      const server = fakeServer(t, rows, { search })
+      await supersede(t, server, { ...ruleGone, scope: 'project' })
+      assert.deepEqual(markedIds(rows), pinned ? [] : ['copy'])
+      assert.ok(!server.log.some((entry) => entry.body?.filters?.dsh_scope === 'global'))
+    }
+  }
+  const rows = bothCopies().slice(1)
+  await supersede(t, fakeServer(t, rows), { ...ruleGone, scope: 'project' })
+  assert.deepEqual(markedIds(rows), [], 'the global copy is never taken instead')
+  const off = fakeServer(t, bothCopies())
+  off.config.slateSupersedeGlobal = false
+  for (const scope of ['all', 'global', 'project']) await supersede(t, off, { ...ruleGone, scope })
+  assert.equal(off.log.length, 0, 'switch off: a server is not asked')
 })
 
 const later = '2026-12-24T09:00:00.000Z'
