@@ -153,10 +153,11 @@ test('over 1000 memories: a superseded decision and a superseded rule beyond the
   assert.deepEqual(search.body.filters, { user_id: USER, slate_decision_id: 'dec-1' })
 })
 
-// A vector index takes the nearest rows first and filters them after, so a search by a rare id may miss
-// what a search of the whole project finds (pgvector 0.5.1, 120,500 memories: 3 of 200).
-const missesIds = ({ body = {}, fails } = {}) => (request) => {
-  if (request.filters.slate_decision_id || request.filters.slate_rule_id) return { status: 200, body: { results: [], ...body } }
+// A vector index takes the nearest rows first and filters them after, so a search may miss what is there.
+// With pgvector 0.5.1 in a large store, searches with two filters use it (the user and an id, or the user and
+// global memory: 3 of 122 missed at 120,500 memories). Those with three filters did not.
+const missesIds = ({ fails } = {}) => (request) => {
+  if (Object.keys(request.filters).length < 3) return { status: 200, body: { results: [] } }
   return fails?.(request) ? { status: 502, body: { detail: 'upstream' } } : undefined
 }
 const markedIds = (rows) => rows.filter((row) => row.metadata.dsh_superseded_at).map((row) => row.id)
@@ -196,6 +197,43 @@ test('a search by id misses a global rule, or a decision moved to global memory:
   assert.deepEqual(markedIds(rows), ['rule'])
   await supersede(t, server)
   assert.deepEqual(markedIds(rows), ['rule', 'moved'])
+})
+
+const globalSearches = (server) => server.log.filter((entry) => entry.path === '/search' && entry.body.filters.dsh_scope === 'global').map(({ body: { filters: { user_id, dsh_scope, ...ref } } }) => ref)
+
+test('global memory is searched with the id: once when the event says what it is about, twice at most', async (t) => {
+  const none = async (fields) => {
+    const server = fakeServer(t, fillers(1000), { search: missesIds() })
+    await supersede(t, server, fields)
+    assert.equal(server.log.filter((entry) => entry.body?.filters?.dsh_project_id).length, 1)
+    return globalSearches(server)
+  }
+  assert.deepEqual(await none({ kind: 'decision' }), [{ slate_decision_id: 'dec-1' }])
+  assert.deepEqual(await none({ kind: 'rule', decisionId: 'rule-1', ruleId: 'rule-1' }), [{ slate_rule_id: 'rule-1' }])
+  assert.deepEqual(await none({ kind: undefined }), [{ slate_rule_id: 'dec-1' }, { slate_decision_id: 'dec-1' }])
+  assert.deepEqual(await none({ kind: 'decision', ruleId: 'rule-1' }), [{ slate_decision_id: 'dec-1' }, { slate_rule_id: 'rule-1' }])
+})
+
+test('an event with a decision id and another rule id: the rule in global memory is found by the second search, and not looked for once the first finds', async (t) => {
+  const rule = () => ({ id: 'rule', memory: TEXT, user_id: USER, metadata: { dsh_scope: 'global', slate_rule_id: 'rule-1', slate_projects: [PROJECT] } })
+  const rows = [...fillers(1000), rule()]
+  await supersede(t, fakeServer(t, rows, { search: missesIds() }), { ruleId: 'rule-1' })
+  assert.deepEqual(markedIds(rows), ['rule'])
+
+  const both = [...fillers(1000), rule(), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]
+  const server = fakeServer(t, both, { search: missesIds() })
+  await supersede(t, server, { ruleId: 'rule-1' })
+  assert.deepEqual(markedIds(both), ['dec'])
+  assert.deepEqual(globalSearches(server), [{ slate_decision_id: 'dec-1' }])
+})
+
+test('a global memory of another project, or one the server returns with another id, is not marked', async (t) => {
+  const global = (id, metadata) => ({ id, memory: TEXT, user_id: USER, metadata: { dsh_scope: 'global', ...metadata } })
+  const rows = [...fillers(1000), global('foreign', { slate_decision_id: 'dec-1', slate_project_id: 'p-other' }), global('twin', { slate_decision_id: 'dec-2', slate_project_id: PROJECT })]
+  const misses = missesIds()
+  const server = fakeServer(t, rows, { search: (request) => misses(request) ?? { status: 200, body: { results: rows.slice(1000) } } })
+  await supersede(t, server)
+  assert.deepEqual(markedIds(rows), [])
 })
 
 test('the last search fails: an error, not "not there"; what another scope found is still marked', async (t) => {
