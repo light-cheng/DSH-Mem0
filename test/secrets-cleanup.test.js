@@ -626,14 +626,19 @@ test('nothing picked: only the other places are cleaned', async (t) => {
   assert.deepEqual(filesWith(dir, [FAKE.message, FAKE.bin, FAKE.summary, FAKE.failure, FAKE.cache, FAKE.title]), [])
 })
 
-test('a server list at its cap is marked as cut', async (t) => {
+test('a server list that may not be all is marked as cut, however short', async (t) => {
   const dir = tempDir(t)
   fs.mkdirSync(dataOf(dir), { recursive: true })
-  const many = (count) => ({ list: async () => ({ results: Array.from({ length: count }, (_, index) => ({ id: `r${index}`, memory: 'plain' })) }) })
-  for (const [count, truncated] of [[999, false], [1000, true]]) {
-    const { service } = openWorld(dir, { backend: 'server', client: many(count) })
+  for (const [count, incomplete] of [[999, false], [1000, false], [1000, true], [100, true]]) {
+    const asked = []
+    const client = { list: async (_filters, options) => {
+      asked.push(options)
+      return { results: Array.from({ length: count }, (_, index) => ({ id: `r${index}`, memory: 'plain' })), ...(incomplete ? { unproven: true, incomplete: true } : {}) }
+    } }
+    const { service } = openWorld(dir, { backend: 'server', client })
     const scan = await service.scan()
-    assert.deepEqual([scan.truncated, scan.complete], [truncated, true])
+    assert.equal(asked[0].checkComplete, true)
+    assert.deepEqual([scan.truncated, scan.complete], [incomplete, true])
     await service.close()
   }
 })
