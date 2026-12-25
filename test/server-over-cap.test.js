@@ -462,7 +462,8 @@ const newRule = { ruleId: 'rule-1', text: 'Keep PR diffs small', confirmedByUser
 
 test('a 1.x server whose scores do not say what they are: only the same text is a duplicate of a rule', async (t) => {
   for (const rows of [[far('a', 0)], [far('a', 0), far('b', 0)]]) {
-    const server = v1Answers(t, () => rows)
+    // A similarity: 1 for the memory's own text.
+    const server = v1Answers(t, (body) => rows.map((row) => ({ ...row, score: row.memory === body.query ? 1 : 0 })))
     assert.equal((await server.sync.promoteRule(newRule)).event, 'ADD', 'a similarity of 0 is not one of 1')
     assert.equal(server.count('POST', '/memories'), 1)
   }
@@ -470,6 +471,47 @@ test('a 1.x server whose scores do not say what they are: only the same text is 
   const server = v1Answers(t, () => rows)
   server.client.linkMetadata = async () => ({ status: 'linked' })
   assert.deepEqual(await server.sync.promoteRule(newRule), { ok: true, event: 'DEDUP', id: 'same' })
+})
+
+test('a 1.x server with one memory: a rule changed a little is not stored twice, one changed a lot is stored', async (t) => {
+  const old = { id: 'old', memory: 'Keep PR diffs small', user_id: USER, metadata: { dsh_scope: 'global', slate_rule_id: 'rule-1', slate_projects: [PROJECT] } }
+  const near = { 'Keep PR diffs small': 1, 'Keep the PR diffs small': 0.96, 'Keep every PR under 200 lines and split refactors out': 0.55 }
+  for (const store of ['distance', 'similarity']) {
+    // The embedding of a search may differ a little from the stored one.
+    for (const drift of [0, 0.1]) {
+      const open = () => {
+        const server = v1Answers(t, (body) => { const alike = Math.min(near[body.query] ?? 0.1, 1 - drift); return [{ ...old, score: store === 'distance' ? 1 - alike : alike }] })
+        return { server, promote: (text) => server.sync.promoteRule({ ruleId: 'rule-1', text, confirmedByUser: true, sourceProjects: [PROJECT] }) }
+      }
+      const little = open()
+      if (drift === 0) {
+        assert.deepEqual(await little.promote('Keep the PR diffs small'), { ok: true, event: 'DEDUP', id: 'old' }, store)
+        assert.equal(little.server.count('POST', '/memories'), 0)
+      }
+      const lot = open()
+      assert.equal((await lot.promote('Keep every PR under 200 lines and split refactors out')).event, 'ADD', store)
+      const sent = lot.server.log.filter((entry) => entry.path === '/search' && entry.body.user_id).map((entry) => entry.body)
+      assert.deepEqual(sent.map((body) => body.query), ['Keep every PR under 200 lines and split refactors out', 'Keep PR diffs small'], 'one search more, with the text of the memory it found')
+      assert.deepEqual(sent[1].filters, sent[0].filters)
+      await lot.promote('Keep every PR under 200 lines and split refactors out')
+      assert.equal(lot.server.count('POST', '/search'), 4, 'remembered: no such search again')
+    }
+  }
+})
+
+test('a 1.x server whose scores stay unclear: asked once, then only the same text is a duplicate; a failed second search is an error', async (t) => {
+  const unclear = v1Answers(t, () => [far('a', 0.5)])
+  for (let n = 1; n <= 2; n += 1) {
+    assert.equal((await unclear.sync.promoteRule(newRule)).event, 'ADD')
+    assert.equal(unclear.count('POST', '/search'), n === 1 ? 3 : 4)
+  }
+  const failing = fakeServer(t, [], { listSize: 0, search: (body) => (body.user_id && body.query === newRule.text ? { status: 200, body: { results: [far('a', 0)] } } : { status: 500, body: { detail: 'user_id must be provided' } }) })
+  assert.deepEqual(await failing.sync.promoteRule(newRule), { ok: false, reason: 'error' })
+  assert.equal(failing.count('POST', '/memories'), 0)
+  // Where the scores do not matter, nothing more is asked.
+  const other = v1Answers(t, () => [far('a', 0)])
+  await other.sync.recordDecision(decision('dec-1'))
+  assert.equal(other.count('POST', '/search'), 3, 'the newer way once, then two')
 })
 
 test('a 1.x server: what its scores are is remembered once an answer tells, and a later one can correct it', async (t) => {
