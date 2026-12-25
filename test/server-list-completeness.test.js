@@ -439,3 +439,13 @@ test('an id searched for that another memory mentions: the memory itself comes f
   assert.equal((await listed.get(`?q=${id}&limit=10`)).total, 2)
   assert.ok(!listed.paths.includes('by id'), 'a listed one is not read again')
 })
+
+test('memory_ls beyond what was listed: "past the end" only when the list is complete', async (t) => {
+  const old = server(t, rowsOf(100), { listSize: 20 })
+  assert.equal(
+    await toolsOf(old.client, old.config)('memory_ls', { uri: 'memory://global', offset: 20 }),
+    'memory://global: at least 20 memories; offset 20 is beyond the 20 listed.\n(The backend may hold more memories than it listed; a search looks beyond that list.)',
+  )
+  const now = server(t, rowsOf(100), { total: 100 })
+  assert.equal(await toolsOf(now.client, now.config)('memory_ls', { uri: 'memory://global', offset: 100 }), 'memory://global: 100 memories; offset 100 is past the end.')
+})
