@@ -16,7 +16,7 @@ import { maskRow } from '../lib/secrets-scan.js'
 import { createMem0Sync } from '../lib/slate-sync.js'
 import { SqliteStore } from '../lib/store-sqlite.js'
 import { server } from './fixtures/slate-backends.mjs'
-import { SCOPE, USER, clean, dataOf, dump, filesWith, libraryOf, openWorld, putRaw, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { SCOPE, USER, clean, dataOf, dump, filesWith, libraryOf, openWorld, putRaw, restoreWhole, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 const PASS = 'Vk8nTq3Wz6Rb'
 const PROJECT = 'p0000000000000009'
@@ -123,7 +123,7 @@ for (const { name, hash, follows, ...given } of CASES) {
       const backupId = world.service.status().backups[0].id
       if (how === 'one') assert.equal((await world.service.restoreOne({ id: 'd', backupId })).status, 'restored')
       else {
-        await world.service.restoreAll({ backupId, confirm: true })
+        await restoreWhole(world.service, backupId)
         await world.service.settled()
       }
       assert.deepEqual(world.row(), before)
@@ -276,7 +276,7 @@ for (const how of ['one', 'all']) {
     const backupId = world.service.status().backups[0].id
     if (how === 'one') await world.service.restoreOne({ id: 'd', backupId })
     else {
-      await world.service.restoreAll({ backupId, confirm: true })
+      await restoreWhole(world.service, backupId)
       await world.service.settled()
     }
     assert.deepEqual(world.row(), before)

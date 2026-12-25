@@ -1,0 +1,385 @@
+/** Findings of the review of the cleanup, one test each (the number is the finding's). Others at the library are another process or a connection of their own. */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { FailureHistory } from '../lib/failure-history.js'
+import { sessionScope } from '../lib/native-client.js'
+import { SecretsLibrary } from '../lib/secrets-library.js'
+import { SessionTitles } from '../lib/session-titles.js'
+import { SqliteStore } from '../lib/store-sqlite.js'
+import { FAKE, USER, clean, dataOf, dump, libraryOf, openHere, openWorld, putRaw, restoreWhole, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+
+const CHILD = fileURLToPath(new URL('./fixtures/secrets-child.mjs', import.meta.url))
+
+function world(t, options, prepare) {
+  const dir = tempDir(t)
+  seed(dir)
+  prepare?.(dir)
+  return reopen(dir, options)
+}
+
+function reopen(dir, options) {
+  const made = openWorld(dir, options)
+  untilEnd(dir, () => made.close())
+  return made
+}
+
+/** Another process at the library: a connection of its own. */
+function elsewhere(dir, run) {
+  const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
+  try {
+    return run(store, store.db)
+  } finally {
+    store.close()
+  }
+}
+
+const recordOf = (dir) => `${libraryOf(dir)}.cleanup.json`
+const record = (dir) => JSON.parse(fs.readFileSync(recordOf(dir), 'utf8'))
+const newest = (service) => service.status().backups[0]?.id
+const rowOf = (dir, id) => dump(libraryOf(dir)).memories.find((row) => row.id === id)
+const dataFile = (dir, name) => path.join(dataOf(dir), name)
+const readData = (dir, name) => JSON.parse(fs.readFileSync(dataFile(dir, name), 'utf8'))
+const code = (expected) => (error) => {
+  assert.equal(error.code, expected, error.stack)
+  return true
+}
+const refusal = (promise) => promise.then(() => assert.fail('not refused'), (error) => error)
+
+function child(dir, mode) {
+  const running = spawn(process.execPath, [CHILD, mode, dir], { stdio: ['pipe', 'pipe', 'inherit'] })
+  let said = ''
+  running.stdout.on('data', (data) => {
+    said += data
+  })
+  const ended = new Promise((resolve) => running.once('close', () => resolve(said.trim().split(/\s+/))))
+  untilEnd(dir, async () => {
+    running.kill('SIGKILL')
+    await ended
+  })
+  return {
+    ended,
+    async says(word) {
+      while (!said.includes(word)) {
+        if (running.exitCode !== null) throw new Error(`ended without saying ${word}: ${said}`)
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+    },
+    goOn: () => running.stdin.end('go\n'),
+  }
+}
+
+// ---- what could be lost --------------------------------------------------------
+
+test('2: a password only in the metadata comes back also when other metadata was changed since', async (t) => {
+  const { dir, service, client } = world(t)
+  await clean(service)
+  await client.update('m2', { metadata: { note: 'added later' } })
+  assert.equal((await service.restoreOne({ id: 'm2', backupId: newest(service) })).status, 'restored')
+  const metadata = JSON.parse(rowOf(dir, 'm2').metadata_json)
+  assert.deepEqual([metadata.env, metadata.note], [{ DB_PASSWORD: FAKE.meta, port: 5432 }, 'added later'])
+})
+
+test('2: the field with the password itself was changed since: nothing is written, and that is said', async (t) => {
+  const { dir, service, client } = world(t)
+  await clean(service)
+  await client.update('m2', { metadata: { env: 'gone' } })
+  const before = rowOf(dir, 'm2')
+  await assert.rejects(service.restoreOne({ id: 'm2', backupId: newest(service) }), code('MEMORY_CHANGED'))
+  assert.deepEqual(rowOf(dir, 'm2'), before)
+})
+
+test('3: a backup that is still there keeps its list, however many cleanups came after it', async (t) => {
+  const { dir, service } = world(t)
+  let at = Date.now()
+  service.now = () => new Date(at)
+  await clean(service, (item) => item.id === 'm1')
+  const first = newest(service)
+  for (let round = 0; round < 21; round += 1) {
+    at += 60_000
+    elsewhere(dir, (store) => putRaw(store, { id: `r${round}`, text: `password="${FAKE.text}${round}"` }))
+    await clean(service, (item) => item.id === `r${round}`)
+  }
+  assert.deepEqual((await service.listCleaned({ backupId: first })).items.map((item) => item.id), ['m1'])
+  assert.equal((await service.restoreOne({ id: 'm1', backupId: first })).status, 'restored')
+})
+
+test('5: titles another process saved are kept, and win over older ones held in memory', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const file = dataFile(dir, 'session-titles.json')
+  const id = (n) => `11111111-1111-4111-8111-11111111111${n}`
+  const write = (sessions) => fs.writeFileSync(file, JSON.stringify({ version: 1, sessions }))
+  write([{ sessionId: id(1), title: 'old name' }, { sessionId: id(2), title: 'only here' }])
+  const mine = new SessionTitles({ filePath: file })
+  write([{ sessionId: id(3), title: `password="${FAKE.title}"` }, { sessionId: id(1), title: 'new name' }])
+  assert.equal(mine.cleanSecrets({ apply: true }).ok, true)
+  assert.deepEqual(readData(dir, 'session-titles.json').sessions, [
+    { sessionId: id(3), title: 'password="[REDACTED]"' }, { sessionId: id(1), title: 'new name' }, { sessionId: id(2), title: 'only here' },
+  ])
+})
+
+test('8: failures another process recorded since the start are kept', (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const file = dataFile(dir, 'failures.json')
+  const mine = new FailureHistory({ filePath: file, backend: 'oss' })
+  const other = new FailureHistory({ filePath: file, backend: 'oss' })
+  other.record({ kind: 'recall', message: 'newer failure' })
+  other.acknowledge('2026-03-01T00:00:00.000Z')
+  // As an earlier version leaves it: the old entry still has its password.
+  const saved = readData(dir, 'failures.json')
+  saved.entries.at(-1).message = `rejected password="${FAKE.failure}"`
+  fs.writeFileSync(file, JSON.stringify(saved))
+  assert.deepEqual([mine.cleanSecrets({ apply: true }).count, mine.cleanSecrets().count], [1, 0])
+  const after = readData(dir, 'failures.json')
+  assert.deepEqual(after.entries.map((entry) => entry.kind), ['recall', 'capture'])
+  assert.equal(after.entries[0].message, 'newer failure')
+  assert.equal(after.acknowledgedAt, '2026-03-01T00:00:00.000Z')
+  mine.record({ kind: 'maintenance', message: 'later' })
+  assert.equal(readData(dir, 'failures.json').entries.length, 3, 'nor lost with the next one of this process')
+})
+
+test('12: a memory pinned between the backup and its deletion stays', async (t) => {
+  const { dir, service } = world(t, {}, (dir) => elsewhere(dir, (store) => putRaw(store, { id: 'k1', text: 'sk-abcdefgh1234567890abcd' })))
+  service.onStep = (step, when) => {
+    if (`${step}:${when}` === 'backup:after') elsewhere(dir, (store) => store.setAttributes('k1', { pinned: true }))
+  }
+  const scan = await service.scan()
+  const only = scan.items.filter((item) => item.onlyRedacted).map((item) => item.id)
+  assert.ok(only.includes('k1'))
+  service.start({ scanId: scan.scanId, ids: ['k1', 'm1'], deleteIds: ['k1'], confirm: true })
+  await service.settled()
+  assert.equal(rowOf(dir, 'k1')?.pinned, 1)
+  assert.deepEqual(service.status().skipped, [{ id: 'k1', reason: 'changed' }])
+})
+
+test('13: a full restore says that importance, pin, type and place would be lost', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  const backupId = newest(service)
+  const loses = async () => (await refusal(service.restoreAll({ backupId }))).detail.loses
+  assert.deepEqual(await loses(), { added: 0, edited: 0, deleted: 0, types: 0 }, 'the cleanup itself is no edit')
+  for (const [index, change] of ["importance = 2 WHERE id = 'm3'", "pinned = 0 WHERE id = 'm1'", "kind = 'preference', kind_source = 'manual' WHERE id = 'm2'", "scope = 'project', project_id = 'p' WHERE id = 'm4'"].entries()) {
+    elsewhere(dir, (_store, db) => db.exec(`UPDATE memories SET ${change}`))
+    assert.equal((await loses()).edited, index + 1, change)
+  }
+  elsewhere(dir, (_store, db) => db.exec("INSERT INTO kind_categories(id, name, description, position, created_at) VALUES ('mine', 'Mine', 'made by the user', 99, 'c')"))
+  assert.equal((await loses()).types, 1)
+})
+
+test('13: metadata written without a new time counts as an edit', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  elsewhere(dir, (_store, db) => db.exec(`UPDATE memories SET metadata_json = json_set(metadata_json, '$.mark', 'x') WHERE id = 'm2'`))
+  assert.equal((await refusal(service.restoreAll({ backupId: newest(service) }))).detail.loses.edited, 1)
+})
+
+test('15: a memory saved after the question is not lost without being asked about', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  const backupId = newest(service)
+  const asked = await refusal(service.restoreAll({ backupId }))
+  assert.deepEqual([asked.code, asked.detail.loses.added], ['CONFIRM_REQUIRED', 0])
+  elsewhere(dir, (store) => putRaw(store, { id: 'new', text: 'saved meanwhile' }))
+  const again = await refusal(service.restoreAll({ backupId, confirm: true, revision: asked.detail.revision }))
+  assert.deepEqual([again.code, again.detail.loses.added, again.detail.changed], ['CONFIRM_REQUIRED', 1, true])
+  assert.ok(rowOf(dir, 'new'))
+  await assert.rejects(service.restoreAll({ backupId, confirm: true }), code('CONFIRM_REQUIRED'), 'a confirmation of nothing in particular')
+  assert.equal((await service.restoreAll({ backupId, confirm: true, revision: again.detail.revision })).loses.added, 1)
+  assert.equal(rowOf(dir, 'new'), undefined)
+})
+
+test('15: nor one saved in the last moment, after the check', async (t) => {
+  let late = false
+  const dir = tempDir(t)
+  seed(dir)
+  const { service } = reopen(dir, { openLibrary: (options) => {
+    const opened = openHere(options)
+    return { ...opened, call: (method, args) => {
+      if (method === 'restoreAll' && !late) {
+        late = true
+        elsewhere(dir, (store) => putRaw(store, { id: 'late', text: 'saved in the last moment' }))
+      }
+      return opened.call(method, args)
+    } }
+  } })
+  await clean(service)
+  const refused = await refusal(restoreWhole(service, newest(service)))
+  assert.deepEqual([refused.code, refused.detail.loses.added], ['CONFIRM_REQUIRED', 1])
+  assert.ok(rowOf(dir, 'late'))
+  await restoreWhole(service, newest(service))
+  assert.equal(rowOf(dir, 'late'), undefined)
+})
+
+test('16: while a process restores the library no other one can start a cleanup, and afterwards it can', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  const restoring = child(dir, 'restore')
+  await restoring.says('inside')
+  assert.deepEqual(await child(dir, 'begin').ended, ['RUNNING'])
+  await assert.rejects(service.restoreOne({ id: 'm1', backupId: newest(service) }), code('RUNNING'))
+  assert.equal(service.status().state, 'running')
+  restoring.goOn()
+  assert.deepEqual(await restoring.ended, ['inside', 'restored'])
+  assert.deepEqual(await child(dir, 'begin').ended, ['done'])
+})
+
+test('16: a process that ended in the middle of a restore does not block the others', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service)
+  const restoring = child(dir, 'restore')
+  await restoring.says('inside')
+  const saved = record(dir)
+  assert.ok(saved.restore.owner.pid > 0)
+  process.kill(saved.restore.owner.pid, 'SIGKILL')
+  await restoring.ended
+  assert.equal(service.status().state, 'done')
+  await restoreWhole(service, newest(service))
+  assert.equal(record(dir).restore, null)
+})
+
+test('22: a message that came between the backup and the rewrite is in the backup before it is changed', async (t) => {
+  const { dir, service } = world(t)
+  const late = `use password="${FAKE.message}Late" soon`
+  let times = 0
+  service.onStep = (step, when) => {
+    if (`${step}:${when}` !== 'backup:after') return
+    times += 1
+    if (times > 1) return
+    elsewhere(dir, (store, db) => {
+      store.saveMessages(sessionScope({ user_id: USER, agent_id: 'dsh' }), [{ role: 'user', content: 'late' }])
+      db.prepare("UPDATE recent_messages SET content = ? WHERE content = 'late'").run(late)
+    })
+  }
+  await clean(service)
+  assert.equal(service.status().state, 'done', JSON.stringify(service.status().error))
+  assert.ok(dump(libraryOf(dir)).messages.every((row) => !row.content.includes(FAKE.message)))
+  await restoreWhole(service, newest(service))
+  assert.ok(dump(libraryOf(dir)).messages.some((row) => row.content === late))
+})
+
+test('22: a library that never holds still is left as it is', async (t) => {
+  const { dir, service } = world(t)
+  let count = 0
+  const real = SecretsLibrary.prototype.backup
+  t.after(() => {
+    SecretsLibrary.prototype.backup = real
+  })
+  service.openLibrary = (options) => {
+    const opened = openHere(options)
+    return { ...opened, call: async (method, args) => {
+      const result = await opened.call(method, args)
+      if (method === 'backup') {
+        count += 1
+        elsewhere(dir, (_store, db) => db.prepare('UPDATE recent_messages SET content = ?').run(`password="${FAKE.message}${count}"`))
+      }
+      return result
+    } }
+  }
+  await clean(service)
+  assert.deepEqual([service.status().state, service.status().error], ['failed', { code: 'LIBRARY_BUSY' }])
+  assert.ok(rowOf(dir, 'm1').text.includes(FAKE.text))
+  assert.deepEqual(service.status().backups, [])
+})
+
+test('30: only what the cleanup of that backup changed can be restored from it', async (t) => {
+  const { dir, service } = world(t)
+  await clean(service, (item) => item.id === 'm1')
+  // The user takes the password out of m4 themselves; the backup has it with it.
+  elsewhere(dir, (_store, db) => db.exec(`UPDATE memories SET text = 'password="[REDACTED]" written elsewhere' WHERE id = 'm4'`))
+  await assert.rejects(service.restoreOne({ id: 'm4', backupId: newest(service) }), code('NOT_IN_BACKUP'))
+  assert.equal(rowOf(dir, 'm4').text, 'password="[REDACTED]" written elsewhere')
+})
+
+for (const [name, damage] of [
+  ['cut off', (file) => fs.writeFileSync(file, fs.readFileSync(file, 'utf8').slice(0, 40))],
+  ['empty', (file) => fs.writeFileSync(file, '')],
+  ['no record', (file) => fs.writeFileSync(file, '[]')],
+  ['not readable', (file) => {
+    fs.rmSync(file)
+    fs.mkdirSync(file)
+  }],
+]) {
+  test(`31: a record that cannot be read (${name}) is not taken for an empty one`, async (t) => {
+    const { dir, service, ...rest } = world(t)
+    await clean(service, (item) => item.id === 'm1')
+    const good = fs.readFileSync(recordOf(dir))
+    await rest.close()
+    damage(recordOf(dir))
+    const damaged = name === 'not readable' ? null : fs.readFileSync(recordOf(dir))
+    const { service: later } = reopen(dir, { now: () => new Date(Date.now() + 8 * 86_400_000) })
+    await later.startup()
+    later.tick()
+    const status = later.status()
+    assert.deepEqual([status.state, status.error], ['failed', { code: 'RECORD_UNREADABLE', files: ['memory.sqlite.cleanup.json'] }])
+    assert.equal(status.backups.length, 1, 'nothing is deleted meanwhile')
+    await assert.rejects(later.scan(), code('RECORD_UNREADABLE'))
+    assert.throws(() => later.finish(), code('RECORD_UNREADABLE'))
+    await assert.rejects(later.restoreAll({ backupId: status.backups[0].id }), code('RECORD_UNREADABLE'))
+    if (damaged) assert.deepEqual(fs.readFileSync(recordOf(dir)), damaged, 'left as it was')
+    // It can be read again: everything goes on.
+    fs.rmSync(recordOf(dir), { recursive: true })
+    fs.writeFileSync(recordOf(dir), good)
+    assert.equal(later.status().state, 'done')
+    assert.equal((await later.restoreOne({ id: 'm1', backupId: status.backups[0].id })).status, 'restored')
+  })
+}
+
+test('31: a damaged record is put aside when the user says so, and the backup can still be restored', async (t) => {
+  const { dir, service, ...rest } = world(t)
+  const before = dump(libraryOf(dir))
+  await clean(service)
+  await rest.close()
+  const damaged = '{"version":1,"run":{"id"'
+  fs.writeFileSync(recordOf(dir), damaged)
+  const { service: later } = reopen(dir)
+  assert.throws(() => later.resetRecord(), code('CONFIRM_REQUIRED'))
+  const { kept } = later.resetRecord({ confirm: true })
+  assert.equal(fs.readFileSync(path.join(path.dirname(libraryOf(dir)), kept), 'utf8'), damaged)
+  assert.equal(later.status().state, 'idle')
+  assert.throws(() => later.resetRecord({ confirm: true }), code('NOTHING_TO_FINISH'))
+  await restoreWhole(later, newest(later))
+  assert.deepEqual(dump(libraryOf(dir)), before)
+  await clean(later)
+  assert.equal(later.status().state, 'done')
+})
+
+test('32: the rewrite is on the disk before the record says so, and so is the backup', async (t) => {
+  const { service } = world(t)
+  const seen = []
+  class Library extends SecretsLibrary {
+    entriesOf(entries) {
+      seen.push(this.store.db.prepare('PRAGMA synchronous').get().synchronous)
+      return entries
+    }
+  }
+  service.openLibrary = (options) => openHere(options, Library)
+  await clean(service)
+  assert.deepEqual(seen, [2])
+})
+
+test('32: the disk lost the rewrite all the same: not called finished', async (t) => {
+  const dir = tempDir(t)
+  seed(dir)
+  const lib = path.dirname(libraryOf(dir))
+  const copy = path.join(dir, 'before')
+  fs.cpSync(lib, copy, { recursive: true })
+  const first = reopen(dir, { onStep: (step, when) => {
+    if (`${step}:${when}` === 'files:after') void first.service.close()
+  } })
+  await clean(first.service)
+  await first.close()
+  assert.equal(record(dir).run.step, 'files')
+  for (const name of ['memory.sqlite', 'memory.sqlite-wal', 'memory.sqlite-shm']) fs.rmSync(path.join(lib, name), { force: true })
+  fs.cpSync(copy, lib, { recursive: true })
+  const { service } = reopen(dir)
+  await service.startup()
+  assert.deepEqual([service.status().state, service.status().error], ['needs_finish', { code: 'NOT_VERIFIED', reason: 'not-applied' }])
+  await clean(service)
+  assert.equal(service.status().state, 'done')
+  assert.ok(!rowOf(dir, 'm1').text.includes(FAKE.text))
+})

@@ -169,6 +169,13 @@ export async function clean(service, pick = () => true) {
   return scan
 }
 
+/** Restore the whole library as the page does: ask what is lost, then confirm exactly that. */
+export async function restoreWhole(service, backupId) {
+  const asked = await service.restoreAll({ backupId }).then(() => null, (error) => error)
+  if (asked?.code !== 'CONFIRM_REQUIRED') throw asked ?? new Error('restored without asking')
+  return service.restoreAll({ backupId, confirm: true, revision: asked.detail.revision })
+}
+
 /** Everything the library says, to compare two of them. */
 export function dump(file) {
   const store = new SqliteStore({ filePath: file }).open()

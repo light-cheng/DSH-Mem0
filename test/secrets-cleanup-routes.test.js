@@ -70,7 +70,7 @@ test('the whole way over the route: scan, confirm, poll, restore, delete the bac
   assert.deepEqual([cleaned.ok, cleaned.items.length], [true, 3])
   assert.equal((await post({ action: 'restoreOne', id: 'm1', backupId })).body.status, 'restored')
   const lost = await post({ action: 'restoreAll', backupId })
-  assert.deepEqual([lost.status, lost.body.loses], [409, { added: 0, edited: 0, deleted: 0 }])
+  assert.deepEqual([lost.status, lost.body.loses], [409, { added: 0, edited: 0, deleted: 0, types: 0 }])
   assert.equal((await post({ action: 'start', tidy: true })).body.code, 'CONFIRM_REQUIRED')
   assert.deepEqual((await post({ action: 'start', tidy: true, confirm: true })).body, { ok: true, state: 'running' })
   await service.settled()

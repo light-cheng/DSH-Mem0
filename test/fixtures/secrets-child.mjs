@@ -3,6 +3,8 @@
  *   clean <point>   scans, cleans everything and is killed at <point>
  *   tidy <point>    the same for tidying up alone
  *   start <point>   the same for what a start of the plugin takes up
+ *   begin           scans and starts a cleanup, says the code when it is refused, else its state at the end
+ *   restore         restores the whole library from its newest backup, waits inside until told to go on
  *   read            holds a read transaction open until it is told to end
  *   write           adds and edits memories until it is told to end
  *   scrub           empties the write-ahead log over and over, as every connection does after a delete
@@ -11,7 +13,7 @@
 import process from 'node:process'
 import { SecretsLibrary } from '../../lib/secrets-library.js'
 import { SqliteStore } from '../../lib/store-sqlite.js'
-import { USER, clean, libraryOf, openHere, openWorld, putRaw } from './secrets-world.mjs'
+import { USER, clean, libraryOf, openHere, openWorld, putRaw, restoreWhole } from './secrets-world.mjs'
 
 const [mode, dir, detail] = process.argv.slice(2)
 // `node --test` runs every file of this folder once by itself.
@@ -52,6 +54,35 @@ if (['clean', 'tidy', 'start'].includes(mode)) {
   else await world.service.start({ tidy: true, confirm: true })
   await world.service.settled()
   say(world.service.status().state)
+  await world.close()
+} else if (mode === 'begin') {
+  const world = openWorld(dir)
+  try {
+    await clean(world.service)
+    say(world.service.status().state)
+  } catch (error) {
+    say(error.code)
+  }
+  await world.close()
+} else if (mode === 'restore') {
+  const world = openWorld(dir, {
+    openLibrary: (options) => {
+      const opened = openHere(options)
+      return { ...opened, call: async (method, args) => {
+        if (method === 'restoreAll') {
+          say('inside')
+          await told
+        }
+        return opened.call(method, args)
+      } }
+    },
+  })
+  try {
+    await restoreWhole(world.service, world.service.status().backups[0].id)
+    say('restored')
+  } catch (error) {
+    say(error.code)
+  }
   await world.close()
 } else {
   const store = new SqliteStore({ filePath: libraryOf(dir) }).open()

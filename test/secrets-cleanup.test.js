@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { SqliteStore } from '../lib/store-sqlite.js'
-import { DATA_FILES, FAKE, MINE, OTHER, USER, clean, dataOf, deleteAsBefore, dump, embedText, filesWith, libraryOf, openWorld, putRaw, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
+import { DATA_FILES, FAKE, MINE, OTHER, USER, clean, dataOf, deleteAsBefore, dump, embedText, filesWith, libraryOf, openWorld, putRaw, restoreWhole, seed, tempDir, untilEnd } from './fixtures/secrets-world.mjs'
 
 function world(t, options) {
   const dir = tempDir(t)
@@ -355,10 +355,10 @@ test('the whole library restored: first what is lost, then exactly the old one',
   await client.add([{ role: 'user', content: 'added after the cleanup' }], { filters: { user_id: USER }, infer: false })
   await client.remove('m3')
   await client.update('m2', { text: 'edited after the cleanup' })
-  const loses = { added: 1, edited: 1, deleted: 1 }
+  const loses = { added: 1, edited: 1, deleted: 1, types: 0 }
   await assert.rejects(service.restoreAll({ backupId: newest(service) }), code('CONFIRM_REQUIRED', { loses }))
   assert.equal(dump(libraryOf(dir)).memories.length, 5)
-  assert.deepEqual(await service.restoreAll({ backupId: newest(service), confirm: true }), { memories: 5, loses })
+  assert.deepEqual(await restoreWhole(service, newest(service)), { memories: 5, loses })
   assert.deepEqual(dump(libraryOf(dir)), before)
   const found = await client.search('host alpha', { user_id: USER })
   assert.ok(found.results.some((item) => item.id === 'm1'), 'the open store sees the old rows')
@@ -538,7 +538,7 @@ test('a memory with nothing but a password can be deleted as a whole, and comes 
   const backupId = newest(service)
   const list = async () => Object.fromEntries((await service.listCleaned({ backupId })).items.map((item) => [item.id, [item.deleted, item.restored]]))
   assert.deepEqual(await list(), { k1: [true, false], k2: [false, false], m1: [false, false] })
-  await assert.rejects(service.restoreAll({ backupId }), code('CONFIRM_REQUIRED', { loses: { added: 0, edited: 0, deleted: 0 } }))
+  await assert.rejects(service.restoreAll({ backupId }), code('CONFIRM_REQUIRED', { loses: { added: 0, edited: 0, deleted: 0, types: 0 } }))
   assert.equal((await service.restoreOne({ id: 'k1', backupId })).status, 'restored')
   assert.deepEqual(await list(), { k1: [true, true], k2: [false, false], m1: [false, false] })
   const after = dump(libraryOf(dir))
