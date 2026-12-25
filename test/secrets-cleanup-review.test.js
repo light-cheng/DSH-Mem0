@@ -723,3 +723,17 @@ test('23: a deleted memory comes back without a vector of another embedder', asy
   assert.deepEqual([row.text, row.embedding, row.embed_model, row.embed_dims], [token, null, null, null])
   assert.equal(service.status().embed.pending, 1)
 })
+
+test('21, 29: the password of a restored memory is not in what the embedder is sent', async (t) => {
+  const { dir, service, requests } = world(t)
+  await clean(service)
+  const backupId = newest(service)
+  requests.length = 0
+  await service.restoreOne({ id: 'm1', backupId })
+  assert.ok(rowOf(dir, 'm1').text.includes(FAKE.text))
+  assert.deepEqual(requests, [['staging db_password="[REDACTED]" on host alpha']])
+  await restoreWhole(service, backupId)
+  service.tick()
+  await service.settled()
+  for (const value of MINE) assert.ok(!JSON.stringify(requests).includes(value))
+})
