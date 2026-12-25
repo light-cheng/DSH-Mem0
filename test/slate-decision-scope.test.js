@@ -5,99 +5,14 @@
 // `scope` of a decision is ignored, and a rule's scopes stay as they were.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { resolveConfig } from '../lib/config.js'
 import { CircuitBreaker } from '../lib/http.js'
 import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
-import { Mem0NativeClient } from '../lib/native-client.js'
-import { Mem0RestClient } from '../lib/rest-client.js'
 import { claimSupersededEvent, createMem0Sync, normalizeSupersededEvent, supersededRefs } from '../lib/slate-sync.js'
-import { SqliteStore } from '../lib/store-sqlite.js'
+import { USER, local, server } from './fixtures/slate-backends.mjs'
 
-const USER = 'test-user-decision-scope'
 const PROJECT = 'p-decision-scope'
 const OTHER = 'p-decision-scope-other'
 const TEXT = 'Orders list uses offset pagination'
-
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-
-/** The local backend; every text gets the same vector, so every text is alike. */
-function local(t, rows, slateSupersedeGlobal) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-mem0-decision-scope-'))
-  const storePath = path.join(dir, 'memory.sqlite')
-  const store = new SqliteStore({ filePath: storePath })
-  const model = { provider: 'openai', baseUrl: 'http://127.0.0.1:18080/v1', apiKey: 'test-key' }
-  const config = resolveConfig({
-    backend: 'oss', userId: USER, agentId: 'dsh', storePath, hygieneEnabled: false, slateSupersedeGlobal,
-    embedderProvider: 'openai', embedderBaseUrl: model.baseUrl, embedderModel: 'test-embed', embedderDims: 3,
-    llmProvider: 'openai', llmBaseUrl: model.baseUrl, llmModel: 'test-llm',
-  })
-  const client = new Mem0NativeClient({
-    config,
-    store,
-    fetchImpl: async (url, init = {}) => {
-      if (!String(url).endsWith('/embeddings')) throw new Error(`unexpected fetch: ${url}`)
-      const { input } = JSON.parse(init.body)
-      return json({ data: [input].flat().map((_, index) => ({ index, embedding: [0.6, 0.6, 0.529] })) })
-    },
-    loadSettings: () => ({
-      storePath,
-      embedder: { ...model, model: 'test-embed', dims: 3 },
-      llm: { ...model, model: 'test-llm', maxTokens: 4000, temperature: 0 },
-    }),
-  })
-  store.open()
-  // Close the database before removing its folder (Windows).
-  t.after(() => {
-    client.dispose()
-    store.close()
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
-  })
-  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
-  store.setProject(OTHER, { name: 'Other', kind: 'git' })
-  store.insert(rows.map(({ id, text, project, metadata }) => ({
-    id, text, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...metadata },
-    ...(project ? { scope: 'project', projectId: project } : { scope: 'global' }),
-  })))
-  return { client, config }
-}
-
-/** A small self-hosted server: every text is alike (0.95), the same text 1. */
-function server(t, rows, slateSupersedeGlobal) {
-  const memories = rows.map(({ id, text, project, metadata }) => ({
-    id, memory: text, user_id: USER, metadata: { ...metadata, ...(project ? { dsh_scope: 'project', dsh_project_id: project } : { dsh_scope: 'global' }) },
-  }))
-  const original = globalThis.fetch
-  t.after(() => {
-    globalThis.fetch = original
-  })
-  globalThis.fetch = async (input, init = {}) => {
-    const url = new URL(String(input))
-    assert.equal(url.host, 'mem0-fake.test')
-    const body = init.body ? JSON.parse(init.body) : {}
-    const row = memories.find((item) => url.pathname === `/memories/${item.id}`)
-    if (row && init.method === 'PUT') Object.assign(row.metadata, body.metadata)
-    if (row) return json(row)
-    if (url.pathname === '/search') {
-      const { user_id: _user, ...filters } = body.filters
-      const hits = memories.filter((item) => Object.entries(filters).every(([key, value]) => item.metadata[key] === value))
-      return json({ results: hits.map((item) => ({ ...item, score: item.memory === body.query ? 1 : 0.95 })) })
-    }
-    if (url.pathname === '/memories' && init.method === 'POST') {
-      memories.push({ id: `n${memories.length}`, memory: body.messages[0].content, user_id: USER, metadata: body.metadata })
-      return json({ results: [{ id: memories.at(-1).id, event: 'ADD' }] })
-    }
-    if (url.pathname === '/memories') return json({ results: memories })
-    return json({ detail: 'not found' }, 404)
-  }
-  const baseUrl = 'http://mem0-fake.test'
-  return {
-    client: new Mem0RestClient({ mode: 'server', baseUrl, authType: 'none', userId: USER, agentId: 'dsh' }),
-    config: resolveConfig({ backend: 'server', baseUrl, userId: USER, slateSupersedeGlobal }),
-  }
-}
 
 const inProject = (id, metadata = {}, text = TEXT, project = PROJECT) => ({ id, text, project, metadata })
 const inGlobal = (id, metadata = {}, text = TEXT) => ({ id, text, metadata })
@@ -109,7 +24,7 @@ const nextAt = () => new Date(Date.UTC(2026, 11, 20, 8, 0, (seq += 1))).toISOStr
 
 /** `rows` on one backend, with what Slate does (`send`, `sync`) and what came of it (`marked`). */
 function setUp(t, backend, rows, { slateSupersedeGlobal = true } = {}) {
-  const { client, config } = backend(t, rows, slateSupersedeGlobal)
+  const { client, config } = backend(t, rows, { slateSupersedeGlobal })
   const errors = []
   const lifecycle = new MemoryLifecycle({
     client, config, breaker: new CircuitBreaker(), projects: {}, maintenance: { invalidateProjects() {} },
