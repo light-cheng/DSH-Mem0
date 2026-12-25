@@ -318,6 +318,16 @@ test('a decision edited since, missed by the search by id: found in its project 
   }
 })
 
+test('a decision edited since, behind 100 nearer memories of its project: found by its id within the project', async (t) => {
+  // An index that takes the nearest rows first when a search has two filters, not when it has more.
+  const near = Array.from({ length: 100 }, (_, i) => inProject(`near${i}`, `${TEXT}, part ${i}`))
+  const rows = [...fillers(1000), ...near, inProject('dec', 'Exports are streamed', { slate_decision_id: 'dec-1' }), { ...inProject('elsewhere', TEXT, { slate_decision_id: 'dec-1' }), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'dec-1' } }]
+  const server = fakeServer(t, rows, { search: missesIds() })
+  assert.deepEqual(await server.sync.recordDecision(decision('dec-1')), { ok: true, event: 'DEDUP', id: 'dec' })
+  assert.deepEqual(counted(server), { lists: 1, searches: 1 })
+  assert.deepEqual(server.log.at(-1).body.filters, { user_id: USER, slate_decision_id: 'dec-1', dsh_scope: 'project', dsh_project_id: PROJECT })
+})
+
 test('recording a new decision costs one list and two searches, also when the list holds its text', async (t) => {
   for (const rows of [fillers(1000), [inProject('same', TEXT), ...fillers(1000)]]) {
     const server = fakeServer(t, rows)
