@@ -278,6 +278,34 @@ test('a rule that is outdated: each copy is judged by itself, and one search tha
   }
 })
 
+test('a rule that is outdated: copies of other projects are left alone, and both marked copies can be restored', async (t) => {
+  const others = [
+    { ...inProject('other-copy', TEXT), metadata: { dsh_scope: 'project', dsh_project_id: 'p-other', slate_decision_id: 'u.rule-1', slate_project_id: 'p-other' } },
+    { ...globalRule({ slate_rule_id: 'u.rule-1' }), id: 'other-rule', metadata: { dsh_scope: 'global', slate_rule_id: 'u.rule-1', slate_projects: ['p-other'] } },
+  ]
+  for (const search of [undefined, missesIds()]) {
+    const rows = [...structuredClone(others), ...fillers(1000), ...bothCopies()]
+    const server = fakeServer(t, rows, { search })
+    await supersede(t, server, ruleGone)
+    assert.deepEqual(markedIds(rows), ['copy', 'rule'])
+    // What the library's Restore button does.
+    for (const id of ['copy', 'rule']) assert.deepEqual((await server.client.markSuperseded([id], { superseded: false })).updated, [id])
+    for (const id of ['copy', 'rule']) {
+      const now = await server.client.get(id)
+      assert.equal(now.superseded, undefined)
+      assert.ok(now.metadata.slate_restored_by_ref['u.rule-1'], 'remembered: not marked again for this version')
+    }
+  }
+})
+
+test('a rule that is outdated: how many searches the copies cost', async (t) => {
+  for (const [rows, cost] of [[bothCopies(), { lists: 2, searches: 2 }], [bothCopies().slice(1), { lists: 2, searches: 4 }], [bothCopies().slice(0, 1), { lists: 2, searches: 4 }], [[], { lists: 2, searches: 5 }]]) {
+    const server = fakeServer(t, rows)
+    await supersede(t, server, ruleGone)
+    assert.deepEqual(counted(server), cost)
+  }
+})
+
 test('a decision event, or a rule event with two ids, marks one of them as before', async (t) => {
   for (const [fields, marked] of [[{ kind: 'decision', decisionId: 'u.rule-1' }, ['copy']], [{ kind: 'rule', ruleId: 'u.rule-1', decisionId: 'dec-9' }, ['rule']], [{ kind: undefined, decisionId: 'u.rule-1' }, ['rule']]]) {
     const rows = [...bothCopies(), inProject('nine', TEXT, { slate_decision_id: 'dec-9' })]
