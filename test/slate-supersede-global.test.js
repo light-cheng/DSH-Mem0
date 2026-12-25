@@ -9,8 +9,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { resolveConfig } from '../lib/config.js'
 import { CircuitBreaker } from '../lib/http.js'
+import { MaintenanceState } from '../lib/maintenance-state.js'
 import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
-import { recallWeight } from '../lib/memory-maintenance.js'
+import { MemoryMaintenance, recallWeight } from '../lib/memory-maintenance.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { Mem0RestClient } from '../lib/rest-client.js'
 import { createMem0Sync, normalizeSupersededEvent } from '../lib/slate-sync.js'
@@ -1011,4 +1012,45 @@ test('local backend, switch off: the copy in the project is still cleared', asyn
   await client.markSuperseded([id], { refId: 'B', at: OLD_AT, exactRef: true })
   assert.equal((await sync.recordDecision(DECISION_B)).restored, true)
   assert.notEqual(store.get(id).superseded, true)
+})
+
+// Three memories of one project with the same text: one linked to another
+// decision, one to another rule, one without a Slate id.
+const SAME = 'Orders list uses offset pagination'
+const linkedElsewhere = async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  const row = (id, refs = {}) => ({ id, text: SAME, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...refs }, scope: 'project', projectId: PROJECT })
+  store.insert([row('decision'), row('rule', { slate_rule_id: 'u.other' })])
+  // Captured by itself; a decision with its text then added the id.
+  const linked = await createMem0Sync({ config, client }).recordDecision({ decisionId: 'dec-valid', projectId: PROJECT, text: SAME })
+  assert.equal(linked.event, 'DEDUP')
+  store.insert([row('plain')])
+  const marked = () => ['decision', 'rule', 'plain'].filter((id) => store.get(id).superseded === true)
+  assert.equal(store.get(linked.id).metadata.slate_decision_id, 'dec-valid')
+  return { client, config, marked }
+}
+
+for (const fields of [{ kind: 'decision', decisionId: 'dec-gone' }, { kind: 'rule', decisionId: 'u.gone' }, { kind: 'rule', decisionId: 'u.gone', scope: 'all' }]) {
+  test(`the summary match of an event leaves memories with another Slate id alone (${fields.kind}, scope ${fields.scope})`, async (t) => {
+    const { client, config, marked } = await linkedElsewhere(t)
+    const lc = makeLifecycle(t, client, config)
+    lc.onSlateSuperseded(event({ ...fields, oldSummary: SAME }))
+    await lc.supersededQueue
+    assert.deepEqual(marked(), ['plain'])
+  })
+}
+
+test('the summary match of the patrol leaves memories with another Slate id alone', async (t) => {
+  const { client, config, marked } = await linkedElsewhere(t)
+  const facts = [{ id: 'dec-gone', kind: 'decision', text: SAME, status: 'superseded', supersededAt: '2026-12-15T09:00:00.000Z' }]
+  const maintenance = new MemoryMaintenance({
+    client,
+    config: { ...config, hygieneEnabled: false, profileEnabled: true },
+    state: new MaintenanceState(),
+    slateContext: () => ({ version: 1, available: () => true, isManagedProject: () => true, projectFacts: ({ includeSuperseded } = {}) => ({ projectId: PROJECT, mode: 'managed', facts: includeSuperseded ? facts : [] }) }),
+  })
+  t.after(() => maintenance.dispose())
+  await maintenance.run('manual')
+  assert.deepEqual(marked(), ['plain'])
 })
