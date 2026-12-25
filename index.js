@@ -532,6 +532,7 @@ export async function apply(ctx, rawConfig) {
     client,
     logger,
     inQueue: (task) => lifecycle.afterSlateSuperseded(task),
+    events: lifecycle.slateEvents,
     onRestored: (projectId) => maintenance?.invalidateProjects?.([projectId], { rebuildMissing: true }),
     // A summary built from the old text must not keep injecting it.
     onUpdated: (id) => maintenance?.invalidateMemories?.([id], { reason: 'update' }),

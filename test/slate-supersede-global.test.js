@@ -980,12 +980,15 @@ for (const [name, call, payload, stored, expected, id, slateSupersedeGlobal = tr
 }
 
 /** A small Mem0 server: every text is alike (0.95), the same text 1. */
+let syncServers = 0
 function syncServer(t, memories, slateSupersedeGlobal) {
+  // An address of its own: what Slate sent is remembered for each server while the process runs.
+  const baseUrl = `http://mem0-fake-${(syncServers += 1)}.test`
   const original = globalThis.fetch
   t.after(() => { globalThis.fetch = original })
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input))
-    assert.equal(url.host, 'mem0-fake.test')
+    assert.equal(url.origin, baseUrl)
     const send = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
     const body = init.body ? JSON.parse(init.body) : {}
     const row = memories.find((item) => url.pathname === `/memories/${item.id}`)
@@ -1002,7 +1005,6 @@ function syncServer(t, memories, slateSupersedeGlobal) {
     if (url.pathname === '/memories') return send({ results: memories })
     return send({ detail: 'not found' }, 404)
   }
-  const baseUrl = 'http://mem0-fake.test'
   return { memories, client: new Mem0RestClient({ mode: 'server', baseUrl, authType: 'none', userId: USER, agentId: 'dsh' }), config: resolveConfig({ backend: 'server', baseUrl, userId: USER, slateSupersedeGlobal }) }
 }
 

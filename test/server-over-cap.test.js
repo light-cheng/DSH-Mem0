@@ -14,7 +14,6 @@ import { createMem0Sync } from '../lib/slate-sync.js'
 
 const USER = 'test-user-over-cap'
 const PROJECT = 'p-over-cap'
-const BASE = 'http://mem0-fake.test'
 const TEXT = 'Orders API uses cursor pagination'
 
 const inProject = (id, memory, metadata = {}) => ({ id, memory, user_id: USER, metadata: { dsh_scope: 'project', dsh_project_id: PROJECT, ...metadata } })
@@ -25,7 +24,11 @@ const fillers = (count) => Array.from({ length: count }, (_, i) => ({ id: `f${i}
  * filters, PUT adds to the metadata. `listSize`: an older server, which
  * ignores `top_k` and always lists that many.
  */
+let servers = 0
 function fakeServer(t, rows, { search, onPut, listSize } = {}) {
+  // An address of its own: what Slate sent is remembered for each server while the process runs.
+  const host = `mem0-fake-${(servers += 1)}.test`
+  const baseUrl = `http://${host}`
   const log = []
   const original = globalThis.fetch
   t.after(() => {
@@ -34,7 +37,7 @@ function fakeServer(t, rows, { search, onPut, listSize } = {}) {
   const send = (status, body) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(String(input))
-    assert.equal(url.host, 'mem0-fake.test')
+    assert.equal(url.host, host)
     const method = init.method ?? 'GET'
     const body = init.body ? JSON.parse(init.body) : undefined
     log.push({ method, path: `${url.pathname}${url.search}`, body })
@@ -69,8 +72,8 @@ function fakeServer(t, rows, { search, onPut, listSize } = {}) {
     }
     return send(404, { detail: 'not found' })
   }
-  const client = new Mem0RestClient({ mode: 'server', baseUrl: BASE, authType: 'none', userId: USER, agentId: 'dsh' })
-  const config = resolveConfig({ backend: 'server', baseUrl: BASE, userId: USER, slateSupersedeGlobal: true })
+  const client = new Mem0RestClient({ mode: 'server', baseUrl, authType: 'none', userId: USER, agentId: 'dsh' })
+  const config = resolveConfig({ backend: 'server', baseUrl, userId: USER, slateSupersedeGlobal: true })
   const count = (method, path) => log.filter((entry) => entry.method === method && entry.path.startsWith(path)).length
   return { client, config, log, count, sync: createMem0Sync({ config, client }) }
 }

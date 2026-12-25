@@ -69,6 +69,7 @@ function memoryStore(initial = [], { neighbors = {} } = {}) {
       // Like the local client: a delete that names the kind it expects leaves a memory whose kind changed since.
       const row = rows.get(id)
       if (options.expectKind !== undefined && `${row.kind ?? ''}|${row.kind_source ?? ''}` !== options.expectKind) throw Object.assign(new Error('changed'), { code: 'CHANGED', status: 409 })
+      if (options.expectText !== undefined && row.memory !== options.expectText) throw Object.assign(new Error('changed'), { code: 'CHANGED', status: 409 })
       rows.delete(id)
       log.removed.push(id)
       return { message: 'deleted' }
@@ -1143,6 +1144,28 @@ test('R3-5: the final delete names the kind it expects: a kind set just before i
   assert.ok(report.skippedDetails.some((item) => item.id === 'a' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
   assert.ok(!report.failedDetails?.some((item) => item.id === 'a'), 'a kept memory is not a failure')
 })
+
+for (const [when, hook] of [['while the merged memory is written', 'add'], ['just before its delete', 'repointLinks']]) {
+  test(`a merge source whose text another process changed ${when} (a cleanup, a restore) is kept`, async (t) => {
+    const store = memoryStore([memory('a', 'Likes tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes green tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
+    let armed = false
+    const real = store[hook]
+    store[hook] = async (...args) => {
+      const answer = await real?.(...args)
+      if (armed) store.rows.get('b').memory = 'Likes green tea, from the backup'
+      return answer
+    }
+    const llm = fakeLlm((records) => ({ actions: armed && refOf(records, 'Likes green tea') ? [{ type: 'merge', ids: [refOf(records, 'Likes tea'), refOf(records, 'Likes green tea')], text: 'Likes (green) tea', reason: 'same' }] : [] }))
+    const { maintenance } = maintenanceWith(t, store, llm)
+    await authorise(maintenance)
+    touch(store, ['a', 'b'])
+    armed = true
+    const report = await maintenance.run('schedule')
+    assert.equal(store.rows.get('b')?.memory, 'Likes green tea, from the backup')
+    assert.equal([...store.rows.keys()].some((id) => id.startsWith('new')), hook !== 'add', 'taken back when nothing was removed yet')
+    assert.ok(report.skippedDetails.some((item) => item.id === 'b' && item.reason === 'changed'), JSON.stringify(report.skippedDetails))
+  })
+}
 
 test('R3-5: a confirmed preview checks the kind again after writing the merged memory', async (t) => {
   const store = memoryStore([memory('a', 'Prefers tea', { kind: 'preference', kind_source: 'model' }), memory('b', 'Likes tea', { kind: 'preference', kind_source: 'model' })], { neighbors: { a: ['b'] } })
