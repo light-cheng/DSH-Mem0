@@ -12,7 +12,7 @@ import { CircuitBreaker } from '../lib/http.js'
 import { MaintenanceState } from '../lib/maintenance-state.js'
 import { createMem0Recall } from '../lib/mem0-recall.js'
 import { MemoryLifecycle, PROFILE_SECTION_NAME } from '../lib/memory-lifecycle.js'
-import { MemoryMaintenance, recallWeight, SUPERSEDED_RECALL_FACTOR } from '../lib/memory-maintenance.js'
+import { MemoryMaintenance, REBUILD_DELAY_MS, recallWeight, SUPERSEDED_RECALL_FACTOR } from '../lib/memory-maintenance.js'
 import { Mem0NativeClient } from '../lib/native-client.js'
 import { Mem0RestClient } from '../lib/rest-client.js'
 import {
@@ -1232,4 +1232,74 @@ test('mem0Family checks mem0Sync for server/platform backends and stays off when
     const body = JSON.parse(res.body)
     assert.deepEqual(body.family.slate, expectedSlate, JSON.stringify(cfg))
   }
+})
+
+/** The plugin as DSH starts it (index.js apply), over a store filled by `fill`. */
+async function startedPlugin(t, fill) {
+  const { dir, store, config, client } = makeNativeClient(t)
+  store.open()
+  await fill({ dir, store, config, client })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = makeFakeFetch()
+  t.after(() => {
+    globalThis.fetch = originalFetch
+  })
+  const ctx = pluginCtx(dir)
+  onCleanup(t, () => ctx.close())
+  await apply(ctx, {
+    backend: 'oss',
+    userId: config.userId,
+    agentId: 'dsh',
+    storePath: path.join(dir, 'memory.sqlite'),
+    embedderProvider: 'openai',
+    embedderBaseUrl: 'http://127.0.0.1:18080/v1',
+    embedderModel: 'test-embed',
+    embedderDims: 3,
+    llmProvider: 'openai',
+    llmBaseUrl: 'http://127.0.0.1:18080/v1',
+    llmModel: 'test-llm',
+    hygieneEnabled: false,
+    slateSupersedeGlobal: true,
+  })
+  return { ctx, dir, store, sync: ctx.provided.get(MEM0_SYNC_SERVICE) }
+}
+
+test('index.js: a rule promoted again right after its superseded event is not left outdated', async (t) => {
+  const { ctx, store, sync } = await startedPlugin(t, () => {})
+  const rule = { ruleId: 'u.wired-1', text: 'Orders list uses cursor pagination', sourceProjects: ['proj-wired'], confirmedByUser: true }
+  const { id } = await sync.promoteRule({ ...rule, at: '2026-12-20T08:00:00.000Z' })
+  assert.ok(id)
+  // Nothing is awaited between the two, as in Slate.
+  ctx.emit('slate/decision-superseded', { version: 1, projectId: 'proj-wired', decisionId: rule.ruleId, kind: 'rule', scope: 'global', oldSummary: rule.text, at: '2026-12-20T09:00:00.000Z' })
+  const again = await sync.promoteRule({ ...rule, at: '2026-12-20T10:00:00.000Z' })
+  // Long enough for an event that did not get its turn before.
+  for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(again, { ok: true, event: 'DEDUP', id, restored: true })
+  assert.notEqual(store.get(id).superseded, true)
+})
+
+test('index.js: a decision that is valid again comes back into the summary of its project', async (t) => {
+  const project = 'proj-wired'
+  const text = 'Orders list uses offset pagination'
+  const { dir, sync } = await startedPlugin(t, async ({ dir: root, store, config, client }) => {
+    store.setProject(project, { name: 'Wired', kind: 'git' })
+    const row = (id, words, ref) => ({ id, text: words, hash: `h-${id}`, vector: embedForText(words), payload: { user_id: config.userId, source: 'dsh', ...(ref ? { slate_decision_id: ref, slate_project_id: project, via: 'dsh-slate-decision' } : {}) }, scope: 'project', projectId: project })
+    store.insert([row('old', text, 'dec_wired-1'), row('other', 'Exports are written as CSV files')])
+    store.markSuperseded(['old'], { refId: 'dec_wired-1', at: '2026-12-20T09:00:00.000Z', exactRef: true })
+    // The summary as an earlier run left it: without the outdated decision.
+    const earlier = new MemoryMaintenance({ client, config: { ...config, profileEnabled: true }, state: new MaintenanceState(path.join(root, 'dsh-mem0', 'maintenance.json')) })
+    await earlier.run('manual')
+    earlier.dispose()
+  })
+  const summary = () => Object.values(JSON.parse(fs.readFileSync(path.join(dir, 'dsh-mem0', 'maintenance.json'), 'utf8')).scopes)[0].profiles[`project:${project}`]
+  assert.match(summary().text, /CSV/)
+  assert.doesNotMatch(summary().text, /offset/)
+  // The rebuild waits for more changes: let that time pass at once.
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const answer = await sync.recordDecision({ decisionId: 'dec_wired-1', projectId: project, text, at: '2026-12-20T10:00:00.000Z' })
+  t.mock.timers.tick(REBUILD_DELAY_MS)
+  t.mock.timers.reset()
+  assert.deepEqual(answer, { ok: true, event: 'DEDUP', id: 'old', restored: true })
+  for (let i = 0; i < 80 && !/offset/.test(summary().text); i += 1) await new Promise((resolve) => setTimeout(resolve, 25))
+  assert.match(summary().text, /offset pagination/)
 })
