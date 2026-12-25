@@ -141,10 +141,10 @@ test('a cleanup ends the previews of its own process', async (t) => {
   assert.deepEqual(await left(), ['a', 'b'])
 })
 
-test('Slate: ids, marks and hashes stay as they are, and the rule can still be made valid again', async (t) => {
+test('Slate: ids, marks and times stay, the hashes of its text go, and the rule can still be made valid again', async (t) => {
   const slate = {
     source: 'dsh', via: 'dsh-slate-promoted', slate_rule_id: 'rule-7', slate_decision_id: 'dec:7', slate_project_id: 'p0000000000000009', slate_projects: ['p0000000000000009'],
-    slate_restored_by_ref: { 'rule-7': { at: '2026-01-02T00:00:00.000Z', hash: '0123456789abcdef' } },
+    slate_restored_by_ref: { 'rule-7': { at: '2026-01-02T00:00:00.000Z', textHash: '0123456789abcdef' } },
   }
   const world = setUp(t, [{ id: 'r', text: 'Exports are CSV files', metadata: { ...slate, env: { DB_PASSWORD: PASS } } }])
   assert.deepEqual((await world.client.markSuperseded(['r'], { refId: 'rule-7', at: '2026-12-01T00:00:00.000Z', reason: 'no longer true', textHash: 'fedcba9876543210', exactRef: true })).updated, ['r'])
@@ -152,7 +152,9 @@ test('Slate: ids, marks and hashes stay as they are, and the rule can still be m
   await clean(world.service)
   assert.equal(world.service.status().state, 'done')
   const after = await world.client.get('r')
-  assert.deepEqual(after.metadata, { ...before.metadata, env: { DB_PASSWORD: '[REDACTED]' } })
+  const { slate_superseded_text_hash: hash, ...kept } = before.metadata
+  assert.equal(hash, 'fedcba9876543210')
+  assert.deepEqual(after.metadata, { ...kept, env: { DB_PASSWORD: '[REDACTED]' } })
   assert.equal(after.superseded_at, before.superseded_at)
   assert.equal(after.updated_at, before.updated_at)
 

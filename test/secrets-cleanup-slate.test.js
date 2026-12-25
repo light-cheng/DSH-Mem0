@@ -8,6 +8,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { resolveConfig } from '../lib/config.js'
+import { CircuitBreaker } from '../lib/http.js'
+import { MemoryLifecycle } from '../lib/memory-lifecycle.js'
 import { RecycleBin } from '../lib/recycle-bin.js'
 import { SecretsCleanup } from '../lib/secrets-cleanup.js'
 import { maskRow } from '../lib/secrets-scan.js'
@@ -47,20 +49,33 @@ const CASES = [
 /** Two servers of one test file have one address and so share the order of calls: each call is later. */
 let serverDay = 2
 
-function setUp(t, { text = RAW, metadata = {}, updated = CREATED } = {}) {
+function setUp(t, { text = RAW, metadata = {}, updated = CREATED, superseded = null } = {}) {
   const dir = tempDir(t)
   fs.mkdirSync(path.dirname(libraryOf(dir)), { recursive: true })
   fs.mkdirSync(dataOf(dir), { recursive: true })
   const store = new SqliteStore({ filePath: libraryOf(dir) }).open()
   putRaw(store, { id: 'd', text, metadata: { ...SLATE, ...metadata }, kind: 'decision' })
-  store.db.prepare("UPDATE memories SET scope = 'project', project_id = ?, created_at = ?, updated_at = ? WHERE id = 'd'").run(PROJECT, CREATED, updated)
+  store.db.prepare("UPDATE memories SET scope = 'project', project_id = ?, created_at = ?, updated_at = ?, superseded_at = ? WHERE id = 'd'").run(PROJECT, CREATED, updated, superseded)
   store.close()
   const world = openWorld(dir)
   untilEnd(dir, () => world.close())
   const config = resolveConfig({ backend: 'oss', userId: USER, storePath: libraryOf(dir), hygieneEnabled: false })
   const sync = createMem0Sync({ config, client: world.client })
+  const errors = []
+  const lifecycle = new MemoryLifecycle({
+    client: world.client, config, breaker: new CircuitBreaker(), projects: {}, maintenance: { invalidateProjects() {} },
+    logger: { debug: (line) => errors.push(line), info() {}, warn() {}, error() {} },
+  })
+  untilEnd(dir, () => lifecycle.dispose())
   return {
     ...world,
+    /** Slate reports the decision as outdated; true when that marked the memory. */
+    outdated: async (fields) => {
+      assert.equal(lifecycle.onSlateSuperseded({ version: 1, projectId: PROJECT, decisionId: 'dec:1', kind: 'decision', oldSummary: RAW, ...fields }), true)
+      await lifecycle.supersededQueue
+      assert.deepEqual(errors, [])
+      return Boolean((await world.client.get('d')).superseded_at)
+    },
     record: (words, at) => sync.recordDecision({ decisionId: 'dec:1', projectId: PROJECT, text: words, at }),
     row: () => {
       const { memories } = dump(libraryOf(dir))
@@ -202,4 +217,127 @@ test('recycle bin: a cleaned entry has the fingerprint of its cleaned words, or 
   const saved = JSON.parse(fs.readFileSync(file, 'utf8')).entries.map(({ memory }) => [memory.memory, memory.metadata.slate_text_hash, memory.metadata.slate_text_at])
   assert.deepEqual(saved, [[CLEAN, hashOf(CLEAN), TIME], [CLEAN, undefined, TIME], [CLEAN, undefined, TIME]])
   assert.deepEqual(filesWith(world.dir, [hashOf(RAW), EDITED]), [])
+})
+
+// ---- the fingerprints of Slate's own text ------------------------------------
+
+const [MARK, BACK, OLDER] = ['0a1b2c3d4e5f6071', '1a1b2c3d4e5f6072', '2a1b2c3d4e5f6073']
+const OLD_PRINTS = [MARK, BACK, OLDER]
+let minute = 0
+/** Events are claimed process-wide: each test has an instant of its own. */
+const instant = () => new Date(Date.UTC(2026, 11, 10, 8, (minute += 1))).toISOString().replace('.000Z', 'Z')
+const restoredAt = (at, hash = BACK) => ({
+  slate_restored_ref: 'dec:1', ...(at ? { slate_restored_at: at } : {}), slate_restored_hash: hash,
+  slate_restored_by_ref: { 'dec:1': { ...(at ? { at } : {}), textHash: hash }, 'dec:0': { at: '2026-11-01T08:00:00Z', textHash: OLDER } },
+})
+const withoutPrints = ({ slate_superseded_text_hash: _a, slate_restored_hash: _b, slate_restored_by_ref: byRef, ...rest }) => ({
+  ...rest,
+  ...(byRef ? { slate_restored_by_ref: Object.fromEntries(Object.entries(byRef).map(([id, { textHash: _c, ...entry }]) => [id, entry])) } : {}),
+})
+
+for (const [what, timed] of [['with its time', true], ['without a time', false]]) {
+  for (const undone of [false, true]) {
+    test(`a decision the user made valid again (${what}): the old ${undone ? 'undo' : 'rewrite'} sent again does not mark it after a cleanup`, async (t) => {
+      const at = instant()
+      const world = setUp(t, { metadata: restoredAt(timed ? at : undefined) })
+      const before = world.row()
+      await clean(world.service)
+      assert.deepEqual(world.row().metadata, withoutPrints(before.metadata), 'only the fingerprints go')
+      assert.deepEqual(filesWith(world.dir, [PASS, ...OLD_PRINTS]), [])
+      const scope = undone ? { scope: 'project' } : {}
+      assert.equal(await world.outdated({ at, ...scope }), false)
+      if (timed) assert.equal(await world.outdated({ at: instant(), ...scope }), true, 'a new one still does')
+    })
+  }
+}
+
+test('an outdated decision: made valid again after a cleanup as before it, and it stays so', async (t) => {
+  const at = instant()
+  const world = setUp(t, { superseded: at, metadata: { slate_superseded_ref: 'dec:1', slate_superseded_reason: 'replaced', slate_superseded_text_hash: MARK } })
+  const before = world.row()
+  await clean(world.service)
+  const after = world.row()
+  assert.deepEqual([after.metadata, after.superseded_at], [withoutPrints(before.metadata), at])
+  assert.deepEqual(filesWith(world.dir, [PASS, MARK]), [])
+  assert.deepEqual((await world.client.markSuperseded(['d'], { superseded: false })).updated, ['d'])
+  const { metadata, superseded_at } = world.row()
+  assert.equal(superseded_at, null)
+  assert.deepEqual([metadata.slate_restored_by_ref, 'slate_superseded_ref' in metadata], [{ 'dec:1': { at } }, false])
+  assert.equal(await world.outdated({ at }), false, 'the same event again')
+  assert.equal(await world.outdated({ at: instant() }), true, 'a new one')
+})
+
+for (const how of ['one', 'all']) {
+  test(`restored (${how}): all fingerprints are back`, async (t) => {
+    const at = instant()
+    const world = setUp(t, { superseded: at, metadata: { ...restoredAt('2026-11-02T08:00:00Z'), slate_superseded_ref: 'dec:1', slate_superseded_text_hash: MARK, slate_text_hash: hashOf(RAW), slate_text_at: TIME } })
+    const before = world.row()
+    await clean(world.service)
+    const backupId = world.service.status().backups[0].id
+    if (how === 'one') await world.service.restoreOne({ id: 'd', backupId })
+    else {
+      await world.service.restoreAll({ backupId, confirm: true })
+      await world.service.settled()
+    }
+    assert.deepEqual(world.row(), before)
+  })
+}
+
+test('restored after something else was written to the metadata: the fingerprints are back beside it', async (t) => {
+  const at = instant()
+  const world = setUp(t, { superseded: at, metadata: { ...restoredAt('2026-11-02T08:00:00Z'), slate_superseded_ref: 'dec:1', slate_superseded_text_hash: MARK } })
+  const before = world.row()
+  await clean(world.service)
+  await world.client.linkMetadata('d', { slate_rule_id: 'rule:1' })
+  await world.service.restoreOne({ id: 'd', backupId: world.service.status().backups[0].id })
+  assert.deepEqual(world.row().metadata, { ...before.metadata, slate_rule_id: 'rule:1' })
+})
+
+test('restored after the mark changed: what is there now stays, without an old fingerprint', async (t) => {
+  const at = instant()
+  const old = { slate_superseded_ref: 'dec:1', slate_superseded_text_hash: MARK }
+  // Made valid again since: the mark does not come back.
+  const valid = setUp(t, { superseded: at, metadata: old })
+  await clean(valid.service)
+  await valid.client.markSuperseded(['d'], { superseded: false })
+  const now = valid.row().metadata
+  await valid.service.restoreOne({ id: 'd', backupId: valid.service.status().backups[0].id })
+  assert.deepEqual([valid.row().metadata, valid.row().superseded_at, valid.row().text], [now, null, RAW])
+
+  // Marked again by a newer event since, whose fingerprint stays.
+  const again = setUp(t, { metadata: restoredAt(at) })
+  await clean(again.service)
+  assert.equal(await again.outdated({ at: instant() }), true)
+  const marked = again.row()
+  assert.match(marked.metadata.slate_superseded_text_hash, /^[0-9a-f]{16}$/)
+  await again.service.restoreOne({ id: 'd', backupId: again.service.status().backups[0].id })
+  const { slate_restored_by_ref: byRef, ...rest } = again.row().metadata
+  const { slate_restored_by_ref: byRefThen, ...restThen } = marked.metadata
+  assert.deepEqual(rest, restThen)
+  assert.deepEqual([Object.keys(byRef), Object.keys(byRefThen)], [['dec:0'], ['dec:0']])
+  assert.equal(byRef['dec:0'].textHash, OLDER, 'an entry nobody touched has its own back')
+
+  // Made valid again for a newer event since: that entry keeps its fingerprint.
+  const newer = setUp(t, { metadata: restoredAt(at) })
+  await clean(newer.service)
+  assert.equal(await newer.outdated({ at: instant() }), true)
+  await newer.client.markSuperseded(['d'], { superseded: false })
+  const entry = newer.row().metadata
+  await newer.service.restoreOne({ id: 'd', backupId: newer.service.status().backups[0].id })
+  const kept = newer.row().metadata
+  assert.deepEqual([kept.slate_restored_by_ref['dec:1'], kept.slate_restored_hash, kept.slate_restored_at], [entry.slate_restored_by_ref['dec:1'], entry.slate_restored_hash, entry.slate_restored_at])
+  assert.notEqual(kept.slate_restored_hash, BACK)
+})
+
+test('recycle bin: the fingerprints of Slate\'s text go from a cleaned entry too', async (t) => {
+  const world = setUp(t)
+  const file = path.join(dataOf(world.dir), 'recycle-bin.json')
+  const metadata = { ...SLATE, ...restoredAt('2026-11-02T08:00:00Z'), slate_superseded_ref: 'dec:1', slate_superseded_text_hash: MARK }
+  const entry = (binId, memory) => ({ binId, scopeKey: SCOPE, deletedAt: new Date().toISOString(), reason: 'model', memory: { id: binId, memory, metadata } })
+  fs.writeFileSync(file, JSON.stringify({ version: 1, entries: [entry('dirty', RAW)] }))
+  world.maintenance.recycleBin = new RecycleBin({ filePath: file })
+  await clean(world.service)
+  assert.equal(world.service.status().state, 'done')
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).entries[0].memory, { id: 'dirty', memory: CLEAN, metadata: withoutPrints(metadata) })
+  assert.deepEqual(filesWith(world.dir, OLD_PRINTS), [])
 })
