@@ -242,6 +242,51 @@ test('a decision that is found but pinned settles it: a rule with the same id is
   }
 })
 
+// Slate records a rule it learned with recordDecision under the rule's own id; promoted later, the rule is in global
+// memory as well, under the same id.
+const bothCopies = (project = {}, global = {}) => [inProject('copy', TEXT, { slate_decision_id: 'u.rule-1', slate_project_id: PROJECT, ...project }), globalRule({ slate_rule_id: 'u.rule-1', ...global })]
+const ruleGone = { kind: 'rule', decisionId: 'u.rule-1', ruleId: 'u.rule-1' }
+
+test('a rule that is outdated: its copy in the project and its copy in global memory are both marked', async (t) => {
+  for (const fields of [ruleGone, { ...ruleGone, ruleId: undefined }]) {
+    for (const search of [undefined, missesIds()]) {
+      for (const before of [0, 1000]) {
+        const rows = [...fillers(before), ...bothCopies()]
+        const server = fakeServer(t, rows, { search })
+        await supersede(t, server, fields)
+        assert.deepEqual(markedIds(rows), ['copy', 'rule'], `${before} before, ${search ? 'ids missed' : 'ids found'}`)
+        assert.deepEqual(rows.slice(-2).map((row) => row.metadata.slate_superseded_ref), ['u.rule-1', 'u.rule-1'])
+        assert.ok(counted(server).lists <= 2 && counted(server).searches <= 5, JSON.stringify(counted(server)))
+      }
+    }
+  }
+})
+
+test('a rule that is outdated: each copy is judged by itself, and one search that fails does not keep the other from being marked', async (t) => {
+  for (const [rows, marked] of [[bothCopies({}, { dsh_pinned: true }), ['copy']], [bothCopies({ dsh_pinned: true }), ['rule']], [bothCopies().slice(0, 1), ['copy']], [bothCopies().slice(1), ['rule']]]) {
+    const server = fakeServer(t, rows)
+    await supersede(t, server, ruleGone)
+    assert.deepEqual(markedIds(rows), marked)
+  }
+  for (const [failing, marked] of [[(filters) => filters.slate_rule_id, ['copy']], [(filters) => filters.slate_decision_id || filters.dsh_scope === 'project', ['rule']]]) {
+    const rows = [...fillers(1000), ...bothCopies()]
+    const server = fakeServer(t, rows, { search: (request) => (failing(request.filters) ? { status: 502, body: { detail: 'upstream' } } : undefined) })
+    const lines = []
+    await supersede(t, server, ruleGone, { debug: (line) => lines.push(String(line)), warn() {}, info() {}, error() {} })
+    assert.deepEqual(markedIds(rows), marked)
+    assert.ok(lines.some((line) => /HTTP 502/.test(line) && !line.includes(TEXT)), 'the failure is logged')
+  }
+})
+
+test('a decision event, or a rule event with two ids, marks one of them as before', async (t) => {
+  for (const [fields, marked] of [[{ kind: 'decision', decisionId: 'u.rule-1' }, ['copy']], [{ kind: 'rule', ruleId: 'u.rule-1', decisionId: 'dec-9' }, ['rule']], [{ kind: undefined, decisionId: 'u.rule-1' }, ['rule']]]) {
+    const rows = [...bothCopies(), inProject('nine', TEXT, { slate_decision_id: 'dec-9' })]
+    const server = fakeServer(t, rows)
+    await supersede(t, server, fields)
+    assert.deepEqual(markedIds(rows), marked, JSON.stringify(fields))
+  }
+})
+
 test('the search by id fails: the project and global memory are still searched', async (t) => {
   const search = (request) => (Object.keys(request.filters).length < 3 ? { status: 502, body: { detail: 'upstream' } } : undefined)
   const rows = [...fillers(1000), inProject('dec', TEXT, { slate_decision_id: 'dec-1' })]

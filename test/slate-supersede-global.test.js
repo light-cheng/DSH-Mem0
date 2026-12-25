@@ -629,6 +629,30 @@ test('gap: when a rule ref and a decision ref both match, kind picks which one i
   assert.equal(store.get('by-rule').superseded, undefined)
 })
 
+test('local backend: a rule that is outdated is marked in its project and in global memory, under the same id', async (t) => {
+  const { store, client, config } = makeNative(t, { slateSupersedeGlobal: true })
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  store.insert([
+    { id: 'copy', text: 'Rule text', hash: 'h-copy', vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', slate_decision_id: 'u.rule-1', slate_project_id: PROJECT }, scope: 'project', projectId: PROJECT },
+    promotedRow('promoted', 'Rule text', 'u.rule-1'),
+  ])
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', ruleId: 'u.rule-1', kind: 'rule', oldSummary: 'Rule text' }))
+  await lc.supersededQueue
+  assert.deepEqual(['copy', 'promoted'].map((id) => store.get(id).superseded), [true, true])
+})
+
+test('local backend: two memories of one project under the same rule id, one per kind of ref, are both marked', async (t) => {
+  const { store, client, config } = makeNative(t)
+  store.setProject(PROJECT, { name: 'Demo', kind: 'git' })
+  const row = (id, ref) => ({ id, text: `Text ${id}`, hash: `h-${id}`, vector: [0.6, 0.6, 0.529], payload: { user_id: USER, source: 'dsh', ...ref }, scope: 'project', projectId: PROJECT })
+  store.insert([row('by-rule', { slate_rule_id: 'u.rule-1' }), row('by-decision', { slate_decision_id: 'u.rule-1' })])
+  const lc = makeLifecycle(t, client, config)
+  lc.onSlateSuperseded(event({ decisionId: 'u.rule-1', kind: 'rule', oldSummary: 'Zebra quokka marmalade' }))
+  await lc.supersededQueue
+  assert.deepEqual(['by-rule', 'by-decision'].map((id) => store.get(id).superseded), [true, true])
+})
+
 // ---- Review round 2 (PR #121) regressions ----
 
 test('r2-1: promoteRule answers { ok: false, reason: "error" } when linking the ref fails, and never rejects with the raw error', async (t) => {
