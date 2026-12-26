@@ -19,6 +19,62 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.6 — 2026-12-26
+
+A release that turns first-run setup into an in-place "Not configured" card (#123, #124), hardens secret redaction across text and metadata (#125, #126, #133), fixes self-hosted server and Platform listing limits (#127, #130), clears deleted text from SQLite files and splits doubly cut-off turns (#129), and keeps DSH-Slate sync accurate across scopes, rewrites, and out-of-order notifications (#130, #131, #132). **Upgrade together with DSH-Slate 0.3.6.**
+
+No breaking changes. The `mem0Sync` service stays on version 1 (`compat: 1`); the local SQLite schema stays on version 2.
+
+#### Upgrading from 0.6.5
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Pair with DSH-Slate 0.3.6:** the scoped rule/decision events, decision text rewrites, timestamp ordering, and shared redaction rules are designed to run with DSH-Slate 0.3.6.
+3. **Existing local stores:** deleting or rewriting memories now overwrites old text in SQLite and its `-wal`. Free pages left over from deletions made by earlier versions are not wiped automatically; run `VACUUM` on `memory.sqlite` if you need to clear historical free pages.
+
+#### What changes for you
+
+**First-run setup card and status refresh (#123, #124)**
+
+- **Not configured is not an error (#123):** a fresh install without a configured backend (or a local store without an embedding model yet) pauses recall, capture, Slate milestone/superseded handling, and hygiene without recording errors. The header shows **Not configured** with one setup card above the tabs (and a **Not set up** chip in the composer). The card quietly probes local model services and offers **Let DSH install it** or **Let DSH set it up with `<service>`**. Once configured, memory starts automatically without restarting DSH. Also fixes the empty colon on `"Not connected to the memory backend:"`.
+- **Refresh status after wizard save (#124):** saving in the setup wizard (including after vector recompute or a resumed background save) automatically refreshes page status so **Diagnostics → Embedder** shows the new model and the first-run setup card clears on its own.
+
+**DSH-Slate linkage: scope, rewrites, and timestamp ordering (#130, #131, #132)**
+
+- **Scoped outdated events (#130, #131):** rule outdated events now honor `scope` (`all`, `global`, `project`), so undoing a global rule promotion only marks the global copy and leaves the project copy active. When an added decision is undone (`kind: 'decision'`, `scope: 'project'`), Mem0 matches only `slate_decision_id` within that project and no longer falls back to summary matching.
+- **Rewritten decisions update in place (#131):** calling `recordDecision` with an existing `slate_decision_id` and updated text now updates the stored memory and its vector (`updated: true`) when the memory is still an unmodified Slate decision (`slate_text_hash` / `slate_text_at`), instead of returning `DEDUP` with stale text.
+- **Re-stored rules/decisions clear outdated marks (#130):** when Slate promotes a rule or records a decision again with a newer timestamp, its outdated mark is cleared (`restored: true`) and outdated memories no longer block new entries as duplicates.
+- **Order by event timestamp (#132):** Slate write, dedup, rewrite, and outdated notifications are now resolved by each event's `at` timestamp rather than arrival order. Per-memory write timestamps and replayed superseded events prevent late out-of-order notifications from overwriting newer writes or letting earlier writes stay active after a later supersede.
+
+**Self-hosted server, Platform paging, and hygiene safety (#127, #130)**
+
+- **Look past server listing limits (#127, #130):** on self-hosted Mem0 servers, exact lookups for Slate decisions and promoted rules now search via `POST /search` beyond the `GET /memories` cap (1,000 memories, or 20/100 on older servers before 2026-06-24), and fix project-partition filtering (`project_id`). Incomplete listings now show `20+` / "at least" counts instead of claiming to be complete, and `memory_ls` / `memory_tree` / jump-to-id handle unlisted memories accurately.
+- **Mem0 1.x server compatibility (#127, #130):** recall and search adapt to `user_id` placement on 400/500 responses, convert distance scores to similarity, and disambiguate single-hit 1.x scores before treating a rule as a duplicate.
+- **Platform paging (#127):** Platform memory listings now read 200 items per page across pages instead of stopping at the first page, and report partial scans honestly in the hygiene report and summary.
+- **Safer hygiene and concurrency (#127, #130):** writes to the same memory on a server take turns (`lib/memory-turns.js`), and server outdated marks re-check for concurrent pins. Hygiene previews, patrols, merges, and summaries no longer treat outdated memories as valid stand-ins, verify replacement/merged target versions before deleting, and re-check both sides before deletion.
+
+**Secret redaction across text, metadata, and servers (#125, #126, #133)**
+
+- **Broader password coverage (#125, #133):** covers multi-line quoted passwords, YAML block scalars (`password: |` / `>`), prefixed keys (`db_password`, `auth_token`, Chinese keys ending in `密码` / `口令`), and single-escaped JSON strings, while keeping normal prose, code calls, and paths (such as `PWD=/path` and `max_tokens: 4096`) intact. Redacts before folding or line-cutting and again afterward.
+- **Keep old secrets off outbound requests and metadata (#125, #126):** redacts `metadata` across all backends (`lib/redact-metadata.js`); redacts stored memories, recent messages, and Slate facts before sending to extraction, embedding, reranking, or Mem0 servers; and drops extracted facts that consist solely of `[REDACTED]`. On Mem0 2.0.10+, metadata-only updates no longer send the old text back; on older servers that require text or replace metadata, updates that would resend an unredacted secret are refused with a clear reason.
+- **Linear-time, slimmed rules synced with Slate (#126, #133):** rewrites URL-password, unclosed-quote, private-key, and JWT rules to run in linear time, and merges duplicate key-value patterns into a single pass synchronized with DSH-Slate (`plugin/src/redact.js`).
+
+**Local SQLite clearing, cut-off capture split, and Diagnostics (#129)**
+
+- **Clear deleted text from SQLite (#129):** enables `secure_delete`, FTS5 `secure-delete`, and non-blocking WAL truncating checkpoints so deleted or rewritten memory text is wiped from `memory.sqlite` and `-wal`.
+- **Keep doubly cut-off turns (#129):** when an extraction reply hits `finish_reason=length` even after retrying with low reasoning effort, the local backend splits the turn into two halves and extracts each once within the same write budget.
+- **Duplicate config entry warning (#129):** Diagnostics now reports when `cordis.patch.yml` contains multiple `dsh-mem0` entries and shows which one is active.
+
+#### Known limitations
+
+- **A few rare password formats may still not be redacted:** after syncing and slimming the rules with DSH-Slate (#133), uncommon forms such as multi-layer backslash-escaped strings (`\\\"`), values inside backticks, quoted values containing blank lines or exceeding 64 lines / 4,096 characters, short unquoted alphanumeric values after `:`, and purely Chinese unquoted values (such as `密码=空`) can still pass through unredacted.
+- **Older stored secrets and free pages:** existing memories in SQLite or on Mem0 servers keep their historical text in place (they are redacted before leaving the plugin to models/embedders; on Mem0 servers older than 2.0.10, metadata-only updates cannot change a record whose stored text still contains a secret until the server is upgraded or the text is updated).
+- **Both plugins must be on 0.6.6 + 0.3.6** for `scope`, rewrite, and timestamp-ordering guarantees.
+- **Mem0 < 2.0.7 and `ankane/pgvector:v0.5.1`:** Mem0 servers before 2.0.7 replace all metadata on update, so concurrent edits from another client can still overwrite each other. On `ankane/pgvector:v0.5.1` with 20,000+ memories, the same-text search for a global rule can miss a small fraction when HNSW is chosen; upgrading to Mem0's current PostgreSQL 17 image avoids this. `slateSupersedeGlobal` still does not support Platform and skips it.
+
+#### Included PRs
+
+#123 In-place first-run setup card & "not configured" state · #124 Refresh page status after wizard save · #125 Multi-line, prefixed & escaped secret redaction · #126 Metadata redaction, server secret guard, linear rules & test timeouts · #127 Server lookup past 1,000/20/100 limit, Mem0 1.x support & Platform paging · #129 SQLite secure delete, split cut-off extraction & duplicate config warning · #130 Scoped Slate rules, non-duplicate outdated memories & hygiene safety · #131 Project-scoped decision undo & in-place decision rewrite · #132 Order Slate write/outdated events by timestamp · #133 Slim & sync key-value redaction rules with DSH-Slate
+
 ### v0.6.5 — 2026-12-19
 
 A patch release that lets DSH-Slate sync its decisions into Mem0 by id, and adds an opt-in setting that marks Slate-written global and server memories outdated by exact id (#121). Pair it with DSH-Slate 0.3.3.
@@ -730,6 +786,62 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.6 — 2026-12-26
+
+小版本更新：把首次安装的「未配置」做成页面内的引导卡片（#123、#124）；补全文本、metadata 和发往模型/服务端时的敏感信息遮盖，并与 DSH-Slate 同步精简规则（#125、#126、#133）；修好自建 Server 超过列表上限和 Platform 翻页漏读的问题（#127、#130）；本地删除时清掉 SQLite 里的旧文本、把两次被截断的对话拆半抽取（#129）；并按事件范围、决策改写和时间戳顺序修好与 DSH-Slate 的联动（#130、#131、#132）。**建议与 DSH-Slate 0.3.6 一起升级。**
+
+无破坏性变更。`mem0Sync` 服务仍是版本 1（`compat: 1`）；本地 SQLite schema 仍是版本 2。
+
+#### 从 0.6.5 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **建议与 DSH-Slate 0.3.6 一起升级：** 规则/决策作废的 `scope` 区分、决策原地改写、通知乱序按时间戳裁决，以及同步后的敏感词遮盖规则，都需要配合 Slate 0.3.6 才能发挥完整效果。
+3. **已有本地记忆库：** 从这一版起删除或改写记忆会覆盖擦除 SQLite 表、全文索引和 `-wal` 里的旧文本；旧版本删掉记忆后留在空闲页里的历史残余不会自动清除，如有需要可对 `memory.sqlite` 做一次 `VACUUM`。
+
+#### 有什么变化
+
+**首次安装引导卡片与保存后自动刷新（#123、#124）**
+
+- **「未配置」不再当成报错（#123）：** 刚装好还没选后端（或选了本地后端还没选嵌入模型）时，自动暂停召回、抽取、Slate 联动和巡检，不再记失败记录。顶部显示「未配置」，标签页上方只放一张引导卡片，输入框下方显示「未配置」入口。卡片会先静默探测本机模型服务，有服务时显示「让 DSH 用 `<服务>` 配好」，没有时显示「让 DSH 帮我装」。配好后不用重启 DSH 就会自动启用；同时修好了「还没连上记忆后端：」后面有时为空冒号的问题。
+- **配置向导保存后自动刷新状态（#124）：** 在配置向导保存（包括重算向量完成、等另一个保存任务完成或刷新页面后接续的保存）后，页面会自动重新读取状态，「诊断 → Embedder」会立刻显示新模型，未配置引导卡片也会自动消失。
+
+**与 DSH-Slate 联动：作用范围、改写更新与乱序修复（#130、#131、#132）**
+
+- **按范围标过期，不再误伤项目或全局（#130、#131）：** 规则过期通知现在支持 `scope`（`all`、`global`、`project`），撤销一条全局提升只把全局副本标为过时，保留项目里的那条；撤销「新增决策」时（`kind: 'decision'`、`scope: 'project'`）只按该项目里的 `slate_decision_id` 精确匹配，不再退回按摘要猜或误标相似记忆。
+- **决策改写直接更新原记忆（#131）：** 在 Slate 里改写已有决策时，`recordDecision` 如果确认本地/服务端那条记忆仍是 Slate 原样写入、没有在 Mem0 里被改过或合并过（核对 `slate_text_hash` 与 `slate_text_at`），会直接把正文和向量一起更新（返回 `updated: true`），不再因为返回 `DEDUP` 而一直留着旧说法。
+- **重新启用会清掉过时标记（#130）：** Slate 重新同步或重新提升同 id 规则/决策且时间戳更新时，会自动清掉过时标记（`restored: true`）；已过时记忆也不再作为新规则/新决策的去重阻挡。
+- **按事件时间戳决定最终状态，修复 Slate 通知乱序（#132）：** 同一条决策或规则的写入、改写和过期通知，现在按事件自带的 `at` 时间戳而不是到达顺序生效。系统会记录每条记忆的最新写入时间并记住/重放过期通知，避免晚到的旧过期通知把新记忆标成过时，或先到的过期通知被晚到的旧写入覆盖。
+
+**自建 Server 越界查找、Platform 分页与巡检安全（#127、#130）**
+
+- **突破自建 Server 列表上限（#127、#130）：** 自建 Server 在列表之外（超过 1,000 条，或 2026-06-24 之前官方 Server 的 20/100 条上限）的决策和规则，现在会通过 `POST /search` 按 id 和范围继续查找，并修好了项目分区的字段名（`project_id`）。无法确认列表完整时，界面和工具会显示 `20+` 或「至少 N 条」，不再把截断列表当成全部记忆；跳转未列出记忆和 `memory_ls` / `memory_tree` 也做了对应修正。
+- **兼容 Mem0 1.x Server（#127、#130）：** 遇到 400/500 时自动适配 `user_id` 位置，把 1.x 返回的距离值换算成相似度，并在只有单条命中时二次确认分数含义后再判断规则是否重复。
+- **Platform 全部分页拉取（#127）：** Platform 后端改为按每页 200 条翻页拉取，不再只读第一页就结束；扫描未覆盖全部时，巡检报告和摘要会如实写出已扫描条数。
+- **更稳妥的巡检与并发控制（#127、#130）：** 同一条记忆在 Server 上的读写改动会排队依次执行（`lib/memory-turns.js`），标过时后也会复核期间是否被置顶。巡检预览、确认方案、轻巡检和摘要都会跳过已过时记忆，不再拿过时记忆去顶替或删除有效记忆；删除替代记忆或旧合并来源前还会核对保留方的版本号和当前状态。
+
+**文本、metadata 与出站敏感信息遮盖（#125、#126、#133）**
+
+- **覆盖多行、带前缀与转义密码（#125、#133）：** 补上跨行引号密码、YAML 块写法（`password: |` / `>`）、带前缀键名（如 `db_password`、`auth_token`、以 `密码` / `口令` 结尾的中文键名）以及单层转义 JSON 字符串；同时保持普通句子、`PWD=/path`、`max_tokens: 4096` 和代码调用不被误改。折叠或截断文本前先遮盖，处理后再遮盖一次。
+- **不把旧记忆里的密码发给模型或 Server（#125、#126）：** 给所有后端的 `metadata` 加上遮盖（`lib/redact-metadata.js`）；发往抽取模型、嵌入模型、重排器和 Mem0 Server 之前逐条遮盖已有记忆、最近消息和 Slate 事实，只剩 `[REDACTED]` 的抽取结果直接丢弃。Mem0 2.0.10 及以上只改元数据时不再把旧正文发回服务端；更旧的服务端若必须回传含旧密码的正文或元数据，会直接拒绝更新并提示原因。
+- **精简并线性化规则，与 Slate 保持同步（#126、#133）：** 把带密码 URL、未闭合中文引号、私钥块和 JWT 改写成线性时间扫描；把重复的键值扫描合并为一套，并与 DSH-Slate `plugin/src/redact.js` 对齐规则与防误遮判断。
+
+**本地 SQLite 彻底清除、截断对话拆半抽取与诊断提示（#129）**
+
+- **删掉的文本不留在 `memory.sqlite`（#129）：** 开启 SQLite `secure_delete`、FTS5 `secure-delete` 与不阻塞读取的 `-wal` 截断检查点，删除、改写、合并和清空记忆时会把旧文本从库文件和 `-wal` 里清掉。
+- **两次被截断的对话拆成两半抽取（#129）：** 当抽取回复遇到 `finish_reason=length`、用低推理强度重试仍被截断时，本地后端会把这轮对话拆成前后两半各抽一次，在同一次写入超时内一起去重保存。
+- **提示重复配置块（#129）：** 当 `cordis.patch.yml` 里存在多个 `dsh-mem0` 条目时，诊断页会提示共有几条、当前生效的是哪一条、手改应改哪一条。
+
+#### 已知限制
+
+- **少数罕见密码写法仍可能遮不住：** 与 DSH-Slate 同步精简规则后（#133），诸如多层反斜杠嵌套转义（`\\\"`）、反引号包起来的值、含空行或超过 64 行 / 4,096 字符的引号值、冒号后面很短的纯字母或纯数字无引号值，以及纯中文无引号说明（如 `密码=空`）仍可能遮不住。
+- **历史已存记录与旧空闲页：** 此前已经存进本地 SQLite 或自建 Server 的旧记忆原文不会主动改写（只在离开插件发往模型/嵌入/Server 前遮盖；在 2.0.10 之前的 Mem0 Server 上，如果旧正文里带着密码，单纯置顶或改范围会被拒绝，需先升级服务端或改掉旧正文）。
+- **`scope` 与时间戳顺序需要两端同步升级：** 需同时把 DSH-Mem0 升到 0.6.6、DSH-Slate 升到 0.3.6。
+- **旧版 Mem0 Server 与旧数据库镜像：** Mem0 2.0.7 之前的服务端每次更新会覆盖全部元数据，别的客户端并发改动仍可能互相覆盖；`ankane/pgvector:v0.5.1` 在 2 万条以上且走 HNSW 索引时，查同文全局规则会漏掉极少数，建议换用 Mem0 当前的 PostgreSQL 17 镜像。`slateSupersedeGlobal` 暂不支持 Platform，会跳过。
+
+#### 包含的 PR
+
+#123 首次安装引导卡片与「未配置」状态 · #124 向导保存后自动刷新页面状态 · #125 多行、带前缀与转义密码遮盖 · #126 metadata 遮盖、服务端旧密码保护、线性规则与测试超时保护 · #127 自建 Server 越界查找、Mem0 1.x 兼容与 Platform 分页 · #129 本地 SQLite 安全擦除、截断对话拆半抽取与重复配置提示 · #130 Slate 规则作用范围、过时记忆不阻挡新写入与巡检安全 · #131 撤销新增决策精确匹配与改写决策原地更新 · #132 按事件时间戳裁决 Slate 写入与过期顺序 · #133 精简键值遮盖规则并与 DSH-Slate 同步
 
 ### v0.6.5 — 2026-12-19
 
