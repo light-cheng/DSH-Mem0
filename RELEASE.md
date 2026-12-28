@@ -19,6 +19,25 @@ Before tagging a release, besides CI on all three platforms:
 - **Let DSH install it (local model page).** In an isolated profile, run a stand-in Ollama on a free port (it answers `GET /api/tags` with `{"models":[{"name":"bge-m3:latest"}]}` and `POST /api/embed`), and start DSH with `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<port>` (entries `kind=url`, kind `ollama`, `omlx`, `lmstudio` or `openai`, separated by commas; only `http://127.0.0.1:<port>` or `http://localhost:<port>`, an OpenAI-compatible one may end in `/v1`; the addresses are probed after the built-in ones, never instead of them, and a refused entry is logged once). Never use ports 11434, 15434, 8000 or 1234 for it. With the stand-in stopped: Setup wizard → Embedding model → Local model → Detect local services shows **Let DSH install it**; its dialog opens a session in the chosen workspace and sends the install prompt at once, and the settings page closes. Start the stand-in, open the settings page again: the wizard opens on the local model page, detects again once, fills in the address and bge-m3, and says which service it found; nothing is tested or saved by itself.
 - **Bilingual GitHub release anchor.** GitHub Releases do not auto-generate `id` attributes on `##` headings, so when a release note includes a language jump link at the top (`English | [简体中文](#zh)`), place `<a name="zh"></a>` directly above `## 简体中文` instead of relying on `#简体中文`.
 
+### v0.6.7 — 2026-12-28
+
+A compatibility patch release that removes the `<0.4.0-0` upper bound from `engines.dsh` so DSH-Mem0 installs cleanly on DeepSeek Harness `0.4.0-rc.1` and upcoming `0.4.x+` releases (#136). Verified in an isolated DSH `0.4.0-rc.1` environment.
+
+No breaking changes. The `mem0Sync` service stays on version 1 (`compat: 1`); the local SQLite schema stays on version 2.
+
+#### Upgrading from 0.6.6
+
+1. **Installed from the plugin marketplace:** the update shows up within a day (the marketplace syncs from npm nightly). To get it right away, uninstall Mem0 Memory and install it again. Other installs: update the package as usual and restart DSH if it asks.
+2. **Pair with DSH-Slate 0.3.6:** all DSH-Slate linkage rules and redaction behavior from 0.6.6 remain unchanged.
+
+#### What changes for you
+
+- **Support DSH `0.4.0-rc.1` and later (#136):** `package.json` now declares `"dsh": ">=0.2.1-rc.5"` instead of `">=0.2.1-rc.5 <0.4.0-0"`, so DSH 0.4.0-rc.1 and future 0.4+ updates install and run without hitting an engine version ceiling. Tested end-to-end in an isolated DSH `0.4.0-rc.1` profile.
+
+#### Included PRs
+
+#136 Remove `<0.4.0-0` upper bound in `engines.dsh`
+
 ### v0.6.6 — 2026-12-26
 
 A release that turns first-run setup into an in-place "Not configured" card (#123, #124), hardens secret redaction across text and metadata (#125, #126, #133), fixes self-hosted server and Platform listing limits (#127, #130), clears deleted text from SQLite files and splits doubly cut-off turns (#129), and keeps DSH-Slate sync accurate across scopes, rewrites, and out-of-order notifications (#130, #131, #132). **Upgrade together with DSH-Slate 0.3.6.**
@@ -786,6 +805,25 @@ Verification: 59 Node tests and 4 Python tests pass; `npm run check` and `npm pa
 - **模拟崩溃恢复（W3）。** 插件配好并正常运行过一次后，停掉 DSH，把 `cordis.patch.yml` 改名成 `cordis.patch.yml.bak-<Date.now()>`，原位置写入 `[]`（这就是「禁用第三方插件、备份 profile patch 并重启」做的事），再启动 DSH。预期：设置页和 `mem0_status` 写出备份文件名；记忆照常工作，库、用户和 embedder 都没变（由 `dsh_mem0` 补上）；「从备份恢复 dsh-mem0 设置」只写回 dsh-mem0 这一条（diff 里没有出现别的条目），之后提示消失。做两遍：一遍是崩溃前把插件关掉再打开（备份里这一条是 `disabled: false`；恢复后 patch 里这一条没有 `disabled` 行，DSH 按同样处理）；一遍是在备份的 dsh-mem0 条目里手动写上 `disabled: true`（恢复后设置写回，插件随即被关掉：设置页消失，插件页上这个组件显示「已关闭」）。恢复出来的条目里多一行 `name: dsh-mem0`，是 DSH 自己加的（它的设置编辑器给新条目加上的）。
 - **让 DSH 帮我装（本地模型页）。** 在隔离 profile 里，在空闲端口上起一个假 Ollama（`GET /api/tags` 回 `{"models":[{"name":"bge-m3:latest"}]}`，并回答 `POST /api/embed`），启动 DSH 时带上 `DSH_MEM0_PROBE_CANDIDATES=ollama=http://127.0.0.1:<端口>`（每项写成 `类型=地址`，类型是 `ollama`、`omlx`、`lmstudio` 或 `openai`，用逗号分隔；地址只能是 `http://127.0.0.1:<端口>` 或 `http://localhost:<端口>`，OpenAI 兼容的可以带 `/v1`；这些地址排在内置地址后面探测，不会替换内置地址；不合格的项会在日志里说一次）。不要用 11434、15434、8000、1234 端口。假服务停着时：配置向导 → Embedding 模型 → 本地模型 → 探测本地服务，出现「让 DSH 帮我装」；对话框在选定的工作区开会话、直接发出安装提示词，设置页关闭。启动假服务，再打开设置页：向导回到本地模型页，自动重新探测一次，填好地址和 bge-m3，并说明找到的是哪个服务；不会自动测试，也不会自动保存。
 - **双语 GitHub Release 跳转锚点。** GitHub Releases 页面不会给 `##` 标题自动生成 `id`，因此双语发布说明顶部的跳转链接应写成 `English | [简体中文](#zh)`，并在 `## 简体中文` 上方显式放置 `<a name="zh"></a>`，不要直接依赖 `#简体中文`。
+
+### v0.6.7 — 2026-12-28
+
+兼容补丁版本：去掉 `package.json` 里 `engines.dsh` 的 `<0.4.0-0` 版本上限，只保留 `>=0.2.1-rc.5`，让 DSH-Mem0 可以直接安装在 DeepSeek Harness `0.4.0-rc.1` 及后续 `0.4.x+` 版本上（#136）。已在隔离 DSH `0.4.0-rc.1` 环境实测通过。
+
+无破坏性变更。`mem0Sync` 服务仍是版本 1（`compat: 1`）；本地 SQLite schema 仍是版本 2。
+
+#### 从 0.6.6 升级
+
+1. **从插件市场安装的：** 一天内会自动出现更新（市场每晚从 npm 同步）。想马上用，可以卸载 Mem0 Memory 后重新安装。其他安装方式：照常更新包，DSH 提示需要重启就重启。
+2. **配合 DSH-Slate 0.3.6：** 0.6.6 里的 Slate 联动和脱敏规则没有改动。
+
+#### 有什么变化
+
+- **支持 DSH `0.4.0-rc.1` 及后续版本（#136）：** `package.json` 的 `engines.dsh` 从 `>=0.2.1-rc.5 <0.4.0-0` 放开为 `>=0.2.1-rc.5`，装在 DSH `0.4.0-rc.1` 和后续新版本上时不再被版本号上限挡住。已在隔离 DSH `0.4.0-rc.1` 里实测通过。
+
+#### 包含的 PR
+
+#136 去掉 `engines.dsh` 的 `<0.4.0-0` 上限以支持 DSH 0.4.0-rc.1 及后续版本
 
 ### v0.6.6 — 2026-12-26
 
